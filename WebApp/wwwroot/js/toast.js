@@ -76,6 +76,10 @@ const ToastUI = (function () {
             .toast-danger  { border-left: 5px solid #ef4444 !important; }
             .toast-danger .toast-header { color: #ef4444 !important; }
             
+            .toast-info { border-left: 5px solid #3b82f6 !important; }
+            .toast-info .toast-header { color: #3b82f6 !important; }
+            .toast-info .toast-progress-value { background: #3b82f6; }
+
             .toast-warning { border-left: 5px solid #f59e0b !important; }
             .toast-warning .toast-header { color: #f59e0b !important; }
 
@@ -109,9 +113,11 @@ const ToastUI = (function () {
         document.head.appendChild(style);
     }
 
-    function show(title, message, isSuccess) {
+    // options: keepSuccess (váº«n hiá»‡n thÃ´ng bÃ¡o thÃ nh cÃ´ng), duration (ms), info (kiá»ƒu thÃ´ng tin)
+    function show(title, message, isSuccess, options) {
+        const settings = options || {};
         const rawTitle = String(title ?? "").trim();
-        if (isSuccess === true || /^success$/i.test(rawTitle)) return;
+        if (!settings.keepSuccess && (isSuccess === true || /^success$/i.test(rawTitle))) return;
         if (!message) return;
 
         if ($('.pmsh-msg-center').length === 0) {
@@ -138,7 +144,7 @@ const ToastUI = (function () {
 
         const toastId = 'toast_' + Date.now();
         const isWarningToast = /^warning$/i.test(rawTitle);
-        const typeClass = isWarningToast ? "toast-warning" : (isSuccess ? "toast-success" : "toast-danger");
+        const typeClass = settings.info ? "toast-info" : isWarningToast ? "toast-warning" : (isSuccess ? "toast-success" : "toast-danger");
         const headerTitle = isWarningToast ? "Warning" : rawTitle;
 
         const toastHtml = `
@@ -167,7 +173,7 @@ const ToastUI = (function () {
         bsToast.show();
 
         // Đồng bộ thời gian Progress Bar và đóng Toast
-        const duration = 2000;
+        const duration = settings.duration || 2000;
 
         setTimeout(() => {
             $progress.css({
@@ -202,6 +208,24 @@ const ToastUI = (function () {
  */
 function showToast(title, message, isSuccess) {
     ToastUI.show(title, message, isSuccess);
+}
+
+// CÃ¡c mÃ n gá»i DevExpress.ui.notify (thanh mÃ u á»Ÿ giá»¯a phÃ­a dÆ°á»›i) dÃ¹ng chung thÃ´ng bÃ¡o chuáº©n á»Ÿ gÃ³c trÃªn bÃªn pháº£i.
+// Giá»¯ nguyÃªn cÃ¡ch gá»i: notify(message, type, displayTime) hoáº·c notify({ message, type, displayTime }).
+if (window.DevExpress && DevExpress.ui) {
+    DevExpress.ui.notify = function (message, type, displayTime) {
+        const config = message && typeof message === "object" ? message : { message, type, displayTime };
+        const kind = String(config.type || "info").toLowerCase();
+        const titles = { success: "Success", error: "Error", warning: "Warning", info: "Information" };
+        // notify hiá»ƒn thá»‹ chá»¯ thuáº§n nÃªn pháº£i thoÃ¡t kÃ½ tá»± HTML
+        const text = $("<div>").text(config.message ?? "").html();
+
+        ToastUI.show(titles[kind] || titles.info, text, kind === "success", {
+            keepSuccess: true,
+            duration: config.displayTime,
+            info: !titles[kind] || kind === "info"
+        });
+    };
 }
 
 // ========== Custom Confirm Dialog ==========
