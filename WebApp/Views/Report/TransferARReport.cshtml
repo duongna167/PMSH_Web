@@ -92,6 +92,13 @@
         padding: 2px 1.85rem 2px 8px;
         box-sizing: border-box;
     }
+    .mui-card, #gridWrapper, #gridContainer {
+        width: 100%;
+        max-width: 100%;
+    }
+    #gridWrapper {
+        max-height: none !important;
+    }
 
 </style>
 <div class="text-center" id="reportTitle" style="font-size: 20px"></div>
@@ -105,18 +112,16 @@
     </div>
     <div class="tar-filter mb-1">
         <div class="tar-row">
-            <label class="fw-bold">Date Range:</label>
+            <label class="fw-bold">Transfer Date:</label>
             <div class="tar-pair">
-                <label>Date:</label>
                 <div data-date-input business-date data-format="DD/MM/YYYY" data-name="fromDate">
                     <input type="text" class="date-ui form-control form-control-sm" placeholder="dd/mm/yyyy" autocomplete="off" />
                 </div>
             </div>
         </div>
         <div class="tar-row">
-            <label class="fw-bold">Filter:</label>
+            <label class="fw-bold">Cashier Name:</label>
             <div class="tar-pair">
-                <label for="cashier">Cashier:</label>
                 <select id="cashier" class="form-control form-control-sm pmsh-select-menu" data-pmsh-select-down>
                     <option value="">All</option>
                     @foreach (var item in cashiers.GroupBy(x => x.UserName).Select(g => g.First()).OrderBy(x => x.CashierNo))
@@ -130,7 +135,7 @@
 </div>
 </div>
 <div class="mui-card">
-    <div id="gridWrapper" class="mt-2" style="max-height: 500px;">
+    <div id="gridWrapper" class="mt-2">
         <div class="gridContainer mt-2" id="gridContainer"></div>
     </div>
 </div>
@@ -138,19 +143,13 @@
     <i class="fa-solid fa-spinner fa-spin"></i>
 </div>
 <script>
-    function formatDate(date) {
-        let year = date.getFullYear();
-        let month = (date.getMonth() + 1).toString().padStart(2, '0'); // Đảm bảo có 2 chữ số
-        let day = date.getDate().toString().padStart(2, '0'); // Đảm bảo có 2 chữ số
-        return `${year}-${month}-${day}`;
+    function tarGridHeight() {
+        return Math.max(360, window.innerHeight - 360);
     }
 
     $(document).ready(function () {
          document.getElementById("reportTitle").innerText = '@ViewBag.ReportTitle';
            window.initDateInputs();
-
-
-
     });
     $(document).off("click", "#btnPrint").on("click", "#btnPrint", function () {
         $("#loadingSpinner").show();
@@ -159,19 +158,21 @@
             type: 'GET',
             data: {
                 fromDate: $("#fromDate").val(),
-      
             },
             traditional: true,
               crossDomain: false,
                 headers: { "X-CSRF-TOKEN-HEADERNAME": jQuery("input[name='__RequestVerificationToken']").val() },
             success: function (result) {
-                if (typeof result === "string") { alert(result); $("#loadingSpinner").hide(); return; }
+                if (!Array.isArray(result)) {
+                    alert((result && result.error) ? result.error : "Không thể tải báo cáo.");
+                    $("#loadingSpinner").hide();
+                    return;
+                }
                 const cashier = ($("#cashier").val() || "").toLowerCase();
-                const rows = Array.isArray(result) ? result : [];
                 const filtered = cashier
-                    ? rows.filter(function (r) { return String(r.userName || "").toLowerCase() === cashier; })
-                    : rows;
-                initializeTransferARReportsDataGrid(prepareTransferARData(filtered));
+                    ? result.filter(function (r) { return String(r.userName || "").toLowerCase() === cashier; })
+                    : result;
+                initializeTransferARReportsDataGrid(filtered);
                 $("#loadingSpinner").hide();
             },
             error: function () {
@@ -180,130 +181,42 @@
             }
         });
     });
-        function prepareTransferARData(data) {
-        const groupedData = {};
-        const finalData = [];
-
-        // Gom nhóm theo acc
-        data.forEach(item => {
-            const key = item.acc || "NO-ACC";
-            if (!groupedData[key]) groupedData[key] = [];
-            groupedData[key].push(item);
-        });
-
-        // Duyệt từng nhóm để thêm Subtotal
-        Object.entries(groupedData).forEach(([key, records]) => {
-            finalData.push(...records);
-
-            const subtotal = {
-                acc: key,
-                companyOrName: "SUB TOTAL",
-                amount: sum(records, 'amount'),
-                cssClass: "custom",
-                isTotal: true
-            };
-
-            finalData.push(subtotal);
-        });
-
-        // Dòng tổng cuối
-        const totalAmount = sum(data, 'amount');
-
-        const totalRow = {
-            acc: "",
-            companyOrName: "TOTAL",
-            amount: totalAmount,
-            cssClass: "custom",
-            isTotal: true
-        };
-
-        finalData.push(totalRow);
-
-        // ✅ Gán tổng tiền vào finalData.totalAmount để truyền cho summary
-        finalData.totalAmount = totalAmount;
-
-        return finalData;
-    }
-
-
-    function sum(arr, field) {
-        return arr.reduce((t, x) => t + (parseFloat(x[field]) || 0), 0);
-    }
-
 
       function initializeTransferARReportsDataGrid(data) {
-        const columnWidth = 180;
-        const totalAmount = data.totalAmount || 0;
-
-        $("#gridContainer").dxDataGrid({
-           dataSource: data,         height: 500,
+        pmshBindDxReportGrid("#gridContainer", {
+            dataSource: Array.isArray(data) ? data : [],
+            height: tarGridHeight(),
             allowColumnResizing: true,
+            columnAutoWidth: false,
+            loadPanel: { enabled: false },
+            headerFilter: { visible: false },
             columns: [
-                { dataField: "acc", caption: "ACC", width: columnWidth - 80 },
-                { dataField: "companyOrName", caption: "Company/Name", width: columnWidth + 20 },
-                { dataField: "account", caption: "Account", width: columnWidth + 20 },
-                { dataField: "roomNo", caption: "Ro.No", width: columnWidth - 80 },
-                { dataField: "folioNo", caption: "FolioNo", width: columnWidth - 60 },
-                {
-                    dataField: "amount", caption: "Amount", width: columnWidth - 40,
-                    dataType: "number", format: "#,##0"
-                },
-                { dataField: "currencyID", caption: "Curr", width: columnWidth - 40 },
-                { dataField: "userName", caption: "User", width: columnWidth - 80 },
+                { dataField: "accountName", caption: "Account Name", minWidth: 140, width: "18%" },
+                { dataField: "accountNo", caption: "Account No", minWidth: 90, width: "10%" },
+                { dataField: "accountType", caption: "Account Type", minWidth: 100, width: "12%" },
+                { dataField: "creditLimit", caption: "Credit Limit", minWidth: 100, width: "12%", dataType: "number", format: "#,##0", alignment: "right" },
+                { dataField: "fromAccountName", caption: "From Account Name", minWidth: 140, width: "18%" },
+                { dataField: "folioNo", caption: "FolioNo", minWidth: 80, width: "10%" },
+                { dataField: "amount", caption: "Amount", minWidth: 100, width: "12%", dataType: "number", format: "#,##0", alignment: "right" },
+                { dataField: "userName", caption: "User Name", minWidth: 90, width: "8%" }
             ],
             summary: {
                 totalItems: [
-                    {
-                        column: "companyOrName",
-                        summaryType: "custom",
-                        displayFormat: "GRAND TOTAL"
-                    },
-                    {
-                        column: "amount",
-                        summaryType: "custom",
-                        customizeText: function () {
-                            return totalAmount.toLocaleString();  // định dạng với dấu phẩy
-                        }
-                    }
+                    { column: "accountName", summaryType: "custom", displayFormat: "Grand Total =" },
+                    { column: "amount", summaryType: "sum", displayFormat: "{0}", valueFormat: "#,##0" }
                 ]
             },
-            rowPrepared: function (info) {
-                if (info.data && info.data.isTotal) {
-                    $(info.rowElement).css("font-weight", "bold").css("background-color", "#f3f3f3");
-                }
-            },
-            paging: { pageSize: 25 },
-            scrolling: {
-                
-                useNative: false,
-                showScrollbar: "always"
-            },
-            pager: {
-                visible: true,
-                allowedPageSizes: [25, 50, 'all'],
-                showPageSizeSelector: true,
-                showInfo: true,
-                showNavigationButtons: true
-            },
-            filterRow: {
-                visible: true,
-                applyFilter: "auto"
-            },
-              onRowPrepared: function (e) {
-                if (e.rowType === "data" && e.data?.cssClass) {
-                    e.rowElement.addClass(e.data.cssClass);
-                }
-            },
-            headerFilter: {
-                visible: true
-            },
-            selection: {
-                mode: "multiple",
-                showCheckBoxesMode: "none"
-            },
+            paging: { enabled: false },
+            pager: { visible: false },
+            filterRow: { visible: true, applyFilter: "auto" },
+            selection: { mode: "none" },
             showBorders: true
         });
     }
+    $(window).off("resize.tarGrid").on("resize.tarGrid", function () {
+        var grid = $("#gridContainer").data("dxDataGrid");
+        if (grid) grid.option("height", tarGridHeight());
+    });
 
 
 

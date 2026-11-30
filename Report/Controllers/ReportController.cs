@@ -1947,6 +1947,47 @@ namespace Report.Controllers
             }
         }
         [HttpGet]
+        public IActionResult RevenueDetailWinData(string date)
+        {
+            try
+            {
+                var table = _iReportService.RevenueDetailWinData(ParseReportDate(date));
+                if (table == null) return Json(Array.Empty<object>());
+                var result = new List<Dictionary<string, object>>(table.Rows.Count);
+                foreach (DataRow d in table.Rows)
+                {
+                    var cyYear = ColDec(d, "CyYear");
+                    var pyYear = ColDec(d, "PyYear");
+                    var cyMonth = ColDec(d, "CyMonth");
+                    var pyMonth = ColDec(d, "PyMonth");
+                    var diffYear = cyYear - pyYear;
+                    result.Add(new Dictionary<string, object>
+                    {
+                        ["code"] = ColStr(d, "TransactionCode"),
+                        ["description"] = ColStr(d, "TransactionName"),
+                        ["currency"] = ColStr(d, "CurrencyID"),
+                        ["groupDescription"] = ColStr(d, "GroupDescription"),
+                        ["seq"] = ColDec(d, "Seq"),
+                        ["cyDay"] = ColDec(d, "CyDay"),
+                        ["cyMonth"] = cyMonth,
+                        ["cyYear"] = cyYear,
+                        ["pyDay"] = ColDec(d, "PyDay"),
+                        ["pyMonth"] = pyMonth,
+                        ["pyYear"] = pyYear,
+                        ["diffYear"] = diffYear,
+                        ["pctYear"] = pyYear == 0m ? 0m : Math.Round(diffYear * 100m / pyYear, 2),
+                        ["diffMonth"] = cyMonth - pyMonth,
+                    });
+                }
+                return Json(result);
+            }
+            catch (Exception ex)
+            {
+                return Json(new Dictionary<string, object> { ["error"] = ex.Message });
+            }
+        }
+
+        [HttpGet]
         public IActionResult RevenueDetailData(DateTime fromDate, DateTime toDate)
         {
             //XtraReport report = new OneSPMSh.Report.GuestStayReport();
@@ -2125,31 +2166,34 @@ namespace Report.Controllers
             }
         }
         [HttpGet]
-        public IActionResult TransferARReportsData(DateTime fromDate)
+        public IActionResult TransferARReportsData(string fromDate)
         {
             try
             {
-                DataTable dataTable = _iReportService.TransferARReportsData(fromDate);
-
-                var result = (from d in dataTable.AsEnumerable()
-                              select new
-                              {
-                                  acc = d["ACC"]?.ToString() ?? "",
-                                  companyOrName = d["Company/name"]?.ToString() ?? "",
-                                  account = d["Account"]?.ToString() ?? "",
-                                  accountName = d["AccountName"]?.ToString() ?? "",
-                                  roomNo = d["RoomNo"]?.ToString() ?? "",
-                                  folioNo = d["FolioNo"]?.ToString() ?? "",
-                                  amount = d["Amount"]?.ToString() ?? "",
-                                  userName = d["UserName"]?.ToString() ?? "",
-                                  currencyID = d["CurrencyID"]?.ToString() ?? ""
-                              }).ToList();
-
+                DataTable dataTable = _iReportService.TransferARReportsData(ParseReportDate(fromDate));
+                var result = new List<Dictionary<string, object>>();
+                if (dataTable != null)
+                {
+                    foreach (DataRow d in dataTable.Rows)
+                    {
+                        result.Add(new Dictionary<string, object>
+                        {
+                            ["accountName"] = ColStr(d, "AccountName"),
+                            ["accountNo"] = ColStr(d, "AccountNo"),
+                            ["accountType"] = ColStr(d, "AccountType"),
+                            ["creditLimit"] = ColDec(d, "CreditLimit"),
+                            ["fromAccountName"] = ColStr(d, "Name"),
+                            ["folioNo"] = FirstCol(d, "FolioID", "FolioNo"),
+                            ["amount"] = ColDec(d, "Amount"),
+                            ["userName"] = ColStr(d, "UserName")
+                        });
+                    }
+                }
                 return Json(result);
             }
             catch (Exception ex)
             {
-                return BadRequest(new { message = "Lỗi khi lấy dữ liệu Transfer AR: " + ex.Message });
+                return Json(new Dictionary<string, object> { ["error"] = "Lỗi khi lấy dữ liệu Transfer AR: " + ex.Message });
             }
         }
 
@@ -2506,7 +2550,7 @@ namespace Report.Controllers
             }
         }
         [HttpGet]
-        public IActionResult ReservationRateCheck(DateTime date, string status, int ind, int pseudo, int variance,
+        public IActionResult ReservationRateCheck(string date, string status, int ind, int pseudo, int variance,
                                               int fixRate, int package, int dcReason, string sort,
                                               int showFixCharge, int showAlerts)
         {
@@ -2517,60 +2561,58 @@ namespace Report.Controllers
                     .Where(code => code.Length == 1 && code[0] >= '0' && code[0] <= '8')
                     .Distinct()
                     .ToArray();
-                if (statuses.Length == 0)
-                    statuses = new[] { "0", "1", "2", "3", "4", "5", "6", "7", "8" };
+                // SP: @status = '0' means no status filter (all). A lone "0" must stay IN (0).
+                string statusCsv;
+                if (statuses.Length == 0 || statuses.Length == 9)
+                    statusCsv = "0";
+                else if (statuses.Length == 1 && statuses[0] == "0")
+                    statusCsv = "0,0";
+                else
+                    statusCsv = string.Join(",", statuses);
 
-                var loadStatus = (string code) =>
+                if (string.IsNullOrWhiteSpace(sort)) sort = "Room No.";
+
+                var data = _iReportService.ReservationRateCheck(
+                    ParseReportDate(date), statusCsv, ind, pseudo, variance,
+                    fixRate, package, dcReason, sort, showFixCharge, showAlerts);
+                if (data == null) return Json(Array.Empty<object>());
+
+                var result = new List<Dictionary<string, object>>(data.Rows.Count);
+                foreach (DataRow d in data.Rows)
                 {
-                    var data = _iReportService.ReservationRateCheck(date, code, ind, pseudo, variance,
-                                                                    fixRate, package, dcReason, sort, showFixCharge, showAlerts);
-
-                    return (from d in data.AsEnumerable()
-                              select new
-                              {                             
-                                  ConfirmationNo = !string.IsNullOrEmpty(d["ConfirmationNo"].ToString()) ? d["ConfirmationNo"] : "",
-                                  Name = !string.IsNullOrEmpty(d["Name"].ToString()) ? d["Name"] : "",
-                                  Arrival = !string.IsNullOrEmpty(d["Arrival"].ToString()) ? d["Arrival"] : "",
-                                  Departure = !string.IsNullOrEmpty(d["Departure"].ToString()) ? d["Departure"] : "",
-                                  Nts = !string.IsNullOrEmpty(d["Nts."].ToString()) ? d["Nts."] : "",
-                                  Adl = !string.IsNullOrEmpty(d["Adl."].ToString()) ? d["Adl."] : "",
-                                  Chl = !string.IsNullOrEmpty(d["Chl."].ToString()) ? d["Chl."] : "",
-                                  RoomType = !string.IsNullOrEmpty(d["Room Type"].ToString()) ? d["Room Type"] : "",
-                                  RateCode = !string.IsNullOrEmpty(d["Rate Code"].ToString()) ? d["Rate Code"] : "",
-                                  RateCodeAmt = !string.IsNullOrEmpty(d["Rate Code Amt."].ToString()) ? d["Rate Code Amt."] : "",
-                                  RateAmt = !string.IsNullOrEmpty(d["Rate Amt."].ToString()) ? d["Rate Amt."] : "",
-                                  Variance = !string.IsNullOrEmpty(d["Variance"].ToString()) ? d["Variance"] : "",
-                                  PayMth = !string.IsNullOrEmpty(d["Pay Mth."].ToString()) ? d["Pay Mth."] : "",
-                                  ResvStatus = !string.IsNullOrEmpty(d["Resv. Status"].ToString()) ? d["Resv. Status"] : "",
-                                  FixedRate = !string.IsNullOrEmpty(d["Fixed Rate"].ToString()) ? d["Fixed Rate"] : "",
-                                  RoomNo = !string.IsNullOrEmpty(d["Room No."].ToString()) ? d["Room No."] : "",
-                                  Holder = !string.IsNullOrEmpty(d["Holder"].ToString()) ? d["Holder"] : "",
-                                  MarketCode = !string.IsNullOrEmpty(d["MarketCode"].ToString()) ? d["MarketCode"] : "",
-                                  Cur = !string.IsNullOrEmpty(d["Cur."].ToString()) ? d["Cur."] : "",
-                                  ReservationPacketes =  !string.IsNullOrEmpty(d["Reservation Packages"].ToString()) ? d["Reservation Packages"] : "",
-
-                              }).ToList();
-                };
-
-                var result = loadStatus(statuses[0]);
-                if (statuses.Length == 1)
-                    return Json(result);
-
-                var seen = result.ToHashSet();
-                foreach (var code in statuses.Skip(1))
-                {
-                    var rows = loadStatus(code);
-                    result.AddRange(rows.Where(row => !seen.Contains(row)));
-                    seen.UnionWith(rows);
+                    result.Add(new Dictionary<string, object>
+                    {
+                        ["confirmationNo"] = ColStr(d, "ConfirmationNo"),
+                        ["roomNo"] = ColStr(d, "Room No."),
+                        ["name"] = ColStr(d, "Name"),
+                        ["holder"] = ColStr(d, "Holder"),
+                        ["moreDetails"] = DispCol(d, "MoreDetails"),
+                        ["arrival"] = d.Table.Columns.Contains("Arrival") ? d["Arrival"] : "",
+                        ["departure"] = d.Table.Columns.Contains("Departure") ? d["Departure"] : "",
+                        ["nts"] = ColDec(d, "Nts."),
+                        ["adl"] = ColDec(d, "Adl."),
+                        ["chl"] = ColDec(d, "Chl."),
+                        ["roomType"] = ColStr(d, "Room Type"),
+                        ["marketCode"] = ColStr(d, "MarketCode"),
+                        ["rateCode"] = ColStr(d, "Rate Code"),
+                        ["cur"] = ColStr(d, "Cur."),
+                        ["rateCodeAmt"] = ColDec(d, "Rate Code Amt."),
+                        ["rateAmt"] = ColDec(d, "Rate Amt."),
+                        ["reservationPackages"] = DispCol(d, "Reservation Packages"),
+                        ["variance"] = ColDec(d, "Variance"),
+                        ["discountReason"] = DispCol(d, "Discount Reason"),
+                        ["payMth"] = ColStr(d, "Pay Mth."),
+                        ["resvStatus"] = ColStr(d, "Resv. Status"),
+                        ["fixedRate"] = ColStr(d, "Fixed Rate"),
+                        ["alerts"] = DispCol(d, "Alerts"),
+                        ["fixedCharge"] = DispCol(d, "FixedCharge"),
+                    });
                 }
-
-                return Json(sort == "Name"
-                    ? result.OrderBy(row => row.Name)
-                    : result.OrderBy(row => row.RoomNo));
+                return Json(result);
             }
             catch (Exception ex)
             {
-                return StatusCode(500, $"Error generating Reservation Rate Code Check report: {ex.Message}");
+                return Json(new Dictionary<string, object> { ["error"] = ex.Message });
             }
         }
         [HttpGet]
@@ -2602,31 +2644,39 @@ namespace Report.Controllers
             }
         }
         [HttpGet]
-        public IActionResult RevenueRoomReport(DateTime fromDate, DateTime toDate, string roomTypes, int zone)
+        public IActionResult RevenueRoomReport(string fromDate, string toDate, string roomtype, string roomTypes, int? zone)
         {
             try
             {
-                var data = _iReportService.RevenueRoomReport(fromDate, toDate, roomTypes, zone);
-
-                var result = (from d in data.AsEnumerable()
-                              select new
-                              {
-                                  RoomType = !string.IsNullOrEmpty(d["RoomType"].ToString()) ? d["RoomType"] : "",
-                                  Zone = !string.IsNullOrEmpty(d["Zone"].ToString()) ? d["Zone"] : "",
-                                  RoomDate = !string.IsNullOrEmpty(d["RoomDate"].ToString()) ? d["RoomDate"] : "",
-                                  TotalRoom = !string.IsNullOrEmpty(d["TotalRoom"].ToString()) ? d["TotalRoom"] : "",
-                                  Room = !string.IsNullOrEmpty(d["Room"].ToString()) ? d["Room"] : "",
-                                  OCC = !string.IsNullOrEmpty(d["OCC"].ToString()) ? d["OCC"] : "",
-                                  Persons = !string.IsNullOrEmpty(d["Persons"].ToString()) ? d["Persons"] : "",
-                                  RoomSales = !string.IsNullOrEmpty(d["RoomSales"].ToString()) ? d["RoomSales"] : "",
-                                  TurnOver = !string.IsNullOrEmpty(d["TurnOver"].ToString()) ? d["TurnOver"] : "",
-                                  RoomSalesVND = !string.IsNullOrEmpty(d["RoomSalesVND"].ToString()) ? d["RoomSalesVND"] : "",
-                              }).ToList();
+                var types = string.IsNullOrWhiteSpace(roomTypes) ? (roomtype ?? "") : roomTypes;
+                var data = _iReportService.RevenueRoomReport(
+                    ParseReportDate(fromDate), ParseReportDate(toDate), types, zone ?? 0);
+                if (data == null) return Json(Array.Empty<object>());
+                var result = new List<Dictionary<string, object>>(data.Rows.Count);
+                foreach (DataRow d in data.Rows)
+                {
+                    var sales = ColDec(d, "RoomSales");
+                    var net = ColDec(d, "RoomSalesVND");
+                    if (net == 0m && sales != 0m) net = Math.Round(sales * 1.155m, 2);
+                    result.Add(new Dictionary<string, object>
+                    {
+                        ["roomType"] = ColStr(d, "RoomType"),
+                        ["zone"] = ColStr(d, "Zone"),
+                        ["roomDate"] = d.Table.Columns.Contains("RoomDate") ? d["RoomDate"] : "",
+                        ["totalRoom"] = ColDec(d, "TotalRoom"),
+                        ["room"] = ColDec(d, "Room"),
+                        ["occ"] = ColDec(d, "OCC"),
+                        ["persons"] = ColDec(d, "Persons"),
+                        ["roomSales"] = sales,
+                        ["rmSaleNet"] = net,
+                        ["turnOver"] = ColDec(d, "TurnOver"),
+                    });
+                }
                 return Json(result);
             }
             catch (Exception ex)
             {
-                return StatusCode(500, $"Error generating Reservation Rate Code Check report: {ex.Message}");
+                return Json(new Dictionary<string, object> { ["error"] = ex.Message });
             }
         }
         [HttpGet]
@@ -3700,6 +3750,12 @@ namespace Report.Controllers
             return Convert.ToString(d[col]) ?? "";
         }
 
+        private static string DispCol(DataRow d, string col)
+        {
+            var s = ColStr(d, col);
+            return string.Equals(s, "NotDisplay", StringComparison.OrdinalIgnoreCase) ? "" : s;
+        }
+
         private static decimal ColDec(DataRow d, string col)
         {
             if (d == null || d.Table == null || string.IsNullOrEmpty(col) || !d.Table.Columns.Contains(col) || d[col] == DBNull.Value)
@@ -3749,6 +3805,60 @@ namespace Report.Controllers
         }
 
         private static string FirstCol(DataRow d, params string[] cols) => ColStr(d, FirstExisting(d, cols));
+
+        private static string SqlQuotedIn(string raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return "";
+            var parts = raw.Split(',', StringSplitOptions.RemoveEmptyEntries)
+                .Select(p => p.Trim())
+                .Where(p => p.Length > 0)
+                .Select(p => "'" + p.Replace("'", "''") + "'");
+            return string.Join(",", parts);
+        }
+
+        private static string[] BuildTaDateParams(DateTime from, DateTime to)
+        {
+            var paraDate = new StringBuilder();
+            var paraConvert = new StringBuilder();
+            var paraTotal = new StringBuilder("'TotalAmount' = Convert(varchar, ");
+            var i = 1;
+            for (var d = from.Date; d <= to.Date; d = d.AddDays(1), i++)
+            {
+                var key = d.Day.ToString() + d.Month.ToString();
+                if (i > 1)
+                {
+                    paraDate.Append(',');
+                    paraConvert.Append(',');
+                }
+                paraDate.Append('[').Append(key).Append(']');
+                paraConvert.Append("'Date").Append(i).Append("' = Convert(nvarchar,sum(isnull([").Append(key).Append("],0)))");
+                paraTotal.Append("sum(isnull([").Append(key).Append("],0))+");
+            }
+            if (paraTotal.Length > 0 && paraTotal[paraTotal.Length - 1] == '+')
+                paraTotal.Length--;
+            paraTotal.Append(')');
+            return new[] { paraDate.ToString(), paraConvert.ToString(), paraTotal.ToString() };
+        }
+
+        private static List<Dictionary<string, object>> MapPivotMarketRows(DataTable table, string bandCol)
+        {
+            var result = new List<Dictionary<string, object>>();
+            if (table == null) return result;
+            foreach (DataRow d in table.Rows)
+            {
+                var arrival = d.Table.Columns.Contains("ArrivalDate") && d["ArrivalDate"] is DateTime dt ? dt : default;
+                result.Add(new Dictionary<string, object>
+                {
+                    ["country"] = ColStr(d, "Country"),
+                    ["band"] = ColStr(d, bandCol),
+                    ["year"] = arrival == default ? ColStr(d, "ArrivalDate") : arrival.Year.ToString(),
+                    ["rooms"] = ColDec(d, "Rooms"),
+                    ["adult"] = ColDec(d, "Adult"),
+                    ["revenue"] = ColDec(d, "Revenue")
+                });
+            }
+            return result;
+        }
 
         private static string CsvIds(string raw, int maxLen = 100)
         {
@@ -4125,6 +4235,68 @@ namespace Report.Controllers
         }
 
         [HttpGet]
+        [RequireFunction("rptJournalByCashierAndTransaction")]
+        public IActionResult JournalByCashierAndTransactionData(string fromDate, string toDate, string transaction, string cashier, string roomclass, string room, string orderBy, string netDisp)
+        {
+            try
+            {
+                return JsonTable(_iReportService.JournalByCashierAndTransactionData(
+                    ParseReportDate(fromDate), ParseReportDate(toDate),
+                    SqlQuotedIn(transaction), SqlQuotedIn(cashier), SqlQuotedIn(roomclass), SqlQuotedIn(room),
+                    orderBy ?? "", string.IsNullOrWhiteSpace(netDisp) ? "NET" : netDisp));
+            }
+            catch (Exception ex) { return Json(new Dictionary<string, object> { ["error"] = ex.Message }); }
+        }
+
+        [HttpGet]
+        [RequireFunction("rptDetailTAProduction")]
+        public IActionResult ReportDetailTAProductionData(string fromDate, string toDate, int viewBy = 2)
+        {
+            try
+            {
+                var from = ParseReportDate(fromDate);
+                var to = ParseReportDate(toDate);
+                if ((to - from).TotalDays > 31)
+                    return Json(new Dictionary<string, object> { ["error"] = "The viewing day must not exceed 31 days" });
+                var p = BuildTaDateParams(from, to);
+                return JsonTable(_iReportService.ReportDetailTAProductionData(from, to, p[0], p[1], p[2], viewBy));
+            }
+            catch (Exception ex) { return Json(new Dictionary<string, object> { ["error"] = ex.Message }); }
+        }
+
+        [HttpGet]
+        [RequireFunction("rptFeederMarket")]
+        public IActionResult FeederMarketData(string fromDate, string toDate)
+        {
+            try { return Json(MapPivotMarketRows(_iReportService.FeederMarketData(ParseReportDate(fromDate), ParseReportDate(toDate)), "MarketCode")); }
+            catch (Exception ex) { return Json(new Dictionary<string, object> { ["error"] = ex.Message }); }
+        }
+
+        [HttpGet]
+        [RequireFunction("rptNationalBySource")]
+        public IActionResult NationalBySourceData(string fromDate, string toDate)
+        {
+            try { return Json(MapPivotMarketRows(_iReportService.NationalBySourceData(ParseReportDate(fromDate), ParseReportDate(toDate)), "SourceName")); }
+            catch (Exception ex) { return Json(new Dictionary<string, object> { ["error"] = ex.Message }); }
+        }
+
+        [HttpGet]
+        [RequireFunction("rptGIHByConfirmation")]
+        public IActionResult GuestInHouseByConfirmationData(string fromDate, string toDate)
+        {
+            try { return JsonTable(_iReportService.GuestInHouseByConfirmationData(ParseReportDate(fromDate), ParseReportDate(toDate))); }
+            catch (Exception ex) { return Json(new Dictionary<string, object> { ["error"] = ex.Message }); }
+        }
+
+        [HttpGet]
+        [RequireFunction("rptDepartureByConfirmation")]
+        public IActionResult DepartureByConfirmationData(string fromDate, string toDate)
+        {
+            try { return JsonTable(_iReportService.DepartureByConfirmationData(ParseReportDate(fromDate), ParseReportDate(toDate))); }
+            catch (Exception ex) { return Json(new Dictionary<string, object> { ["error"] = ex.Message }); }
+        }
+
+        [HttpGet]
         [RequireFunction("rpt_Spr_PackageReportbyPerson")]
         public IActionResult PackageReportbyPersonData(DateTime fromDate, DateTime toDate)
         {
@@ -4249,6 +4421,31 @@ namespace Report.Controllers
                 entry.AbsoluteExpirationRelativeToNow = LookupCacheTtl;
                 return factory() ?? new List<T>();
             }) ?? new List<T>();
+        }
+
+        private List<T> CachedSqlLookup<T>(string key, string sql, Func<DataRow, T> map)
+        {
+            return CachedLookup(key, () =>
+            {
+                var dt = DataTableHelper.ExecuteQuery(sql);
+                var list = new List<T>(dt?.Rows.Count ?? 0);
+                if (dt == null) return list;
+                foreach (DataRow row in dt.Rows)
+                    list.Add(map(row));
+                return list;
+            });
+        }
+
+        private static int SqlInt(DataRow row, string col)
+        {
+            var v = row[col];
+            return v == null || v == DBNull.Value ? 0 : Convert.ToInt32(v);
+        }
+
+        private static string SqlStr(DataRow row, string col)
+        {
+            var v = row[col];
+            return v == null || v == DBNull.Value ? "" : v.ToString();
         }
 
         private void BindLookups(params string[] keys)
@@ -4417,6 +4614,9 @@ namespace Report.Controllers
                 case "JournalByCashierAndArticle":
                     BindLookups("payTxn", "room", "article", "cashier", "roomClass");
                     break;
+                case "JournalByCashierAndTransaction":
+                    BindLookups("txn", "room", "cashier", "roomClass");
+                    break;
                 case "ArticleByRoom":
                     BindLookups("zone", "room", "article");
                     break;
@@ -4498,16 +4698,30 @@ namespace Report.Controllers
                     BindLookups("zone", "roomType", "market");
                     break;
                 case "GuestInHousebyCompany":
-                    BindLookups("roomClass", "roomType", "company");
+                    BindLookups("roomClass", "roomType");
+                    ViewBag.CompanyList = CachedSqlLookup("rpt:gih:company",
+                        "SELECT ID, Account FROM Profile WITH (NOLOCK) WHERE [Type] = 2 ORDER BY Account",
+                        row => new ProfileModel { ID = SqlInt(row, "ID"), Account = SqlStr(row, "Account") });
                     break;
                 case "GuestInHousebyGroup":
-                    BindLookups("roomClass", "block");
+                    BindLookups("roomClass");
+                    ViewBag.BusinessBlockList = CachedSqlLookup("rpt:gih:block",
+                        "SELECT Code FROM BusinessBlock WITH (NOLOCK) ORDER BY Code",
+                        row => new BusinessBlockModel { Code = SqlStr(row, "Code") });
                     break;
                 case "GuestInHousebyRoom":
-                    BindLookups("roomClass", "roomType", "vip", "payTxn", "block");
+                    BindLookups("roomClass", "roomType", "vip");
+                    ViewBag.TransactionsList = CachedSqlLookup("rpt:gih:pay",
+                        "SELECT Code FROM Transactions WITH (NOLOCK) WHERE GroupType = 1 ORDER BY Code",
+                        row => new TransactionsModel { Code = SqlStr(row, "Code") });
+                    ViewBag.BusinessBlockList = CachedSqlLookup("rpt:gih:block",
+                        "SELECT Code FROM BusinessBlock WITH (NOLOCK) ORDER BY Code",
+                        row => new BusinessBlockModel { Code = SqlStr(row, "Code") });
                     break;
                 case "GuestInHouseSpecialRequests":
-                    BindLookups("pref");
+                    ViewBag.PreferenceList = CachedSqlLookup("rpt:gih:pref",
+                        "SELECT Code FROM Preference WITH (NOLOCK) ORDER BY Code",
+                        row => new PreferenceModel { Code = SqlStr(row, "Code") });
                     break;
                 case "GuestInHouseComplimentaryAndHouseUse":
                 case "GIHComplimentaryandHouseUse":

@@ -58,14 +58,16 @@
     }
 
   
-    .tomselect-custom {
-        width: 200px;
-        min-height: 30px; /* hoặc tùy theo chiều cao bạn muốn */
-        font-size: 0.65rem;
+    #gridContainer .dx-datagrid-rowsview .dx-row.dx-group-row td {
+        background: #eeeeee !important;
+        font-weight: 600;
+        color: #212529 !important;
     }
-
-
-
+    #gridContainer .dx-datagrid-group-footer td,
+    #gridContainer .dx-datagrid-total-footer td {
+        font-weight: 600;
+        background: #f5f5f5 !important;
+    }
 </style>
 <div class="text-center" id="reportTitle" style="font-size: 20px"></div>
 <div class="sticky-header bg-white p-2 shadow-sm z-3">
@@ -89,11 +91,23 @@
         </div>
         <div class="d-flex align-items-center me-3">
             <label class="me-2 mb-0">Zone:</label>
-            <select id="zone" name="zone" class="form-control form-control-sm w-auto">
-                <option value="4">--All--</option>
-                @foreach (var item in zoneList)
+            <select id="zone" name="zone" class="form-control form-control-sm report-dd">
+                <option value="0">--All--</option>
+                @if (zoneList != null)
                 {
-                    <option value="@item.ID">@item.Name</option>
+                    foreach (var item in zoneList)
+                    {
+                        var isA2 = string.Equals((string)item.Code, "A2", StringComparison.OrdinalIgnoreCase)
+                            || (!string.IsNullOrEmpty((string)item.Name) && ((string)item.Name).StartsWith("A2", StringComparison.OrdinalIgnoreCase));
+                        if (isA2)
+                        {
+                            <option value="@item.ID" selected>@item.Name</option>
+                        }
+                        else
+                        {
+                            <option value="@item.ID">@item.Name</option>
+                        }
+                    }
                 }
             </select>
 
@@ -118,7 +132,7 @@
 
 <div class="mui-card">
 
-    <div id="gridWrapper" class="mt-2" style="max-height: 500px;">
+    <div id="gridWrapper" class="mt-2">
         <div class="gridContainer mt-2" id="gridContainer"></div>
     </div>
 </div>
@@ -128,218 +142,126 @@
 <script>
  
 
+    function rosReadDate(name) {
+        const iso = ($('input[type=hidden][name="' + name + '"]').val() || '').trim();
+        if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso;
+        const text = ($('[data-date-input][data-name="' + name + '"] .date-ui').val() || '').trim();
+        const m = text.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})$/);
+        if (!m) return '';
+        let year = parseInt(m[3], 10);
+        if (year < 100) year += 2000;
+        return year + '-' + String(m[2]).padStart(2, '0') + '-' + String(m[1]).padStart(2, '0');
+    }
+    function rosGridHeight() {
+        var el = document.getElementById("gridContainer");
+        var top = el ? el.getBoundingClientRect().top : 260;
+        return Math.max(480, Math.floor(window.innerHeight - top - 12));
+    }
+
     $(document).ready(function () {
          document.getElementById("reportTitle").innerText = '@ViewBag.ReportTitle';
              window.initDateInputs();
-
-
-    });
-    function initializeTomSelects() {
-        const selectors = ["#roomtype"];
-
-            for (const id of selectors) {
-                const el = document.querySelector(id);
-                if (!el) continue;
-
-                // Nếu đã khởi tạo rồi thì destroy
-                if (el.tomselect) el.tomselect.destroy();
-
-                const ts = new TomSelect(el, {
-                    plugins: ['remove_button'],
-                    create: false,
-                    maxItems: null,
-                    allowEmptyOption: true,
-                    placeholder: '',
-                    persist: false,
-                    render: {
-                        option: function (data, escape) {
-                            return `<div>${escape(data.text)}</div>`;
-                        }
-                    }
-                });
-
-            }
+        var $zone = $("#zone");
+        if ($zone.length && !$zone.find("option:selected").filter(function () { return this.value && this.value !== "0"; }).length) {
+            var $a2 = $zone.find("option").filter(function () { return /^\s*A2(\b|$)/i.test($(this).text()); }).first();
+            if ($a2.length) $zone.val($a2.val());
         }
+    });
     $(document).off("click", "#btnPrint").on("click", "#btnPrint", function () {
+        const fromDate = rosReadDate('fromDate');
+        const toDate = rosReadDate('toDate');
+        if (!fromDate || !toDate) {
+            showToast('Warning', 'Nhập From Date và To Date đúng dạng DD/MM/YYYY.', false);
+            return;
+        }
         $("#loadingSpinner").show();
         $.ajax({
             url: '/Report/RevenueRoomReport',
             type: 'GET',
             data: {
-                fromDate: $("#fromDate").val(),
-                toDate: $("#toDate").val(),
-                zone: $("#zone").val(),
-                // roomtype: $("#roomtype").val() || "" ,
+                fromDate: fromDate,
+                toDate: toDate,
+                zone: $("#zone").val() || 0,
                 roomtype: ($("#roomtype").val() || ""),
             },
             traditional: true,
               crossDomain: false,
                 headers: { "X-CSRF-TOKEN-HEADERNAME": jQuery("input[name='__RequestVerificationToken']").val() },
             success: function (result) {
-                // $("#reportViewerContainer").html(result);
-                // $("#loadingSpinner").hide();
-                     console.log(result);
-            const processedData = prepareRoomOccupancyData(result);
-            initializeRoomOccupancyGrid(processedData);
-
-                    $("#loadingSpinner").hide();
+                if (!Array.isArray(result)) {
+                    showToast("Warning", (result && result.error) ? result.error : "Không thể tải báo cáo.", false);
+                    return;
+                }
+                initializeRoomOccupancyGrid(result);
             },
-            error: function () {
+            error: function (xhr, status) {
+                if (status === "abort") return;
                 alert("Không thể tải báo cáo.");
+            },
+            complete: function () {
                 $("#loadingSpinner").hide();
             }
         });
     });
-         function prepareRoomOccupancyData(data) {
-        const vatRate = 0.155;
-        const groupedByRoomType = {};
-        let totalRoomUsedAll = 0;
-        let totalRoomSalesAll = 0;
-        let totalTurnOverAll = 0;
-        let totalTotalRoomAll = 0;
-        let totalPersonsAll = 0;
-
-
-        data.forEach(item => {
-            const roomType = item.roomType;
-            if (!groupedByRoomType[roomType]) {
-                groupedByRoomType[roomType] = [];
-            }
-
-            const roomSales = parseFloat(item.roomSales ?? 0);
-            const rmSaleNet = roomSales * (1 + vatRate);
-
-            const totalRoom = parseFloat(item.totalRoom ?? 0);
-            const roomUsed = parseFloat(item.room ?? 0);
-            const occPercent = totalRoom > 0 ? (roomUsed / totalRoom) * 100 : 0;
-            const turnOverPerOcc = roomUsed > 0 ? roomSales / roomUsed : 0;
-
-            const newItem = {
-            ...item,
-            rmSaleNet: roomSales * (1 + vatRate),
-            occ: parseFloat(occPercent.toFixed(2)),
-            turnOverPerOcc: parseFloat(turnOverPerOcc.toFixed(2))
-        };
-
-            groupedByRoomType[roomType].push(newItem);
-        });
-
-        const finalData = [];
-
-        Object.entries(groupedByRoomType).forEach(([roomType, records]) => {
-            finalData.push({
-                isRoomTypeTitle: true,
-                roomDate: "Room Type: " + roomType,
-                cssClass: "bold-row room-type-title"
-            });
-
-            finalData.push(...records);
-
-            const subtotal = {
-                roomDate: "Total",
-                totalRoom: records.reduce((sum, r) => sum + (parseFloat(r.totalRoom) || 0), 0),
-                room: records.reduce((sum, r) => sum + (parseFloat(r.room) || 0), 0),
-                persons: records.reduce((sum, r) => sum + (parseFloat(r.persons) || 0), 0),
-                roomSales: records.reduce((sum, r) => sum + (parseFloat(r.roomSales) || 0), 0),
-                turnOver: records.reduce((sum, r) => sum + (parseFloat(r.turnOver) || 0), 0),
-                cssClass: "bold-row room-type-subtotal",
-                isSubtotal: true
-            };
-
-            subtotal.rmSaleNet = parseFloat((subtotal.roomSales * (1 + vatRate)).toFixed(2));
-            subtotal.occ = subtotal.totalRoom > 0 ? parseFloat(((subtotal.room / subtotal.totalRoom) * 100).toFixed(2)) : 0;
-            subtotal.turnOverPerOcc = subtotal.room > 0 ? parseFloat((subtotal.roomSales / subtotal.room).toFixed(2)) : 0;
-
-            totalRoomUsedAll += subtotal.room;
-            totalRoomSalesAll += subtotal.roomSales;
-            totalTurnOverAll += subtotal.turnOver;
-            totalTotalRoomAll += subtotal.totalRoom;
-            totalPersonsAll += subtotal.persons;
-
-            finalData.push(subtotal);
-
-                const turnoverPerOccItem = {
-                roomDate: "Turnover per Occupancy",
-                roomSales: subtotal.room > 0 ? parseFloat((subtotal.roomSales / subtotal.room).toFixed(2)) : 0,
-                rmSaleNet: subtotal.room > 0 ? parseFloat((subtotal.rmSaleNet / subtotal.room).toFixed(2)) : 0,
-                turnOver: subtotal.room > 0 ? parseFloat((subtotal.turnOver / subtotal.room).toFixed(2)) : 0,
-                cssClass: "bold-row room-type-title"
-                 };
-
-
-                finalData.push(turnoverPerOccItem);
-
-                });
-            const grandTotal = {
-                    roomDate: "GRAND TOTAL",
-                    totalRoom: totalTotalRoomAll,
-                    room: totalRoomUsedAll,
-                    persons: totalPersonsAll,
-                    roomSales: totalRoomSalesAll,
-                    turnOver: totalTurnOverAll,
-                    rmSaleNet: parseFloat((totalRoomSalesAll * (1 + vatRate)).toFixed(2)),
-                    occ: totalTotalRoomAll > 0 ? parseFloat(((totalRoomUsedAll / totalTotalRoomAll) * 100).toFixed(2)) : 0,
-                    turnOverPerOcc: totalRoomUsedAll > 0 ? parseFloat((totalRoomSalesAll / totalRoomUsedAll).toFixed(2)) : 0,
-
-                    cssClass: "bold-row room-type-subtotal"
-                };
-                finalData.push(grandTotal);
-                finalData.push({
-                roomDate: "Turnover per Occupancy",
-                roomSales: totalRoomUsedAll > 0 ? parseFloat((totalRoomSalesAll / totalRoomUsedAll).toFixed(2)) : 0,
-                rmSaleNet: totalRoomUsedAll > 0 ? parseFloat(((totalRoomSalesAll * 1.155) / totalRoomUsedAll).toFixed(2)) : 0,
-                turnOver: totalRoomUsedAll > 0 ? parseFloat((totalTurnOverAll / totalRoomUsedAll).toFixed(2)) : 0,
-                cssClass: "bold-row room-type-title"
-            });
-
-
-        return finalData;
-    }
 
     function initializeRoomOccupancyGrid(data) {
-        const columnWidth = 180;
-        $("#gridContainer").dxDataGrid({
-       dataSource: data,         height: 500, allowColumnResizing: true,
-            columns: [
-            { dataField: "roomDate", caption: "Date", width:columnWidth,dataType: "date",format: "dd/MM/yyyy" },
-            { dataField: "totalRoom", caption: "100%", width:columnWidth-50},
-            { dataField: "room", caption: "Room", width: columnWidth-70  },
-            { dataField: "occ", caption: "Occ (%)", width: columnWidth-70},
-            { dataField: "persons", caption: "Persons",width: columnWidth-70 },
-            { dataField: "roomSales", caption: "Room Sales",width: columnWidth-30, dataType: "number", format: "#,##0.00" },
-            { dataField: "rmSaleNet", caption: "Rm Sale Net", width:columnWidth-30, dataType: "number", format: "#,##0.00" },
-            { dataField: "turnOver", caption: "TurnOver",width: columnWidth-30 , dataType: "number", format: "#,##0.00" },
-            
-            ],
-               
-            paging: { pageSize: 25 },
-             scrolling:  {
-               useNative: false,
-               showScrollbar: "always"
-               },
-            pager: {
-                visible: true,
-                allowedPageSizes: [25, 50, 'all'],
-                showPageSizeSelector: true,
-                showInfo: true,
-                showNavigationButtons: true,
-            },
-             filterRow: {
-                 visible: true,
-                 applyFilter: "auto"
-              },
-               headerFilter: {
-                  visible: true
-              },
-            selection: { mode: "multiple", showCheckBoxesMode: "none" },
-              showBorders: true,                  onRowPrepared: function (e) {
-        if (e.rowType === "data" && e.data?.cssClass) {
-            e.rowElement.addClass(e.data.cssClass);
+        const qty = { dataType: "number", format: "#,##0", width: 90 };
+        const money = { dataType: "number", format: "#,##0.00", width: 120 };
+        const sumCols = ["totalRoom", "room", "occ", "persons", "roomSales", "rmSaleNet", "turnOver"];
+        function sums(group) {
+            return sumCols.map(function (c) {
+                return {
+                    column: c,
+                    summaryType: "sum",
+                    displayFormat: "{0}",
+                    valueFormat: (c === "roomSales" || c === "rmSaleNet" || c === "turnOver" || c === "occ") ? "#,##0.00" : "#,##0",
+                    showInGroupFooter: group,
+                    alignByColumn: true
+                };
+            });
         }
-    }
-
+        pmshBindDxReportGrid("#gridContainer", {
+            dataSource: Array.isArray(data) ? data : [],
+            height: rosGridHeight(),
+            allowColumnResizing: true,
+            loadPanel: { enabled: false },
+            headerFilter: { visible: false },
+            grouping: { autoExpandAll: true, allowCollapsing: true, contextMenuEnabled: false },
+            groupPanel: { visible: false },
+            columns: [
+                {
+                    dataField: "roomType",
+                    caption: "Room Type",
+                    groupIndex: 0,
+                    visible: false,
+                    groupCellTemplate: function (container, options) {
+                        $("<span>").text("RoomType: " + (options.value || "") + " (Custom=)").appendTo(container);
+                    }
+                },
+                { dataField: "roomDate", caption: "Date", width: 110, dataType: "date", format: "dd/MM/yyyy" },
+                Object.assign({ dataField: "totalRoom", caption: "100%" }, qty),
+                Object.assign({ dataField: "room", caption: "Room" }, qty),
+                { dataField: "occ", caption: "Occ (%)", width: 90, dataType: "number", format: "#,##0.00" },
+                Object.assign({ dataField: "persons", caption: "Persons" }, qty),
+                Object.assign({ dataField: "roomSales", caption: "Room Sales" }, money),
+                Object.assign({ dataField: "rmSaleNet", caption: "Rm Sale Net" }, money),
+                Object.assign({ dataField: "turnOver", caption: "TurnOver" }, money)
+            ],
+            summary: {
+                groupItems: [{ column: "roomDate", summaryType: "count", displayFormat: "Sub Total =", showInGroupFooter: true, alignByColumn: true }].concat(sums(true)),
+                totalItems: [{ column: "roomDate", summaryType: "count", displayFormat: "Total =" }].concat(sums(false))
+            },
+            paging: { enabled: false },
+            pager: { visible: false },
+            selection: { mode: "none" },
+            filterRow: { visible: true, applyFilter: "auto" },
+            showBorders: true
         });
     }
+    $(window).off("resize.rosGrid").on("resize.rosGrid", function () {
+        var grid = $("#gridContainer").data("dxDataGrid");
+        if (grid) grid.option("height", rosGridHeight());
+    });
 
 
     $("#btnExportExcel").click(function () {
