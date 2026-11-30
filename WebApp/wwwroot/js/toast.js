@@ -173,7 +173,9 @@ const ToastUI = (function () {
         bsToast.show();
 
         // Đồng bộ thời gian Progress Bar và đóng Toast
-        const duration = settings.duration || 2000;
+        // Vàng cộng thêm 4s, đỏ cộng thêm 6s vào thời gian gốc của nơi gọi (mặc định 2s); loại khác giữ nguyên
+        const extraDurations = { "toast-warning": 4000, "toast-danger": 6000 };
+        const duration = (settings.duration || 2000) + (extraDurations[typeClass] || 0);
 
         setTimeout(() => {
             $progress.css({

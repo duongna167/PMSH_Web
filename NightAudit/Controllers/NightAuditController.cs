@@ -197,6 +197,41 @@ namespace NightAudit.Controllers
             return View();
         }
 
+        /// <summary>
+        /// Phòng đang ở nhưng không có dòng giá của ngày nghiệp vụ: Run Night Audit sẽ không tính tiền phòng.
+        /// Dùng cùng điều kiện lấy phòng với _PostRoomCharge; bỏ phòng trả hôm nay (đã bị chặn ở bước Check Out).
+        /// </summary>
+        [HttpGet]
+        [RequireFunction("tool_RunNightAudit")]
+        public IActionResult MissingRoomRate()
+        {
+            try
+            {
+                string day = TextUtils.GetBusinessDate().ToString("yyyy-MM-dd");
+                DataTable t = TextUtils.Select(
+                    "SELECT a.RoomNo, a.ConfirmationNo, a.LastName FROM Reservation a WITH (NOLOCK) " +
+                    "INNER JOIN RoomType b WITH (NOLOCK) ON b.ID = a.RoomTypeID " +
+                    "WHERE a.Status IN (1,6) AND a.ReservationNo > 0 AND b.IsPseudo = 0 " +
+                    $"AND NOT (DATEDIFF(day, '{day}', a.DepartureDate) = 0 AND DATEDIFF(day, '{day}', a.ArrivalDate) < 0) " +
+                    "AND NOT EXISTS (SELECT 1 FROM ReservationRate r WITH (NOLOCK) " +
+                    $"WHERE r.ReservationID = a.ID AND DATEDIFF(day, r.RateDate, '{day}') = 0) " +
+                    "ORDER BY a.RoomNo");
+                var data = t.AsEnumerable()
+                    .Select(r => new
+                    {
+                        roomNo = r["RoomNo"].ToString(),
+                        confirmationNo = r["ConfirmationNo"].ToString(),
+                        guest = r["LastName"].ToString()
+                    })
+                    .ToList();
+                return Json(new { success = true, data });
+            }
+            catch (Exception ex)
+            {
+                return Json(new { success = false, message = ex.Message });
+            }
+        }
+
         private void SaveLog(string str)
         {
             FileStream file = new FileStream(path + "\\Log.txt", FileMode.OpenOrCreate, FileAccess.Write);

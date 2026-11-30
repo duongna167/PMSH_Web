@@ -1706,42 +1706,8 @@ namespace Reservation.Controllers
                     }
                     #endregion
 
-                    #region lưu reservation rate
-                    ReservationRateModel reservationRate = new ReservationRateModel();
-                    reservationRate.ReservationID = (int)reservationID;
-                    reservationRate.RateCodeID = reservationModel.RateCodeId;
-                    reservationRate.RateDate = businessDate;
-                    reservationRate.Rate = reservationModel.Rate;
-                    reservationRate.FixedRate = false;
-                    reservationRate.CurrencyID = "VND";
-                    reservationRate.RoomID = reservationModel.RoomId;
-                    reservationRate.RoomNo = reservationModel.RoomNo;
-                    reservationRate.RoomTypeID = reservationModel.RoomTypeId;
-                    reservationRate.RoomType = reservationModel.RoomType;
-                    reservationRate.ChangeRateStatus = false;
-                    reservationRate.TransactionCode = configSystems.KeyValue;
-                    reservationRate.RoomRevenueBeforeTax = reservationModel.Rate;
-                    reservationRate.RoomRevenueAfterTax = reservationModel.RateAfterTax;
-                    reservationRate.DiscountAmount = reservationModel.DiscountAmount;
-                    reservationRate.DiscountRate = reservationModel.DiscountRate;
-                    reservationRate.RateAfterTax = reservationModel.RateAfterTax;
-                    reservationRate.IsTaxInclude = false;
-                    reservationRate.NoOfAdult = reservationModel.NoOfAdult;
-                    reservationRate.NoOfChild = reservationModel.NoOfChild;
-                    reservationRate.NoOfChild1 = reservationModel.NoOfChild1;
-                    reservationRate.NoOfChild2 = reservationModel.NoOfChild2;
-                    reservationRate.MarketID = reservationModel.MarketId;
-                    reservationRate.SourceID = reservationModel.SourceId;
-                    reservationRate.UserInsertID = reservationRate.UserUpdateID = int.Parse(F(req.UserId));
-                    reservationRate.CreateDate = reservationRate.UpdateDate = DateTime.Now;
-                    reservationRate.AllotmentID = reservationModel.AllotmentId;
-                    reservationRate.FixedRateByUser = "";
-                    reservationRate.RTCID = reservationModel.RtcId;
-                    reservationRate.UpgradeBy = "";
-                    reservationRate.UpgradeWhy = "";
-                    reservationRate.DiscountReason = reservationModel.DiscountReason;
-                    reservationRate.Breakfast = reservationRate.Lunch = reservationRate.Dinner = reservationRate.FixedMeal = false;
-                    ReservationRateBO.Instance.Insert(reservationRate);
+                    #region lưu reservation rate: mỗi đêm một dòng giá
+                    NightlyRateSync.Create(reservationModel, reservationID, configSystems.KeyValue, int.Parse(F(req.UserId)));
                     #endregion
                     pt.CommitTransaction();
                     return Json(new { code = 0, msg = $"The number Confirmation No : {reservationModel.ConfirmationNo}" });
@@ -2071,34 +2037,11 @@ namespace Reservation.Controllers
                     ActivityLogBO.Instance.Insert(activityLog);
                     #endregion
 
-                    #region edit reservation rate
-                    ReservationRateModel reservationRate = PropertyUtils.ConvertToList<ReservationRateModel>(ReservationRateBO.Instance.FindByAttribute("ReservationID", reservationModel.ID)).FirstOrDefault();
-                    if (reservationRate != null)
+                    #region edit reservation rate: chỉ cập nhật các đêm từ ngày nghiệp vụ trở đi
+                    // Master (ReservationNo = 0) không tính tiền phòng nên không cần dòng giá
+                    if (reservationModel.ReservationNo != "0")
                     {
-                        reservationRate.RateCodeID = reservationModel.RateCodeId;
-                        reservationRate.RateDate = businessDate;
-                        reservationRate.Rate = reservationModel.Rate;
-                        reservationRate.RoomID = reservationModel.RoomId;
-                        reservationRate.RoomNo = reservationModel.RoomNo;
-                        reservationRate.RoomTypeID = reservationModel.RoomTypeId;
-                        reservationRate.RoomType = reservationModel.RoomType;
-                        reservationRate.RoomRevenueBeforeTax = reservationModel.Rate;
-                        reservationRate.RoomRevenueAfterTax = reservationModel.RateAfterTax;
-                        reservationRate.DiscountAmount = reservationModel.DiscountAmount;
-                        reservationRate.DiscountRate = reservationModel.DiscountRate;
-                        reservationRate.RateAfterTax = reservationModel.RateAfterTax;
-                        reservationRate.NoOfAdult = reservationModel.NoOfAdult;
-                        reservationRate.NoOfChild = reservationModel.NoOfChild;
-                        reservationRate.NoOfChild1 = reservationModel.NoOfChild1;
-                        reservationRate.NoOfChild2 = reservationModel.NoOfChild2;
-                        reservationRate.MarketID = reservationModel.MarketId;
-                        reservationRate.SourceID = reservationModel.SourceId;
-                        reservationRate.UserUpdateID = int.Parse(F(req.UserId));
-                        reservationRate.UpdateDate = DateTime.Now;
-                        reservationRate.AllotmentID = reservationModel.AllotmentId;
-                        reservationRate.RTCID = reservationModel.RtcId;
-                        reservationRate.DiscountReason = reservationModel.DiscountReason;
-                        ReservationRateBO.Instance.Update(reservationRate);
+                        NightlyRateSync.Update(oldReservationData, reservationModel, businessDate, configSystems.KeyValue, int.Parse(F(req.UserId)));
                     }
                     #endregion
 
@@ -4758,7 +4701,12 @@ namespace Reservation.Controllers
                         reservationModel.Lunch = false;
                         reservationModel.FixedMeal = false;
                         reservationModel.VoucherId = "";
-                        ReservationBO.Instance.Insert(reservationModel);
+                        int newRsvId = (int)ReservationBO.Instance.Insert(reservationModel);
+                        #endregion
+
+                        #region lưu reservation rate: mỗi đêm một dòng giá
+                        string rateTransCode = PropertyUtils.ConvertToList<ConfigSystemModel>(ConfigSystemBO.Instance.FindByAttribute("KeyName", "RoomChargeVND")).FirstOrDefault()?.KeyValue ?? "";
+                        NightlyRateSync.Create(reservationModel, newRsvId, rateTransCode, reservationModel.UserInsertId);
                         #endregion
 
                         #region tạo folio detail
