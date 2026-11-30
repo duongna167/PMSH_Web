@@ -117,6 +117,27 @@ namespace HouseKeeping.Services.Implements
             DataTable myTable = DataTableHelper.getTableData("spRmgRoomPlan", param);
             return myTable;
         }
+        /// <summary>
+        /// Toàn bộ số liệu màn House Status trong một lần gọi (sql/spRmgHouseStatus_v2.sql).
+        /// Trả về 35 bảng, thứ tự cố định theo procedure.
+        /// </summary>
+        public DataSet HouseStatus_v2(DateTime datebunisess, string roomtype, string zone)
+        {
+            using var connection = new SqlConnection(DBUtils.GetDBConnectionString());
+            using var command = new SqlCommand("spRmgHouseStatus_v2", connection)
+            {
+                CommandType = CommandType.StoredProcedure
+            };
+            command.Parameters.AddWithValue("@BusinessDate", datebunisess);
+            command.Parameters.AddWithValue("@RoomTypeID", roomtype);
+            command.Parameters.AddWithValue("@ZoneID", zone);
+
+            using var adapter = new SqlDataAdapter(command);
+            var data = new DataSet();
+            adapter.Fill(data);
+            return data;
+        }
+
         public DataTable SummaryTotalPhysicalRoom(string roomtype, string zone)
         {
 

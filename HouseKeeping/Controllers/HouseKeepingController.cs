@@ -919,7 +919,10 @@ namespace HouseKeeping.Controllers
             zone = string.IsNullOrEmpty(zone) ? "0" : zone;
             try
             {
-                DataTable dataTable = _iHouseKeepingService.SummaryTotalPhysicalRoom(roomtype, zone);
+                // Một lần gọi cho cả màn; số trong Tables[] là thứ tự result set của spRmgHouseStatus_v2
+                DataSet data = _iHouseKeepingService.HouseStatus_v2(datebunisess, roomtype, zone);
+
+                DataTable dataTable = data.Tables[0];
 
                 var result = (from d in dataTable.AsEnumerable()
                               select new
@@ -927,7 +930,7 @@ namespace HouseKeeping.Controllers
                                   TotalPhysicalRoom = !string.IsNullOrEmpty(d["TotalPhysicalRoom"].ToString()) ? d["TotalPhysicalRoom"].ToString() : "",
                               }).ToList();
 
-                DataTable dataTable1 = _iHouseKeepingService.StatusSummaryOutOfOrder(datebunisess, roomtype, zone);
+                DataTable dataTable1 = data.Tables[1];
 
                 var result1 = (from d in dataTable1.AsEnumerable()
                                select new
@@ -935,7 +938,7 @@ namespace HouseKeeping.Controllers
                                    OutOfOrder = !string.IsNullOrEmpty(d["OutOfOrder"].ToString()) ? d["OutOfOrder"].ToString() : "",
                                }).ToList();
 
-                DataTable dataTable2 = _iHouseKeepingService.SummaryOutOfService(datebunisess, roomtype, zone);
+                DataTable dataTable2 = data.Tables[2];
 
                 var result2 = (from d in dataTable2.AsEnumerable()
                                select new
@@ -943,7 +946,7 @@ namespace HouseKeeping.Controllers
                                    OutOfService = !string.IsNullOrEmpty(d["OutOfService"].ToString()) ? d["OutOfService"].ToString() : "",
                                }).ToList();
 
-                DataTable dataTable3 = _iHouseKeepingService.ActivityStayOver(datebunisess, roomtype, zone);
+                DataTable dataTable3 = data.Tables[3];
 
                 var result3 = (from d in dataTable3.AsEnumerable()
                                select new
@@ -952,7 +955,7 @@ namespace HouseKeeping.Controllers
                                    TotalPersons = !string.IsNullOrEmpty(d["TotalPersons"].ToString()) ? d["TotalPersons"].ToString() : "",
                                }).ToList();
 
-                DataTable dataTable4 = _iHouseKeepingService.ActivityDepartureExpected(datebunisess, roomtype, zone);
+                DataTable dataTable4 = data.Tables[4];
 
                 var result4 = (from d in dataTable4.AsEnumerable()
                                select new
@@ -961,7 +964,7 @@ namespace HouseKeeping.Controllers
                                    TotalPersons = !string.IsNullOrEmpty(d["TotalPersons"].ToString()) ? d["TotalPersons"].ToString() : "",
                                }).ToList();
 
-                DataTable dataTable5 = _iHouseKeepingService.ActivityDepartureActual(datebunisess, roomtype, zone);
+                DataTable dataTable5 = data.Tables[5];
 
                 var result5 = (from d in dataTable5.AsEnumerable()
                                select new
@@ -970,7 +973,7 @@ namespace HouseKeeping.Controllers
                                    TotalPersons = !string.IsNullOrEmpty(d["TotalPersons"].ToString()) ? d["TotalPersons"].ToString() : "",
                                }).ToList();
 
-                DataTable dataTable6 = _iHouseKeepingService.ActivityArrivalExpected(datebunisess, roomtype, zone);
+                DataTable dataTable6 = data.Tables[6];
 
                 var result6 = (from d in dataTable6.AsEnumerable()
                                select new
@@ -979,7 +982,7 @@ namespace HouseKeeping.Controllers
                                    TotalPersons = !string.IsNullOrEmpty(d["TotalPersons"].ToString()) ? d["TotalPersons"].ToString() : "",
                                }).ToList();
 
-                DataTable dataTable7 = _iHouseKeepingService.ActivityArrivalActual(datebunisess, roomtype, zone);
+                DataTable dataTable7 = data.Tables[7];
 
                 var result7 = (from d in dataTable7.AsEnumerable()
                                select new
@@ -988,7 +991,7 @@ namespace HouseKeeping.Controllers
                                    TotalPersons = !string.IsNullOrEmpty(d["TotalPersons"].ToString()) ? d["TotalPersons"].ToString() : "",
                                }).ToList();
 
-                DataTable dataTable8 = _iHouseKeepingService.ActivityExtendedStay(datebunisess, roomtype, zone);
+                DataTable dataTable8 = data.Tables[8];
 
                 var result8 = (from d in dataTable8.AsEnumerable()
                                select new
@@ -997,7 +1000,7 @@ namespace HouseKeeping.Controllers
                                    TotalPersons = !string.IsNullOrEmpty(d["TotalPersons"].ToString()) ? d["TotalPersons"].ToString() : "",
                                }).ToList();
 
-                DataTable dataTable9 = _iHouseKeepingService.ActivityEarlyDeparture(datebunisess, roomtype, zone);
+                DataTable dataTable9 = data.Tables[9];
 
                 var result9 = (from d in dataTable9.AsEnumerable()
                                select new
@@ -1006,7 +1009,7 @@ namespace HouseKeeping.Controllers
                                    TotalPersons = !string.IsNullOrEmpty(d["TotalPersons"].ToString()) ? d["TotalPersons"].ToString() : "",
                                }).ToList();
 
-                DataTable dataTable10 = _iHouseKeepingService.ActivityDayUseRoom(datebunisess, roomtype, zone);
+                DataTable dataTable10 = data.Tables[10];
 
                 var result10 = (from d in dataTable10.AsEnumerable()
                                 select new
@@ -1015,7 +1018,7 @@ namespace HouseKeeping.Controllers
                                     TotalPersons = !string.IsNullOrEmpty(d["TotalPersons"].ToString()) ? d["TotalPersons"].ToString() : "",
                                 }).ToList();
 
-                DataTable dataTable11 = _iHouseKeepingService.StatusHKInspected(roomtype, zone);
+                DataTable dataTable11 = data.Tables[11];
 
                 var result11 = (from d in dataTable11.AsEnumerable()
                                 select new
@@ -1025,7 +1028,7 @@ namespace HouseKeeping.Controllers
                                 }).ToList();
 
 
-                DataTable dataTable12 = _iHouseKeepingService.StatusHKClean(roomtype, zone);
+                DataTable dataTable12 = data.Tables[12];
 
                 var result12 = (from d in dataTable12.AsEnumerable()
                                 select new
@@ -1034,7 +1037,7 @@ namespace HouseKeeping.Controllers
                                     occ = !string.IsNullOrEmpty(d["OCC"].ToString()) ? d["OCC"].ToString() : "",
                                 }).ToList();
 
-                DataTable dataTable13 = _iHouseKeepingService.StatusHKDirty(roomtype, zone);
+                DataTable dataTable13 = data.Tables[13];
 
                 var result13 = (from d in dataTable13.AsEnumerable()
                                 select new
@@ -1043,7 +1046,7 @@ namespace HouseKeeping.Controllers
                                     occ = !string.IsNullOrEmpty(d["OCC"].ToString()) ? d["OCC"].ToString() : "",
                                 }).ToList();
 
-                DataTable dataTable14 = _iHouseKeepingService.StatusHKOutOfOrder(roomtype, zone);
+                DataTable dataTable14 = data.Tables[14];
 
                 var result14 = (from d in dataTable14.AsEnumerable()
                                 select new
@@ -1052,7 +1055,7 @@ namespace HouseKeeping.Controllers
                                     occ = !string.IsNullOrEmpty(d["OCC"].ToString()) ? d["OCC"].ToString() : "",
                                 }).ToList();
 
-                DataTable dataTable15 = _iHouseKeepingService.StatusHKOutOfService(roomtype, zone);
+                DataTable dataTable15 = data.Tables[15];
 
                 var result15 = (from d in dataTable15.AsEnumerable()
                                 select new
@@ -1061,7 +1064,7 @@ namespace HouseKeeping.Controllers
                                     occ = !string.IsNullOrEmpty(d["OCC"].ToString()) ? d["OCC"].ToString() : "",
                                 }).ToList();
 
-                DataTable dataTable16 = _iHouseKeepingService.StatusEndOfDayGroupAndBlock(datebunisess, roomtype, zone);
+                DataTable dataTable16 = data.Tables[16];
 
                 var result16 = (from d in dataTable16.AsEnumerable()
                                 select new
@@ -1070,7 +1073,7 @@ namespace HouseKeeping.Controllers
                                     TotalPersons = !string.IsNullOrEmpty(d["TotalPersons"].ToString()) ? d["TotalPersons"].ToString() : "",
                                 }).ToList();
 
-                DataTable dataTable17 = _iHouseKeepingService.StatusEndOfDayIndividual(datebunisess, roomtype, zone);
+                DataTable dataTable17 = data.Tables[17];
 
                 var result17 = (from d in dataTable17.AsEnumerable()
                                 select new
@@ -1079,7 +1082,7 @@ namespace HouseKeeping.Controllers
                                     TotalPersons = !string.IsNullOrEmpty(d["TotalPersons"].ToString()) ? d["TotalPersons"].ToString() : "",
                                 }).ToList();
 
-                DataTable dataTable18 = _iHouseKeepingService.StatusEndOfDayCHU(datebunisess, roomtype, zone);
+                DataTable dataTable18 = data.Tables[18];
 
                 var result18 = (from d in dataTable18.AsEnumerable()
                                 select new
@@ -1088,7 +1091,7 @@ namespace HouseKeeping.Controllers
                                     TotalPersons = !string.IsNullOrEmpty(d["TotalPersons"].ToString()) ? d["TotalPersons"].ToString() : "",
                                 }).ToList();
 
-                DataTable dataTable19 = _iHouseKeepingService.StatusEndOfDayMaxOccTonight(datebunisess, roomtype, zone);
+                DataTable dataTable19 = data.Tables[19];
 
                 var result19 = (from d in dataTable19.AsEnumerable()
                                 select new
@@ -1097,7 +1100,7 @@ namespace HouseKeeping.Controllers
                                     TotalPersons = !string.IsNullOrEmpty(d["TotalPersons"].ToString()) ? d["TotalPersons"].ToString() : "",
                                 }).ToList();
 
-                DataTable dataTable20 = _iHouseKeepingService.StatusEndOfDayRoomRevenue(datebunisess, roomtype, zone);
+                DataTable dataTable20 = data.Tables[20];
 
                 var result20 = (from d in dataTable20.AsEnumerable()
                                 select new
@@ -1107,7 +1110,7 @@ namespace HouseKeeping.Controllers
                                 }).ToList();
 
 
-                DataTable dataTable21 = _iHouseKeepingService.StatusEndOfDayMaxOccTonightVIP(datebunisess, roomtype, zone);
+                DataTable dataTable21 = data.Tables[21];
 
                 var result21 = (from d in dataTable21.AsEnumerable()
                                 select new
@@ -1117,7 +1120,7 @@ namespace HouseKeeping.Controllers
                                 }).ToList();
 
 
-                DataTable dataTable22 = _iHouseKeepingService.StatusEndOfDayMaxOccTonightVIP(datebunisess, roomtype, zone);
+                DataTable dataTable22 = data.Tables[21];
 
                 var result22 = (from d in dataTable22.AsEnumerable()
                                 select new
@@ -1126,7 +1129,7 @@ namespace HouseKeeping.Controllers
 
                                 }).ToList();
 
-                DataTable dataTable23 = _iHouseKeepingService.StatusEndOfDayIndividualVIP(datebunisess, roomtype, zone);
+                DataTable dataTable23 = data.Tables[22];
 
                 var result23 = (from d in dataTable23.AsEnumerable()
                                 select new
@@ -1135,7 +1138,7 @@ namespace HouseKeeping.Controllers
 
                                 }).ToList();
 
-                DataTable dataTable24 = _iHouseKeepingService.StatusEndOfDayGroupAndBlockVIP(datebunisess, roomtype, zone);
+                DataTable dataTable24 = data.Tables[23];
 
                 var result24 = (from d in dataTable24.AsEnumerable()
                                 select new
@@ -1145,7 +1148,7 @@ namespace HouseKeeping.Controllers
                                 }).ToList();
 
 
-                DataTable dataTable25 = _iHouseKeepingService.StatusEndOfDayCHUVIP(datebunisess, roomtype, zone);
+                DataTable dataTable25 = data.Tables[24];
 
                 var result25 = (from d in dataTable25.AsEnumerable()
                                 select new
@@ -1155,7 +1158,7 @@ namespace HouseKeeping.Controllers
                                 }).ToList();
 
 
-                DataTable dataTable26 = _iHouseKeepingService.StatusActivityDepartureExpectedVIP(datebunisess, roomtype, zone);
+                DataTable dataTable26 = data.Tables[25];
 
                 var result26 = (from d in dataTable26.AsEnumerable()
                                 select new
@@ -1164,7 +1167,7 @@ namespace HouseKeeping.Controllers
 
                                 }).ToList();
 
-                DataTable dataTable27 = _iHouseKeepingService.StatusActivityStayOverVIP(datebunisess, roomtype, zone);
+                DataTable dataTable27 = data.Tables[26];
 
                 var result27 = (from d in dataTable27.AsEnumerable()
                                 select new
@@ -1174,7 +1177,7 @@ namespace HouseKeeping.Controllers
                                 }).ToList();
 
 
-                DataTable dataTable28 = _iHouseKeepingService.StatusActivityDepartureActualVIP(datebunisess, roomtype, zone);
+                DataTable dataTable28 = data.Tables[27];
 
                 var result28 = (from d in dataTable28.AsEnumerable()
                                 select new
@@ -1184,7 +1187,7 @@ namespace HouseKeeping.Controllers
                                 }).ToList();
 
 
-                DataTable dataTable29 = _iHouseKeepingService.StatusActivityArrivalExpectedVIP(datebunisess, roomtype, zone);
+                DataTable dataTable29 = data.Tables[28];
 
                 var result29 = (from d in dataTable29.AsEnumerable()
                                 select new
@@ -1192,7 +1195,7 @@ namespace HouseKeeping.Controllers
                                     vip = !string.IsNullOrEmpty(d["vip"].ToString()) ? d["vip"].ToString() : "",
 
                                 }).ToList();
-                DataTable dataTable30 = _iHouseKeepingService.StatusActivityArrivalActualVIP(datebunisess, roomtype, zone);
+                DataTable dataTable30 = data.Tables[29];
 
                 var result30 = (from d in dataTable30.AsEnumerable()
                                 select new
@@ -1201,7 +1204,7 @@ namespace HouseKeeping.Controllers
 
                                 }).ToList();
 
-                DataTable dataTable31 = _iHouseKeepingService.StatusActivityExtendedStayVIP(datebunisess, roomtype, zone);
+                DataTable dataTable31 = data.Tables[30];
 
                 var result31 = (from d in dataTable31.AsEnumerable()
                                 select new
@@ -1210,7 +1213,7 @@ namespace HouseKeeping.Controllers
 
                                 }).ToList();
 
-                DataTable dataTable32 = _iHouseKeepingService.StatusActivityEarlyDepartureVIP(datebunisess, roomtype, zone);
+                DataTable dataTable32 = data.Tables[31];
 
                 var result32 = (from d in dataTable32.AsEnumerable()
                                 select new
@@ -1220,7 +1223,7 @@ namespace HouseKeeping.Controllers
                                 }).ToList();
 
 
-                DataTable dataTable33 = _iHouseKeepingService.StatusActivityDayUseRoomVIP(datebunisess, roomtype, zone);
+                DataTable dataTable33 = data.Tables[32];
 
                 var result33 = (from d in dataTable33.AsEnumerable()
                                 select new
@@ -1228,7 +1231,7 @@ namespace HouseKeeping.Controllers
                                     vip = !string.IsNullOrEmpty(d["vip"].ToString()) ? d["vip"].ToString() : "",
 
                                 }).ToList();
-                DataTable dataTable34 = _iHouseKeepingService.StatusActivityWakeInRoomVIP(datebunisess, roomtype, zone);
+                DataTable dataTable34 = data.Tables[33];
 
                 var result34 = (from d in dataTable34.AsEnumerable()
                                 select new
@@ -1236,7 +1239,7 @@ namespace HouseKeeping.Controllers
                                     vip = !string.IsNullOrEmpty(d["vip"].ToString()) ? d["vip"].ToString() : "",
 
                                 }).ToList();
-                DataTable dataTable35 = _iHouseKeepingService.StatusActivityWalkInRoom(datebunisess, roomtype, zone);
+                DataTable dataTable35 = data.Tables[34];
 
                 var result35 = (from d in dataTable35.AsEnumerable()
                                 select new
