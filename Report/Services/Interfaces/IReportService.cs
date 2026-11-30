@@ -37,6 +37,7 @@ namespace Report.Services.Interfaces
         DataTable SalesinChargeReportsForm1Data(DateTime fromDate, string viewBy);
         DataTable SalesinChargeActivityData(DateTime fromDate, DateTime toDate, string type, string currency);
         DataTable RevenueDetailData(DateTime fromDate, DateTime toDate);
+        DataTable RevenueDetailWinData(DateTime date);
         DataTable RevenueSummaryData(DateTime fromDate, DateTime toDate);
         DataTable TAProductionReportData(DateTime fromDate, DateTime toDate, string type, string currency);
         DataTable LeadtimeReportsData(DateTime fromDate, DateTime toDate, string zone, string isDaily, string day, string daysNames);
@@ -135,6 +136,12 @@ namespace Report.Services.Interfaces
         DataTable ProfileUpdateReportData(DateTime date, string confirmationNo, string roomNo, string name);
         DataTable ReservationViewData(int status, string nationality, string city, string country);
         DataTable ReservationCommentsData(DateTime fromDate, DateTime toDate, string status, int viewBy, int type);
+        DataTable JournalByCashierAndTransactionData(DateTime fromDate, DateTime toDate, string transaction, string cashier, string roomclass, string room, string orderBy, string netDisp);
+        DataTable ReportDetailTAProductionData(DateTime fromDate, DateTime toDate, string paraDate, string paraDateConvert, string paraTotal, int viewBy);
+        DataTable FeederMarketData(DateTime fromDate, DateTime toDate);
+        DataTable NationalBySourceData(DateTime fromDate, DateTime toDate);
+        DataTable GuestInHouseByConfirmationData(DateTime fromDate, DateTime toDate);
+        DataTable DepartureByConfirmationData(DateTime fromDate, DateTime toDate);
     }
 
 }

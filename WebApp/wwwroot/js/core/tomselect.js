@@ -108,6 +108,10 @@ function initTomSelect(selectors, options = {}, apiUrl = null) {
                     title: 'Delete', // Tooltip cho nút x từng item
                     label: '×', // Chỉ để ký tự thuần (plugin escape HTML, không dùng thẻ span ở đây)
                 };
+                // Multi: chọn xong vẫn giữ dropdown; chỉ đóng khi click ra ngoài.
+                if (options.closeAfterSelect === undefined) {
+                    tsOptions.closeAfterSelect = false;
+                }
             }
 
             try {
@@ -198,6 +202,18 @@ function bindTomSelectDropdown(ts) {
             pinTomSelectDropdown(ts);
         });
     });
+    const el = ts.input;
+    const keepOpen = el && el.hasAttribute('multiple') && !el.hasAttribute('data-single-choice')
+        && ts.settings.closeAfterSelect === false;
+    if (keepOpen) {
+        ts.on('item_add', function () {
+            requestAnimationFrame(function () {
+                if (!ts.dropdown || ts.isLocked) return;
+                ts.open();
+                pinTomSelectDropdown(ts);
+            });
+        });
+    }
 }
 
 /* ================= GET VALUE ================= */

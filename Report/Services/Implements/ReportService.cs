@@ -323,11 +323,11 @@ namespace Report.Services.Implements
         {
             SqlParameter[] param = new SqlParameter[]
             {
-              new SqlParameter("@dtpFromDate", fromDate),
-
+                new SqlParameter("@TransferDate", fromDate),
+                new SqlParameter("@CashierName", ""),
             };
 
-            DataTable myTable = DataTableHelper.getTableData("spRptTranferAR", param);
+            DataTable myTable = DataTableHelper.getTableData("spRpt_ARTransferReport", param);
             return myTable;
         }
         public DataTable IncurringDepositCollectionData(DateTime fromDate, DateTime toDate, string zone, string cashier)
@@ -815,6 +815,15 @@ namespace Report.Services.Implements
 
             DataTable myTable = DataTableHelper.getTableData("spRptRevenueFull", param);
             return myTable;
+        }
+
+        public DataTable RevenueDetailWinData(DateTime date)
+        {
+            SqlParameter[] param = new SqlParameter[]
+            {
+                new SqlParameter("@dtpFromDate", date.Date),
+            };
+            return DataTableHelper.getTableData("spRptRevenueDetailCompareWeb", param);
         }
 
         public DataTable RevenueSummaryData(DateTime fromDate, DateTime toDate)
@@ -1990,6 +1999,70 @@ ORDER BY p.Account");
                 new SqlParameter("@Status", TextUtils.GetSplitString(Nz(status))),
                 new SqlParameter("@ViewBy", SqlDbType.Int) { Value = viewBy },
                 new SqlParameter("@Type", SqlDbType.Int) { Value = type },
+            });
+        }
+
+        public DataTable JournalByCashierAndTransactionData(DateTime fromDate, DateTime toDate, string transaction, string cashier, string roomclass, string room, string orderBy, string netDisp)
+        {
+            return DataTableHelper.getTableData("spRptJournalByTransactionCode", new[]
+            {
+                new SqlParameter("@dtpFromDate", fromDate),
+                new SqlParameter("@dtpToDate", toDate),
+                new SqlParameter("@RoomClass", Nz(roomclass)),
+                new SqlParameter("@Room", Nz(room)),
+                new SqlParameter("@Transaction", Nz(transaction)),
+                new SqlParameter("@CashierNo", Nz(cashier).Length > 25 ? Nz(cashier).Substring(0, 25) : Nz(cashier)),
+                new SqlParameter("@OrderBy", Nz(orderBy)),
+                new SqlParameter("@NetDisp", Nz(netDisp)),
+            });
+        }
+
+        public DataTable ReportDetailTAProductionData(DateTime fromDate, DateTime toDate, string paraDate, string paraDateConvert, string paraTotal, int viewBy)
+        {
+            return DataTableHelper.getTableData("spRptDetailTAProduction", new[]
+            {
+                new SqlParameter("@FromDate", fromDate.ToString("yyyy-MM-dd")),
+                new SqlParameter("@ToDate", toDate.ToString("yyyy-MM-dd")),
+                new SqlParameter("@ParaDate", Nz(paraDate)),
+                new SqlParameter("@ParaDateConvert", Nz(paraDateConvert)),
+                new SqlParameter("@ParaTotal", Nz(paraTotal)),
+                new SqlParameter("@ViewBy", SqlDbType.Int) { Value = viewBy },
+            });
+        }
+
+        public DataTable FeederMarketData(DateTime fromDate, DateTime toDate)
+        {
+            return DataTableHelper.getTableData("spRptFeederMarket", new[]
+            {
+                new SqlParameter("@From", fromDate),
+                new SqlParameter("@To", toDate),
+            });
+        }
+
+        public DataTable NationalBySourceData(DateTime fromDate, DateTime toDate)
+        {
+            return DataTableHelper.getTableData("spRptNationalBySource", new[]
+            {
+                new SqlParameter("@From", fromDate),
+                new SqlParameter("@To", toDate),
+            });
+        }
+
+        public DataTable GuestInHouseByConfirmationData(DateTime fromDate, DateTime toDate)
+        {
+            return DataTableHelper.getTableData("spRptGuestInhouseByConfWeb", new[]
+            {
+                new SqlParameter("@FromDate", fromDate),
+                new SqlParameter("@ToDate", toDate),
+            });
+        }
+
+        public DataTable DepartureByConfirmationData(DateTime fromDate, DateTime toDate)
+        {
+            return DataTableHelper.getTableData("spDepartureGroupbyHolderWeb", new[]
+            {
+                new SqlParameter("@Fromdate", fromDate),
+                new SqlParameter("@Todate", toDate),
             });
         }
 

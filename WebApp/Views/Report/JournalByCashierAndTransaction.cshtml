@@ -1,0 +1,219 @@
+@using BaseBusiness.Model
+@{
+    ViewBag.Title = ViewBag.ReportHeader;
+    var listpmtr = ViewBag.TransactionsList as IEnumerable<dynamic>;
+    var listroom = ViewBag.RoomList as IEnumerable<dynamic>;
+    var listcsl = ViewBag.CashierUserList as IEnumerable<dynamic>;
+    var lisstrcl = ViewBag.RoomClassList as IEnumerable<dynamic>;
+}
+<style>
+    .sticky-header label, .sticky-header .form-control-sm { font-size: 14px; line-height: 1.2; }
+    .sticky-header .form-control-sm { padding: 2px 8px; height: 28px; }
+    .sticky-header label { margin-bottom: 0; white-space: nowrap; }
+    .jct-grid {
+        display: grid;
+        grid-template-columns: max-content max-content minmax(140px, 1fr) max-content minmax(140px, 1fr) max-content minmax(140px, 1fr) max-content minmax(140px, 1fr);
+        column-gap: 8px;
+        row-gap: 8px;
+        align-items: center;
+        width: 100%;
+    }
+    .jct-grid > .fw-bold { margin: 0; }
+    .jct-grid > label { margin: 0; }
+    .jct-grid [data-date-input] { width: 100%; min-width: 0; }
+    .jct-grid [data-date-input] .date-ui { width: 100%; height: 28px; }
+    .rpt-ts-field { width: 100%; min-width: 0; overflow: visible; position: relative; z-index: 5; }
+    .rpt-ts-field .ts-wrapper { overflow: visible !important; width: 100% !important; min-width: 0 !important; }
+    .rpt-ts-field .ts-control { flex-wrap: nowrap !important; overflow: hidden !important; min-height: 28px !important; height: 28px !important; }
+    .rpt-ts-field .ts-control .item { flex: 1 1 0 !important; min-width: 0 !important; padding: 0 2px 0 4px !important; }
+    .rpt-ts-field .ts-control .item > div { overflow: hidden !important; text-overflow: ellipsis !important; white-space: nowrap !important; }
+    .rpt-ts-field .ts-wrapper.has-items .ts-control input { flex: 0 0 8px !important; width: 8px !important; min-width: 8px !important; }
+    .jct-rev { display: flex; align-items: center; gap: 10px; height: 28px; min-width: 0; }
+    .jct-rev .form-check { display: flex; align-items: center; gap: 6px; margin: 0; }
+    body > .ts-dropdown { z-index: 5000 !important; }
+</style>
+<div class="text-center" id="reportTitle" style="font-size: 20px"></div>
+<div class="sticky-header bg-white p-2 shadow-sm z-3">
+    <div>
+        <button id="btnPrint" class="mui-button mui-button-new">View</button>
+        <button id="btnExportExcel" class="mui-button mui-button-new" type="button">Excel</button>
+        <button id="btnExportPdf" class="mui-button mui-button-new" type="button">PDF</button>
+    </div>
+    <div class="mb-1" style="border: 1px solid #ced4da; border-radius: 6px; padding: 8px;">
+        <div class="jct-grid">
+            <label class="fw-bold">Date</label>
+            <label>From Date</label>
+            <div data-date-input business-date data-format="DD/MM/YYYY" data-name="fromDate">
+                <input type="text" class="date-ui form-control form-control-sm" placeholder="dd/mm/yyyy" autocomplete="off" />
+            </div>
+            <label>To Date</label>
+            <div data-date-input business-date data-format="DD/MM/YYYY" data-name="toDate">
+                <input type="text" class="date-ui form-control form-control-sm" placeholder="dd/mm/yyyy" autocomplete="off" />
+            </div>
+            <span></span><span></span><span></span><span></span>
+
+            <label class="fw-bold">Filter</label>
+            <label>Room Class</label>
+            <div class="rpt-ts-field">
+                <select id="roomclass" class="tomselect-custom" data-report-keep-tomselect multiple>
+                    @if (lisstrcl != null) { foreach (var item in lisstrcl) { <option value="@item.Code">@item.Code</option> } }
+                </select>
+            </div>
+            <label>Transaction Code</label>
+            <div class="rpt-ts-field">
+                <select id="transaction" class="tomselect-custom" data-report-keep-tomselect multiple>
+                    @if (listpmtr != null) { foreach (var item in listpmtr) { <option value="@item.Code">@item.Code</option> } }
+                </select>
+            </div>
+            <label>Room</label>
+            <div class="rpt-ts-field">
+                <select id="room" class="tomselect-custom" data-report-keep-tomselect multiple>
+                    @if (listroom != null) { foreach (var item in listroom) { <option value="@item.RoomNo">@item.RoomNo</option> } }
+                </select>
+            </div>
+            <label>Cashier</label>
+            <div class="rpt-ts-field">
+                <select id="cashier" class="tomselect-custom" data-report-keep-tomselect multiple>
+                    @if (listcsl != null) { foreach (var item in listcsl) { <option value="@item.CashierNo">@(string.IsNullOrWhiteSpace((string)item.CashierNo) ? item.UserName : item.CashierNo + " - " + item.UserName)</option> } }
+                </select>
+            </div>
+
+            <label class="fw-bold">Sort Order</label>
+            <span></span>
+            <div class="rpt-ts-field">
+                <select id="viewBy" class="tomselect-custom" data-report-keep-tomselect>
+                    <option value="b.TransactionDate" selected>Transaction Date</option>
+                    <option value="h.RoomNo">Room No</option>
+                    <option value="b.TransactionCode">Transaction Code</option>
+                    <option value="a.AccountName">Name</option>
+                </select>
+            </div>
+            <label class="fw-bold">Revenue</label>
+            <div class="jct-rev">
+                <div class="form-check">
+                    <input class="form-check-input" type="radio" name="netDisp" id="net" value="NET" checked />
+                    <label class="form-check-label" for="net">NET</label>
+                </div>
+                <div class="form-check">
+                    <input class="form-check-input" type="radio" name="netDisp" id="gross" value="GROSS" />
+                    <label class="form-check-label" for="gross">GROSS</label>
+                </div>
+            </div>
+            <span></span><span></span><span></span><span></span>
+        </div>
+    </div>
+</div>
+<div class="mui-card">
+    <div id="gridWrapper" class="mt-2"><div class="gridContainer mt-2" id="gridContainer"></div></div>
+</div>
+<div id="loadingSpinner" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%, -50%); z-index:1000;">
+    <i class="fa-solid fa-spinner fa-spin"></i>
+</div>
+<script>
+    function jctCsv(id) {
+        var v = $("#" + id).val();
+        if (!v) return "";
+        return Array.isArray(v) ? v.join(",") : String(v);
+    }
+    function initTs(id) {
+        var el = document.getElementById(id);
+        if (!el) return;
+        if (el.tomselect) { try { el.tomselect.destroy(); } catch (e) { } }
+        initTomSelect("#" + id, { placeholder: "Select...", dropdownParent: "body", hidePlaceholder: false });
+    }
+    $(document).ready(function () {
+        document.getElementById("reportTitle").innerText = '@ViewBag.ReportTitle';
+        if (typeof window.initDateInputs === "function") window.initDateInputs();
+        ["roomclass", "transaction", "room", "cashier"].forEach(initTs);
+        initTs("viewBy");
+        var viewTs = document.getElementById("viewBy");
+        if (viewTs && viewTs.tomselect) viewTs.tomselect.setValue("b.TransactionDate", true);
+    });
+    function jctHeight() { return Math.max(360, window.innerHeight - 380); }
+    $(document).off("click", "#btnPrint").on("click", "#btnPrint", function () {
+        $("#loadingSpinner").show();
+        $.ajax({
+            url: "/Report/JournalByCashierAndTransactionData",
+            type: "GET",
+            data: {
+                fromDate: $("#fromDate").val(), toDate: $("#toDate").val(),
+                transaction: jctCsv("transaction"), cashier: jctCsv("cashier"),
+                roomclass: jctCsv("roomclass"), room: jctCsv("room"),
+                orderBy: ($("#viewBy").val() || "b.TransactionDate"), netDisp: $("input[name='netDisp']:checked").val()
+            },
+            traditional: true,
+            success: function (result) {
+                if (!Array.isArray(result)) { alert((result && result.error) ? result.error : "Không thể tải báo cáo."); $("#loadingSpinner").hide(); return; }
+                var rows = result.map(function (r) {
+                    var dt = r.TransactionDate || r.transactionDate || "";
+                    var d = dt ? new Date(dt) : null;
+                    return {
+                        date: d, time: d ? d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : "",
+                        roomNo: r.RoomNo || r.roomNo || "",
+                        name: r.AccountName || r.accountName || "",
+                        trnCode: r.TransactionCode || r.transactionCode || "",
+                        description: r.TrnsDescription || r.trnsDescription || r.TransDescription || "",
+                        invoiceNo: r.InvoiceNo || r.invoiceNo || "",
+                        supplement: (r.Supplement || r.supplement || r.Expr1 || "") + ((r.Reference || r.reference) ? " / " + (r.Reference || r.reference) : ""),
+                        creditCardNo: r.CreditCardNo || r.creditCardNo || "",
+                        curr: r.CurrencyMaster || r.currencyMaster || "",
+                        debit: parseFloat(r.DebitAmount || r.debitAmount) || 0,
+                        credit: parseFloat(r.CreditAmount || r.creditAmount) || 0,
+                        cashier: r.CashierNo || r.cashierNo || "",
+                        userName: r.UserName || r.userName || ""
+                    };
+                });
+                pmshBindDxReportGrid("#gridContainer", {
+                    dataSource: rows, height: jctHeight(), allowColumnResizing: true, columnAutoWidth: false,
+                    loadPanel: { enabled: false }, headerFilter: { visible: false },
+                    columns: [
+                        { dataField: "date", caption: "Date", dataType: "date", format: "dd/MM/yyyy", width: "9%" },
+                        { dataField: "time", caption: "Time", width: "7%" },
+                        { dataField: "roomNo", caption: "Room", width: "8%" },
+                        { dataField: "name", caption: "Name", width: "14%" },
+                        { dataField: "trnCode", caption: "Trn Code", width: "8%" },
+                        { dataField: "description", caption: "Description", width: "12%" },
+                        { dataField: "invoiceNo", caption: "Invoice No", width: "8%" },
+                        { dataField: "supplement", caption: "Supplement/Reference", width: "12%" },
+                        { dataField: "creditCardNo", caption: "Credit Card No", width: "8%" },
+                        { dataField: "curr", caption: "Curr", width: "5%" },
+                        { dataField: "debit", caption: "Debit", dataType: "number", format: "#,##0.00", alignment: "right", width: "8%" },
+                        { dataField: "credit", caption: "Credit", dataType: "number", format: "#,##0.00", alignment: "right", width: "8%" },
+                        { dataField: "cashier", caption: "Cashier", width: "7%" },
+                        { dataField: "userName", caption: "UserName", width: "8%" }
+                    ],
+                    summary: { totalItems: [
+                        { column: "description", summaryType: "custom", displayFormat: "Grand Total" },
+                        { column: "debit", summaryType: "sum", displayFormat: "{0}", valueFormat: "#,##0.00" },
+                        { column: "credit", summaryType: "sum", displayFormat: "{0}", valueFormat: "#,##0.00" }
+                    ]},
+                    paging: { enabled: false }, pager: { visible: false },
+                    filterRow: { visible: true, applyFilter: "auto" },
+                    selection: { mode: "none" }, showBorders: true
+                });
+                $("#loadingSpinner").hide();
+            },
+            error: function () { alert("Không thể tải báo cáo."); $("#loadingSpinner").hide(); }
+        });
+    });
+    $("#btnExportExcel").on("click", function () {
+        const grid = $("#gridContainer").dxDataGrid("instance"); if (!grid) return;
+        const workbook = new ExcelJS.Workbook(); const ws = workbook.addWorksheet("Report");
+        const title = '@ViewBag.ReportTitle';
+        ws.addRow([localStorage.getItem("CompanyName") || ""]);
+        ws.addRow(["", "", title]);
+        DevExpress.excelExporter.exportDataGrid({ component: grid, worksheet: ws, autoFilterEnabled: true, topLeftCell: { row: 4, column: 1 } })
+            .then(function () { workbook.xlsx.writeBuffer().then(function (b) { saveAs(new Blob([b], { type: "application/octet-stream" }), title + ".xlsx"); }); });
+    });
+    $("#btnExportPdf").on("click", function () {
+        const grid = $("#gridContainer").dxDataGrid("instance"); if (!grid) return;
+        const { jsPDF } = window.jspdf; const doc = new jsPDF({ orientation: "landscape", unit: "pt", format: "A4" });
+        const title = '@ViewBag.ReportTitle';
+        grid.getDataSource().load().then(function (data) {
+            const cols = grid.getVisibleColumns().filter(c => c.dataField);
+            doc.text(title, 40, 40);
+            doc.autoTable({ startY: 56, head: [cols.map(c => c.caption)], body: data.map(r => cols.map(c => r[c.dataField] ?? "")), styles: { fontSize: 7 } });
+            doc.save(title + ".pdf");
+        });
+    });
+</script>

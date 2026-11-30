@@ -117,7 +117,14 @@
                     <select id="reservationStatusBox" class="tomselect-custom" data-report-keep-tomselect multiple>
                         @for (var index = 0; index < statuses.Length; index++)
                         {
-                            <option value="@index">@statuses[index]</option>
+                            if (index == 0 || index == 1 || index == 5)
+                            {
+                                <option value="@index" selected>@statuses[index]</option>
+                            }
+                            else
+                            {
+                                <option value="@index">@statuses[index]</option>
+                            }
                         }
                     </select>
                 </div>
@@ -208,7 +215,7 @@
         });
         var ts = statusEl && statusEl.tomselect;
         if (ts) {
-            ts.clear(true);
+            ts.setValue(["0", "1", "5"], true);
             ts.on("dropdown_open", function () {
                 var box = ts.control.getBoundingClientRect();
                 var root = document.documentElement;
@@ -218,11 +225,31 @@
             });
         }
     });
+    function rrcReadDate() {
+        const iso = ($('input[type=hidden][name="date"]').val() || '').trim();
+        if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso;
+        const text = ($('[data-date-input][data-name="date"] .date-ui').val() || '').trim();
+        const m = text.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})$/);
+        if (!m) return '';
+        let year = parseInt(m[3], 10);
+        if (year < 100) year += 2000;
+        return year + '-' + String(m[2]).padStart(2, '0') + '-' + String(m[1]).padStart(2, '0');
+    }
+    function rrcGridHeight() {
+        var el = document.getElementById("gridContainer");
+        var top = el ? el.getBoundingClientRect().top : 260;
+        return Math.max(480, Math.floor(window.innerHeight - top - 12));
+    }
     $(document).off("click", "#btnPrint").on("click", "#btnPrint", function () {
         const raw = $("#reservationStatusBox").val();
         const status = Array.isArray(raw) && raw.length
             ? raw.join(",")
             : "0,1,2,3,4,5,6,7,8";
+        const stayDate = rrcReadDate();
+        if (!stayDate) {
+            showToast('Warning', 'Nhập Stay Date đúng dạng DD/MM/YYYY.', false);
+            return;
+        }
         $("#loadingSpinner").show();
 
 
@@ -230,7 +257,7 @@
             url: '/Report/ReservationRateCheck',
             type: 'GET',
             data: {
-                date: $('#date').val(),
+                date: stayDate,
                 status: status,
                 ind: $('#ind').is(":checked") ? 1 : 0,
                 pseudo: $('#pseudo').is(":checked") ? 1 : 0,
@@ -248,12 +275,13 @@
               crossDomain: false,
                 headers: { "X-CSRF-TOKEN-HEADERNAME": jQuery("input[name='__RequestVerificationToken']").val() },
             success: function (result) {
-                // $("#reportViewerContainer").html(result);
-                // $("#loadingSpinner").hide();
-                     console.log(result);
-                    initializeNoShowReportDataGrid(result);
-
+                if (!Array.isArray(result)) {
+                    showToast("Warning", (result && result.error) ? result.error : "Không thể tải báo cáo.", false);
                     $("#loadingSpinner").hide();
+                    return;
+                }
+                initializeNoShowReportDataGrid(result);
+                $("#loadingSpinner").hide();
             },
             error: function () {
                 alert("Không thể tải báo cáo.");
@@ -264,65 +292,63 @@
 
 
     function initializeNoShowReportDataGrid(data) {
-        
-        $("#gridContainer").dxDataGrid({
-    dataSource: data,         height: 500, allowColumnResizing: true,
+        const showPkg = $('#package').is(':checked');
+        const showDc = $('#dcReason').is(':checked');
+        const showAlerts = $('#alerts').is(':checked');
+        const showFixChg = $('#fixCharge').is(':checked');
+        const money = { dataType: "number", format: "#,##0.00", width: 130 };
+        const qty = { dataType: "number", format: "#,##0", width: 70 };
+        pmshBindDxReportGrid("#gridContainer", {
+            dataSource: Array.isArray(data) ? data : [],
+            height: rrcGridHeight(),
+            allowColumnResizing: true,
+            loadPanel: { enabled: false },
+            headerFilter: { visible: false },
             columns: [
-                         
-                { dataField: "confirmationNo", caption: "Conf. No.", width: 110 },
-                { dataField: "name", caption: "Name", width: 200},
-                { dataField: "arrival", caption: "Arrival", width: 110, dataType: "date", format: "yyyy-MM-dd" },
-                { dataField: "departure", caption: "Departure", width: 110, dataType: "date", format: "yyyy-MM-dd" },
-                { dataField: "nts", caption: "Nts.", dataType: "number", width: 90 },
-                { dataField: "adl", caption: "Adl.", dataType: "number", width: 90 },
-                { dataField: "chl", caption: "Chl.", dataType: "number", width: 90 },
-                { dataField: "roomType", caption: "Room Type", width: 120 },
-                { dataField: "rateCode", caption: "Rate Code", width: 120 },
-                { dataField: "rateCodeAmt", caption: "Rate Code Amt.", width: 130, dataType: "number", format: "#,##0.00" },
-                { dataField: "rateAmt", caption: "Rate Amt.", width: 130, dataType: "number", format: "#,##0.00" },
-                { dataField: "variance", caption: "Variance", width: 130 , dataType: "number", format: "#,##0.00"  },
-                { dataField: "payMth", caption: "Pay Mth.", width: 130 },
-                { dataField: "resvStatus", caption: "Resv. Status", width: 130 },
-                { dataField: "fixedRate", caption: "Fixed Rate", width: 120 },
-                { dataField: "roomNo", caption: "Room No.", width: 130 },
-                { dataField: "holder", caption: "Holder", width: 200,
-                        cellTemplate: function (container, options) {
-                            container.append($("<div>").text(options.text).css({
-                            "white-space": "normal",
-                            "word-wrap": "break-word",
-                            "line-height": "1.2"
-                    }));
-                }},                           
-                { dataField: "marketCode", caption: "Market Code", width: 130 },
-                { dataField: "cur", caption: "Cur.", width: 80 },
-                { dataField: "reservationPackages", caption: "Reservation Packages", width: 170 }
+                { dataField: "confirmationNo", caption: "Conf. No.", width: 90 },
+                { dataField: "roomNo", caption: "Room No.", width: 90 },
+                { dataField: "name", caption: "Name", width: 180 },
+                { dataField: "holder", caption: "Holder", width: 120 },
+                { dataField: "moreDetails", caption: "More Details", width: 110 },
+                { dataField: "arrival", caption: "Arrival", width: 100, dataType: "date", format: "dd/MM/yyyy" },
+                { dataField: "departure", caption: "Departure", width: 100, dataType: "date", format: "dd/MM/yyyy" },
+                Object.assign({ dataField: "nts", caption: "Nts." }, qty),
+                Object.assign({ dataField: "adl", caption: "Adl." }, qty),
+                Object.assign({ dataField: "chl", caption: "Chl." }, qty),
+                { dataField: "roomType", caption: "Room Type", width: 90 },
+                { dataField: "marketCode", caption: "Market Code", width: 110 },
+                { dataField: "rateCode", caption: "Rate Code", width: 110 },
+                { dataField: "cur", caption: "Cur.", width: 60 },
+                Object.assign({ dataField: "rateCodeAmt", caption: "Rate Code Amt." }, money),
+                Object.assign({ dataField: "rateAmt", caption: "Rate Amt." }, money),
+                { dataField: "reservationPackages", caption: "Reservation Packages", width: 150, visible: showPkg },
+                Object.assign({ dataField: "variance", caption: "Variance" }, money),
+                { dataField: "discountReason", caption: "Discount Reason", width: 130, visible: showDc },
+                { dataField: "payMth", caption: "Pay Mth.", width: 90 },
+                { dataField: "resvStatus", caption: "Resv. Status", width: 110 },
+                { dataField: "fixedRate", caption: "Fixed Rate", width: 90 },
+                { dataField: "alerts", caption: "Alerts", width: 110, visible: showAlerts },
+                { dataField: "fixedCharge", caption: "Fixed Charge", width: 110, visible: showFixChg }
             ],
-
-            paging: { pageSize: 25 },
-             // scrolling:  {
-             //       
-             //   useNative: true,
-             //   showScrollbar: "always"
-             //   },
-            pager: {
-                visible: true,
-                allowedPageSizes: [25, 50, 'all'],
-                showPageSizeSelector: true,
-                showInfo: true,
-                showNavigationButtons: true,
+            summary: {
+                totalItems: [
+                    { column: "nts", summaryType: "sum", displayFormat: "{0}", valueFormat: "#,##0" },
+                    { column: "adl", summaryType: "sum", displayFormat: "{0}", valueFormat: "#,##0" },
+                    { column: "chl", summaryType: "sum", displayFormat: "{0}", valueFormat: "#,##0" },
+                    { column: "variance", summaryType: "sum", displayFormat: "{0}", valueFormat: "#,##0.00" }
+                ]
             },
-             filterRow: {
-                 visible: true,
-                 applyFilter: "auto"
-              },
-               headerFilter: {
-                  visible: true
-              },
-            selection: { mode: "multiple", showCheckBoxesMode: "none" },
+            paging: { enabled: false },
+            pager: { visible: false },
+            selection: { mode: "none" },
+            filterRow: { visible: true, applyFilter: "auto" },
             showBorders: true
-
         });
     }
+    $(window).off("resize.rrcGrid").on("resize.rrcGrid", function () {
+        var grid = $("#gridContainer").data("dxDataGrid");
+        if (grid) grid.option("height", rrcGridHeight());
+    });
 
 
 

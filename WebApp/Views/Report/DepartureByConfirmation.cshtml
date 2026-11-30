@@ -1,0 +1,167 @@
+@{
+    ViewBag.Title = ViewBag.ReportHeader;
+}
+<style>
+    .sticky-header label, .sticky-header .form-control-sm { font-size: 14px; line-height: 1.2; }
+    .sticky-header .form-control-sm { padding: 2px 8px; height: 28px; }
+    .sticky-header label { margin-bottom: 0; white-space: nowrap; }
+    .nrp-grid { display: grid; grid-template-columns: max-content minmax(140px, 200px) max-content minmax(140px, 200px); column-gap: 8px; row-gap: 8px; align-items: center; }
+    .nrp-grid > label { margin: 0; }
+    .nrp-grid [data-date-input] { width: 100%; }
+</style>
+<div class="text-center" id="reportTitle" style="font-size: 20px"></div>
+<div class="sticky-header bg-white p-2 shadow-sm z-3">
+    <div>
+        <button id="btnPrint" class="mui-button mui-button-new">View</button>
+        <button id="btnExportExcel" class="mui-button mui-button-new" type="button">Excel</button>
+        <button id="btnExportPdf" class="mui-button mui-button-new" type="button">PDF</button>
+    </div>
+    <div class="mb-1" style="border: 1px solid #ced4da; border-radius: 6px; padding: 8px;">
+        <div class="nrp-grid">
+            <label>FromDate</label>
+            <div data-date-input business-date data-format="DD/MM/YYYY" data-name="fromDate">
+                <input type="text" class="date-ui form-control form-control-sm" placeholder="dd/mm/yyyy" autocomplete="off" />
+            </div>
+            <label>ToDate</label>
+            <div data-date-input business-date data-format="DD/MM/YYYY" data-name="toDate">
+                <input type="text" class="date-ui form-control form-control-sm" placeholder="dd/mm/yyyy" autocomplete="off" />
+            </div>
+        </div>
+    </div>
+</div>
+<div class="mui-card">
+    <div id="gridWrapper" class="mt-2"><div class="gridContainer mt-2" id="gridContainer"></div></div>
+</div>
+<div id="loadingSpinner" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%, -50%); z-index:1000;">
+    <i class="fa-solid fa-spinner fa-spin"></i>
+</div>
+<script>
+    function pick(r, k) { return r[k] != null && r[k] !== undefined ? r[k] : r[k.charAt(0).toLowerCase() + k.slice(1)]; }
+    function mapConfRow(r) {
+        function n(k) { var v = pick(r, k); return v == null || v === "" ? "" : v; }
+        function num(k) { return parseFloat(pick(r, k)) || 0; }
+        return {
+            confirmationNo: n("ConfirmationNo"), roomNo: n("RoomNo"), name: n("Name"),
+            company: n("Company"), agent: n("Agent"), source: n("Source"),
+            businessBlockCode: n("BusinessBlockCode"), arrivalDate: n("ArrivalDate"),
+            roomClassID: n("RoomClassID"), departureDate: n("DepartureDate"), eta: n("ETA"),
+            roomType: n("RoomType"), pickupCarrierCode: n("PickupCarrierCode"),
+            pickupTransportType: n("PickupTransportType"), noOfAdult: num("NoOfAdult"),
+            noOfChild: num("NoOfChild"), noOfChild1: num("NoOfChild1"), noOfChild2: num("NoOfChild2"),
+            noOfRoom: num("NoOfRoom"), marketCode: n("MarketCode"), sourceCode: n("SourceCode"),
+            reservationTypeCode: n("ReservationTypeCode"), status: n("Status"), rateCode: n("RateCode"),
+            rate: num("Rate"), currencyID: n("CurrencyID"), paymentMethod: n("PaymentMethod"),
+            creditCardNo: n("CreditCardNo"), expirationDate: n("ExpirationDate"),
+            amountMaster: num("AmountMaster"), currencyMaster: n("CurrencyMaster"),
+            noPost: n("NoPost"), isPseudo: n("IsPseudo"), shareRoomName: n("ShareRoomName"),
+            accompanyName: n("AccompanyName"), itemInventory: n("ItemInventory"),
+            fixedCharge: n("FixedCharge"), specials: n("Specials"), packages: n("Packages"),
+            vip: n("VIP"), employeeID: n("EmployeeID"), routingTransaction: n("RoutingTransaction"),
+            routingToProfile: n("RoutingToProfile"), party: n("Party"), comment: n("Comment"),
+            printRate: n("PrintRate"), memberType: n("MemberType"), memberNo: n("MemberNo"),
+            prevStays: n("PrevStays"), lastRoom: n("LastRoom"), reservationHolder: n("ReservationHolder"),
+            groupCode: n("GroupCode")
+        };
+    }
+    $(document).ready(function () {
+        document.getElementById("reportTitle").innerText = '@ViewBag.ReportTitle';
+        if (typeof window.initDateInputs === "function") window.initDateInputs();
+    });
+    $(document).off("click", "#btnPrint").on("click", "#btnPrint", function () {
+        $("#loadingSpinner").show();
+        $.ajax({
+            url: "/Report/DepartureByConfirmationData", type: "GET",
+            data: { fromDate: $("#fromDate").val(), toDate: $("#toDate").val() },
+            success: function (result) {
+                if (!Array.isArray(result)) { alert((result && result.error) ? result.error : "Không thể tải báo cáo."); $("#loadingSpinner").hide(); return; }
+                pmshBindDxReportGrid("#gridContainer", {
+                    dataSource: result.map(mapConfRow),
+                    height: Math.max(360, window.innerHeight - 360),
+                    allowColumnResizing: true, columnAutoWidth: false,
+                    loadPanel: { enabled: false }, headerFilter: { visible: false },
+                    grouping: { autoExpandAll: true, allowCollapsing: true, contextMenuEnabled: false },
+                    groupPanel: { visible: false },
+                    columns: [
+                        { dataField: "confirmationNo", caption: "ConfirmationNo", groupIndex: 0, visible: false,
+                          groupCellTemplate: function (c, o) { $("<span>").text("ConfirmationNo: " + (o.value ?? "")).appendTo(c); } },
+                        { dataField: "roomNo", caption: "RoomNo", width: 90 },
+                        { dataField: "name", caption: "Name", width: 180 },
+                        { dataField: "company", caption: "Company", width: 140 },
+                        { dataField: "agent", caption: "Agent", width: 120 },
+                        { dataField: "source", caption: "Source", width: 100 },
+                        { dataField: "businessBlockCode", caption: "BusinessBlockCode", width: 120 },
+                        { dataField: "arrivalDate", caption: "ArrivalDate", dataType: "date", format: "dd/MM/yyyy", width: 100 },
+                        { dataField: "roomClassID", caption: "RoomClassID", width: 100 },
+                        { dataField: "departureDate", caption: "DepartureDate", dataType: "date", format: "dd/MM/yyyy", width: 100 },
+                        { dataField: "eta", caption: "ETA", width: 70 },
+                        { dataField: "roomType", caption: "RoomType", width: 80 },
+                        { dataField: "pickupCarrierCode", caption: "PickupCarrierCode", width: 110 },
+                        { dataField: "pickupTransportType", caption: "PickupTransportType", width: 110 },
+                        { dataField: "noOfAdult", caption: "NoOfAdult", dataType: "number", format: "#,##0", width: 80 },
+                        { dataField: "noOfChild", caption: "NoOfChild", dataType: "number", format: "#,##0", width: 80 },
+                        { dataField: "noOfChild1", caption: "NoOfChild1", dataType: "number", format: "#,##0", width: 80 },
+                        { dataField: "noOfChild2", caption: "NoOfChild2", dataType: "number", format: "#,##0", width: 80 },
+                        { dataField: "noOfRoom", caption: "NoOfRoom", dataType: "number", format: "#,##0", width: 80 },
+                        { dataField: "marketCode", caption: "MarketCode", width: 90 },
+                        { dataField: "sourceCode", caption: "SourceCode", width: 90 },
+                        { dataField: "reservationTypeCode", caption: "ReservationType", width: 110 },
+                        { dataField: "status", caption: "Status", width: 90 },
+                        { dataField: "rateCode", caption: "RateCode", width: 90 },
+                        { dataField: "rate", caption: "Rate", dataType: "number", format: "#,##0", width: 90 },
+                        { dataField: "currencyID", caption: "CurrencyID", width: 80 },
+                        { dataField: "paymentMethod", caption: "PaymentMethod", width: 110 },
+                        { dataField: "creditCardNo", caption: "CreditCardNo", width: 110 },
+                        { dataField: "expirationDate", caption: "ExpirationDate", dataType: "date", format: "dd/MM/yyyy", width: 110 },
+                        { dataField: "amountMaster", caption: "AmountMaster", dataType: "number", format: "#,##0", width: 110 },
+                        { dataField: "currencyMaster", caption: "CurrencyMaster", width: 90 },
+                        { dataField: "noPost", caption: "NoPost", width: 70 },
+                        { dataField: "isPseudo", caption: "IsPseudo", width: 80 },
+                        { dataField: "shareRoomName", caption: "ShareRoomName", width: 120 },
+                        { dataField: "accompanyName", caption: "AccompanyName", width: 120 },
+                        { dataField: "itemInventory", caption: "ItemInventory", width: 110 },
+                        { dataField: "fixedCharge", caption: "FixedCharge", width: 100 },
+                        { dataField: "specials", caption: "Specials", width: 100 },
+                        { dataField: "packages", caption: "Packages", width: 100 },
+                        { dataField: "vip", caption: "VIP", width: 70 },
+                        { dataField: "employeeID", caption: "EmployeeID", width: 90 },
+                        { dataField: "routingTransaction", caption: "RoutingTransaction", width: 120 },
+                        { dataField: "routingToProfile", caption: "RoutingToProfile", width: 120 },
+                        { dataField: "party", caption: "Party", width: 100 },
+                        { dataField: "comment", caption: "Comment", width: 140 },
+                        { dataField: "printRate", caption: "PrintRate", width: 80 },
+                        { dataField: "memberType", caption: "MemberType", width: 90 },
+                        { dataField: "memberNo", caption: "MemberNo", width: 90 },
+                        { dataField: "prevStays", caption: "PrevStays", width: 80 },
+                        { dataField: "lastRoom", caption: "LastRoom", width: 80 },
+                        { dataField: "reservationHolder", caption: "ReservationHolder", width: 140 },
+                        { dataField: "groupCode", caption: "GroupCode", width: 90 }
+                    ],
+                    paging: { enabled: false }, pager: { visible: false },
+                    scrolling: { mode: "standard", useNative: true, showScrollbar: "always" },
+                    filterRow: { visible: true, applyFilter: "auto" },
+                    selection: { mode: "none" }, showBorders: true
+                });
+                $("#loadingSpinner").hide();
+            },
+            error: function () { alert("Không thể tải báo cáo."); $("#loadingSpinner").hide(); }
+        });
+    });
+    $("#btnExportExcel").on("click", function () {
+        const grid = $("#gridContainer").dxDataGrid("instance"); if (!grid) return;
+        const workbook = new ExcelJS.Workbook(); const ws = workbook.addWorksheet("Report");
+        const title = '@ViewBag.ReportTitle';
+        DevExpress.excelExporter.exportDataGrid({ component: grid, worksheet: ws, autoFilterEnabled: true })
+            .then(function () { workbook.xlsx.writeBuffer().then(function (b) { saveAs(new Blob([b], { type: "application/octet-stream" }), title + ".xlsx"); }); });
+    });
+    $("#btnExportPdf").on("click", function () {
+        const grid = $("#gridContainer").dxDataGrid("instance"); if (!grid) return;
+        const { jsPDF } = window.jspdf; const doc = new jsPDF({ orientation: "landscape", unit: "pt", format: "a3" });
+        const title = '@ViewBag.ReportTitle';
+        grid.getDataSource().load().then(function (data) {
+            const cols = grid.getVisibleColumns().filter(c => c.dataField);
+            doc.text(title, 40, 40);
+            doc.autoTable({ startY: 56, head: [cols.map(c => c.caption)], body: data.map(r => cols.map(c => r[c.dataField] ?? "")), styles: { fontSize: 6 } });
+            doc.save(title + ".pdf");
+        });
+    });
+</script>

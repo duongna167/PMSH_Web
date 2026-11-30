@@ -617,6 +617,7 @@
             <li class="list-group-item"><a style="color:black" class="text-decoration-none report-link" data-report="IncurringDepositPaymentPlan" data-code="rptIncurringDepositPaymentPlan" data-title="Incurring Deposit Payment Plan">Incurring Deposit Payment Plan</a></li>
             <li class="list-group-item"><a style="color:black" class="text-decoration-none report-link" data-report="IncurringDepositReturn" data-code="rptIncurringDepositReturn" data-title="Incurring Deposit Return">Incurring Deposit Return</a></li>
             <li class="list-group-item"><a style="color:black" class="text-decoration-none report-link" data-report="IncurringDepositSummary" data-code="rptIncurringDepositSummary" data-title="Incurring Deposit Summary">Incurring Deposit Summary</a></li>
+            <li class="list-group-item"><a style="color:black" class="text-decoration-none report-link" data-report="JournalByCashierAndTransaction" data-code="rptJournalByCashierAndTransaction" data-title="Journal by Cashier and Transaction">Journal by Cashier and Transaction</a></li>
         </ul>
 
         <div class="filter-header fw-bold" id="header-sale" style="font-size: 14px;">
@@ -795,6 +796,7 @@
             <li class="list-group-item"><a style="color:black" class="text-decoration-none report-link" data-report="GuestInHousebyCompany" data-code="rptGIHByCompany" data-title="Guest In House by Company">Guest In House by Company</a></li>
             <li class="list-group-item"><a style="color:black" class="text-decoration-none report-link" data-report="GuestInHousebyGroup" data-code="rptGIHByGroup" data-title="Guest In House by Group">Guest In House by Group</a></li>
             <li class="list-group-item"><a style="color:black" class="text-decoration-none report-link" data-report="GuestInHousebyRoom" data-code="rptGIHByRoom" data-title="Guest In House by Room">Guest In House by Room</a></li>
+            <li class="list-group-item"><a style="color:black" class="text-decoration-none report-link" data-report="GuestInHouseByConfirmation" data-code="rptGIHByConfirmation" data-title="Guest In House by Confirmation">Guest In House by Confirmation</a></li>
             <li class="list-group-item"><a style="color:black" class="text-decoration-none report-link" data-report="GuestInHouseCashPaymentMethod" data-code="rptGIHCashPaymentMethod" data-title="Guest In House Cash Payment Method">Guest In House Cash Payment Method</a></li>
             <li class="list-group-item"><a style="color:black" class="text-decoration-none report-link" data-report="GuestInHouseComplimentaryAndHouseUse" data-code="rptGuestInHouseComplimentaryAndHouseUse" data-title="Guest In House Complimentary & House Use">Guest In House Complimentary & House Use</a></li>
             <li class="list-group-item"><a style="color:black" class="text-decoration-none report-link" data-report="GuestInHouseSpecialRequests" data-code="rptGIHSpecialRequests" data-title="Guest In House Special Requests">Guest In House Special Requests</a></li>
@@ -834,6 +836,10 @@
             <li class="list-group-item"><a style="color:black" class="text-decoration-none report-link" data-report="PaidOutReport" data-code="rptPaidOutReport" data-title="Paid Out Report">Paid Out Report</a></li>
             <li class="list-group-item"><a style="color:black" class="text-decoration-none report-link" data-report="RevenueBy" data-code="rptRevenueBy" data-title="Revenue By">Revenue By</a></li>
             <li class="list-group-item"><a style="color:black" class="text-decoration-none report-link" data-report="Revenuebyroom" data-code="rptRevenuebyroom" data-title="Revenue by room">Revenue by room</a></li>
+            <li class="list-group-item"><a style="color:black" class="text-decoration-none report-link" data-report="ReportDetailTAProduction" data-code="rptDetailTAProduction" data-title="Report Detail TA Production">Report Detail TA Production</a></li>
+            <li class="list-group-item"><a style="color:black" class="text-decoration-none report-link" data-report="FeederMarket" data-code="rptFeederMarket" data-title="Feeder Market by Market Segments">Feeder Market by Market Segments</a></li>
+            <li class="list-group-item"><a style="color:black" class="text-decoration-none report-link" data-report="NationalBySource" data-code="rptNationalBySource" data-title="Market Segments by National sources">Market Segments by National sources</a></li>
+            <li class="list-group-item"><a style="color:black" class="text-decoration-none report-link" data-report="DepartureByConfirmation" data-code="rptDepartureByConfirmation" data-title="Departure by Confirmation">Departure by Confirmation</a></li>
         </ul>
 
         <div class="filter-header fw-bold" id="header-profile" style="font-size: 14px;">
@@ -1318,12 +1324,38 @@
         if (window.scrollY || window.scrollX) window.scrollTo(0, 0);
     }
 
+    window._pmshReportXhrs = window._pmshReportXhrs || [];
+    $(document).ajaxSend(function (e, xhr, settings) {
+        var url = (settings && settings.url) || "";
+        if (url.indexOf("/Report/") !== -1) window._pmshReportXhrs.push(xhr);
+    });
+    function hideReportSpinners() {
+        $('[id="loadingSpinner"]').hide();
+    }
+    function abortPendingReportAjax() {
+        var list = window._pmshReportXhrs || [];
+        window._pmshReportXhrs = [];
+        list.forEach(function (xhr) {
+            try { xhr.abort(); } catch (ex) { }
+        });
+        hideReportSpinners();
+    }
+    $.ajaxPrefilter(function (options) {
+        var origError = options.error;
+        options.error = function (xhr, status, err) {
+            if (status === "abort") return;
+            if (typeof origError === "function") return origError.apply(this, arguments);
+        };
+    });
+
     function loadReport(reportName, title) {
+        abortPendingReportAjax();
         $.ajax({
             url: '/Report/LoadReport',
             type: 'GET',
             data: { reportName: reportName, title: title },
             success: function (result) {
+                hideReportSpinners();
                 pinReportMenuScroll();
                 document.querySelectorAll('#reportContainer select[data-report-keep-tomselect]').forEach(function (el) {
                     el.tomselect?.destroy();

@@ -1,0 +1,155 @@
+@{
+    ViewBag.Title = ViewBag.ReportHeader;
+}
+<style>
+    .sticky-header label, .sticky-header .form-control-sm { font-size: 14px; line-height: 1.2; }
+    .sticky-header .form-control-sm { padding: 2px 8px; height: 28px; }
+    .sticky-header label { margin-bottom: 0; white-space: nowrap; }
+    .tap-row { display: flex; flex-wrap: wrap; align-items: center; column-gap: 16px; row-gap: 8px; }
+    .tap-pair { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+    .tap-pair > label, .tap-pair .tap-lbl {
+        display: inline-block !important;
+        margin: 0;
+        flex: 0 0 auto;
+        white-space: nowrap;
+        color: #212529;
+    }
+    .tap-pair [data-date-input] { width: 160px; min-width: 160px; }
+    .tap-pair [data-date-input] .date-ui { width: 100%; height: 28px; }
+    .tap-pair #viewBy {
+        position: static !important;
+        height: 28px;
+        font-size: 14px;
+        flex: 0 0 220px;
+        width: 220px !important;
+        min-width: 220px;
+        max-width: 220px;
+        padding: 2px 1.85rem 2px 8px;
+    }
+</style>
+<div class="text-center" id="reportTitle" style="font-size: 20px"></div>
+<div class="sticky-header bg-white p-2 shadow-sm z-3">
+    <div>
+        <button id="btnPrint" class="mui-button mui-button-new">View</button>
+        <button id="btnExportExcel" class="mui-button mui-button-new" type="button">Excel</button>
+        <button id="btnExportPdf" class="mui-button mui-button-new" type="button">PDF</button>
+    </div>
+    <div class="mb-1" style="border: 1px solid #ced4da; border-radius: 6px; padding: 8px;">
+        <div class="tap-row">
+            <div class="tap-pair">
+                <label>From Date</label>
+                <div data-date-input business-date data-format="DD/MM/YYYY" data-name="fromDate">
+                    <input type="text" class="date-ui form-control form-control-sm" placeholder="dd/mm/yyyy" autocomplete="off" />
+                </div>
+            </div>
+            <div class="tap-pair">
+                <label>To Date</label>
+                <div data-date-input business-date data-format="DD/MM/YYYY" data-name="toDate">
+                    <input type="text" class="date-ui form-control form-control-sm" placeholder="dd/mm/yyyy" autocomplete="off" />
+                </div>
+            </div>
+            <div class="tap-pair">
+                <label class="tap-lbl" for="viewBy">View By</label>
+                <select id="viewBy" class="form-control form-control-sm" data-pmsh-select-down data-no-fit="1">
+                    <option value="0">All Reservation</option>
+                    <option value="1">Reservation with Company</option>
+                    <option value="2" selected>Reservation with Travel Agent</option>
+                    <option value="3">Reservation with Source Profile</option>
+                    <option value="4">Reservation with Group Profile</option>
+                    <option value="5">Reservation with Block Code</option>
+                </select>
+            </div>
+        </div>
+    </div>
+</div>
+<div class="mui-card">
+    <div id="gridWrapper" class="mt-2"><div class="gridContainer mt-2" id="gridContainer"></div></div>
+</div>
+<div id="loadingSpinner" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%, -50%); z-index:1000;">
+    <i class="fa-solid fa-spinner fa-spin"></i>
+</div>
+<script>
+    function parseDd(s) {
+        var m = String(s || "").match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+        if (!m) return null;
+        return new Date(+m[3], +m[2] - 1, +m[1]);
+    }
+    $(document).ready(function () {
+        document.getElementById("reportTitle").innerText = '@ViewBag.ReportTitle';
+        if (typeof window.initDateInputs === "function") window.initDateInputs();
+    });
+    $(document).off("click", "#btnPrint").on("click", "#btnPrint", function () {
+        var from = parseDd($("#fromDate").val()); var to = parseDd($("#toDate").val());
+        if (from && to && (to - from) / 86400000 > 31) { alert("The viewing day must not exceed 31 days"); return; }
+        $("#loadingSpinner").show();
+        $.ajax({
+            url: "/Report/ReportDetailTAProductionData",
+            type: "GET",
+            data: { fromDate: $("#fromDate").val(), toDate: $("#toDate").val(), viewBy: $("#viewBy").val() },
+            success: function (result) {
+                if (!Array.isArray(result)) { alert((result && result.error) ? result.error : "Không thể tải báo cáo."); $("#loadingSpinner").hide(); return; }
+                var days = [];
+                if (from && to) {
+                    for (var d = new Date(from); d <= to; d.setDate(d.getDate() + 1)) days.push(new Date(d));
+                }
+                var cols = [
+                    { dataField: "No", caption: "No.", width: 60 },
+                    { dataField: "ProfileName", caption: "Profile Name", minWidth: 180 },
+                    { dataField: "TotalAmount", caption: "Total", dataType: "number", format: "#,##0", alignment: "right", width: 90 }
+                ];
+                days.forEach(function (dt, i) {
+                    cols.push({
+                        dataField: "Date" + (i + 1),
+                        caption: ("0" + dt.getDate()).slice(-2) + "/" + ("0" + (dt.getMonth() + 1)).slice(-2) + "/" + dt.getFullYear(),
+                        dataType: "number", format: "#,##0", alignment: "right", minWidth: 90
+                    });
+                });
+                var rows = result.map(function (r) {
+                    var o = {
+                        No: r.No || r.no || "",
+                        ProfileName: r.ProfileName || r.profileName || "",
+                        TotalAmount: parseFloat(r.TotalAmount || r.totalAmount) || 0
+                    };
+                    days.forEach(function (_, i) {
+                        var k = "Date" + (i + 1);
+                        o[k] = parseFloat(r[k] || r["date" + (i + 1)]) || 0;
+                    });
+                    return o;
+                });
+                var sums = [{ column: "ProfileName", summaryType: "custom", displayFormat: " " }].concat(
+                    ["TotalAmount"].concat(days.map((_, i) => "Date" + (i + 1))).map(function (c) {
+                        return { column: c, summaryType: "sum", displayFormat: "{0}", valueFormat: "#,##0" };
+                    })
+                );
+                pmshBindDxReportGrid("#gridContainer", {
+                    dataSource: rows, height: Math.max(360, window.innerHeight - 360),
+                    allowColumnResizing: true, loadPanel: { enabled: false }, headerFilter: { visible: false },
+                    columns: cols, summary: { totalItems: sums },
+                    paging: { enabled: false }, pager: { visible: false },
+                    filterRow: { visible: true, applyFilter: "auto" }, selection: { mode: "none" }, showBorders: true
+                });
+                $("#loadingSpinner").hide();
+            },
+            error: function () { alert("Không thể tải báo cáo."); $("#loadingSpinner").hide(); }
+        });
+    });
+    $("#btnExportExcel").on("click", function () {
+        const grid = $("#gridContainer").dxDataGrid("instance"); if (!grid) return;
+        const workbook = new ExcelJS.Workbook(); const ws = workbook.addWorksheet("Report");
+        const title = '@ViewBag.ReportTitle';
+        ws.addRow([localStorage.getItem("CompanyName") || ""]);
+        DevExpress.excelExporter.exportDataGrid({ component: grid, worksheet: ws, autoFilterEnabled: true, topLeftCell: { row: 3, column: 1 } })
+            .then(function () { workbook.xlsx.writeBuffer().then(function (b) { saveAs(new Blob([b], { type: "application/octet-stream" }), title + ".xlsx"); }); });
+    });
+    $("#btnExportPdf").on("click", function () {
+        const grid = $("#gridContainer").dxDataGrid("instance"); if (!grid) return;
+        const { jsPDF } = window.jspdf; const doc = new jsPDF({ orientation: "landscape", unit: "pt", format: "A4" });
+        const title = '@ViewBag.ReportTitle';
+        grid.getDataSource().load().then(function (data) {
+            const cols = grid.getVisibleColumns().filter(c => c.dataField);
+            doc.text(title, 40, 40);
+            doc.autoTable({ startY: 56, head: [cols.map(c => c.caption)], body: data.map(r => cols.map(c => r[c.dataField] ?? "")), styles: { fontSize: 7 } });
+            doc.save(title + ".pdf");
+        });
+    });
+</script>
