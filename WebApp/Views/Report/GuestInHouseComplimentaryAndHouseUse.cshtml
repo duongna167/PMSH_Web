@@ -4,69 +4,85 @@
     var vipList = ViewBag.VIPList;
 }
 <style>
-    .filter_wrapper { padding: 18px 0px 0px 14px !important; border-radius: 8px; }
-    .gridContainer { margin: 0px 8px; }
-    .sticky-header label, .sticky-header .form-control-sm { font-size: 14px; line-height: 1.2; }
-    .sticky-header .form-control-sm { padding: 2px 8px; height: 28px; }
-    .sticky-header label { margin-bottom: 0; white-space: nowrap; }
-    .nrp-grid {
+    .gihch-box {
         display: grid;
-        grid-template-columns: max-content max-content 160px;
-        column-gap: 6px;
+        grid-template-columns: max-content max-content 160px max-content;
+        column-gap: 8px;
         row-gap: 8px;
         align-items: center;
         width: max-content;
         max-width: 100%;
     }
-    .nrp-grid > label { margin: 0; white-space: nowrap; }
-    .nrp-grid select { width: 160px; min-width: 128px; max-width: 220px; }
-    .nrp-check {
-        display: grid;
-        grid-template-columns: max-content max-content max-content;
-        column-gap: 16px;
-        align-items: center;
-        width: max-content;
-        margin-top: 8px;
+    .gihch-box > .fw-bold,
+    .gihch-box > label {
+        margin: 0 !important;
+        white-space: nowrap;
+        font-size: 14px;
+        line-height: 1.2;
     }
-    .nrp-check > .fw-bold { margin: 0; padding-right: 4px; }
-    .nrp-check .form-check { margin: 0 !important; display: flex; align-items: center; gap: 6px; }
+    .gihch-box .form-check {
+        display: flex !important;
+        align-items: center;
+        gap: 6px;
+        margin: 0 !important;
+        padding-left: 0 !important;
+        min-height: 28px;
+    }
+    .gihch-box .form-check-input {
+        position: static !important;
+        float: none !important;
+        margin: 0 !important;
+    }
+    .gihch-box .form-check-label { margin: 0 !important; padding: 0 !important; }
+    .gihch-box select {
+        position: static !important;
+        width: 160px !important;
+        min-width: 160px;
+        max-width: 160px;
+        height: 28px;
+        font-size: 14px;
+        padding: 2px 1.85rem 2px 8px;
+        box-sizing: border-box;
+    }
     #gridContainer .dx-datagrid-rowsview .dx-selection { background-color: #01579b !important; color: white !important; }
     #gridContainer .dx-datagrid-rowsview .dx-selection * { color: white !important; }
 </style>
-<div class="text-center" id="reportTitle" style="font-size: 20px"></div>
+<div class="text-center" id="reportTitle" style="font-size: 20px">@ViewBag.ReportTitle</div>
 <div class="sticky-header bg-white p-2 shadow-sm z-3">
-    <div class="">
+    <div>
         <button id="btnPrint" class="mui-button mui-button-new">View</button>
         <button id="btnExportExcel" class="mui-button mui-button-new" type="button">Excel</button>
         <button id="btnExportPdf" class="mui-button mui-button-new" type="button">PDF</button>
     </div>
     <div class="mb-1" style="border: 1px solid #ced4da; border-radius: 6px; padding: 8px;">
-        <div class="nrp-check">
+        <div class="gihch-box">
             <label class="fw-bold">Filters</label>
             <div class="form-check"><input class="form-check-input" type="checkbox" id="vipOnly" /><label class="form-check-label" for="vipOnly">VIP Only</label></div>
-            <select id="vipIds" class="form-control form-control-sm" style="width:160px;min-width:128px;max-width:220px;height:28px;">
+            <select id="vipIds" class="form-control form-control-sm" data-pmsh-select-down data-no-fit="1">
                 <option value="">--All--</option>
                 @if (vipList != null) { foreach (var item in vipList) { <option value="@item.ID">@item.Code</option> } }
             </select>
-        </div>
-        <div class="nrp-check">
+            <span></span>
+
             <label class="fw-bold">Include</label>
             <div class="form-check"><input class="form-check-input" type="checkbox" id="showPackages" checked /><label class="form-check-label" for="showPackages">Packages</label></div>
             <div class="form-check"><input class="form-check-input" type="checkbox" id="showNotes" checked /><label class="form-check-label" for="showNotes">Notes</label></div>
-        </div>
-        <div class="nrp-check">
+            <span></span>
+
             <label class="fw-bold">Display</label>
             <div class="form-check"><input class="form-check-input" type="checkbox" id="displayComment" /><label class="form-check-label" for="displayComment">Comments</label></div>
-        </div>
-        <div class="nrp-grid">
-            <label class="fw-bold">Sort</label>
-            <label>Order:</label>
-            <select id="sort" class="form-control form-control-sm">
+            <span></span>
+            <span></span>
+
+            <label class="fw-bold">Sort Order</label>
+            <span></span>
+            <select id="sort" class="form-control form-control-sm" data-pmsh-select-down data-no-fit="1">
                 <option value="Room No.">Room No.</option>
                 <option value="Name">Name</option>
                 <option value="Arr. Date">Arr. Date</option>
                 <option value="Group Code">Group Code</option>
             </select>
+            <span></span>
         </div>
     </div>
 </div>
@@ -85,8 +101,8 @@
         }
         return "";
     }
+    var gihchTitle = document.getElementById("reportTitle") ? document.getElementById("reportTitle").textContent.trim() : "Guest In House Complimentary & House Use";
     $(document).ready(function () {
-        document.getElementById("reportTitle").innerText = '@ViewBag.ReportTitle';
         if (typeof window.initDateInputs === "function") window.initDateInputs();
     });
     function bindGrid(data) {
@@ -155,14 +171,14 @@
     $(document).off("click", "#btnExportExcel").on("click", "#btnExportExcel", function () {
         const grid = $("#gridContainer").dxDataGrid("instance"); if (!grid) return;
         const workbook = new ExcelJS.Workbook(); const worksheet = workbook.addWorksheet("Report");
-        const selectedReport = '@ViewBag.ReportTitle';
+        const selectedReport = gihchTitle;
         DevExpress.excelExporter.exportDataGrid({ component: grid, worksheet: worksheet, autoFilterEnabled: true })
             .then(function () { workbook.xlsx.writeBuffer().then(function (buffer) { saveAs(new Blob([buffer], { type: "application/octet-stream" }), selectedReport + ".xlsx"); }); });
     });
     $(document).off("click", "#btnExportPdf").on("click", "#btnExportPdf", function () {
         const grid = $("#gridContainer").dxDataGrid("instance"); if (!grid) return;
         const { jsPDF } = window.jspdf; const doc = new jsPDF({ orientation: "landscape", unit: "pt", format: "A4" });
-        const selectedReport = '@ViewBag.ReportTitle';
+        const selectedReport = gihchTitle;
         grid.getDataSource().load().then(data => {
             const columns = grid.getVisibleColumns().filter(c => c.dataField);
             doc.text(selectedReport, doc.internal.pageSize.getWidth() / 2, 40, { align: "center" });

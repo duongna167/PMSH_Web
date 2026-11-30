@@ -212,7 +212,8 @@ ORDER BY a.LoginName",
             ("03 - Cashiering", new[]
             {
                 "rptDialingInfomation", "rptIncurringDepositCollection", "rptIncurringDepositPaymentPlan",
-                "rptIncurringDepositReturn", "rptIncurringDepositSummary"
+                "rptIncurringDepositReturn", "rptIncurringDepositSummary",
+                "rptJournalByCashierAndTransaction"
             }),
             ("04 - End Of Day", new[]
             {
@@ -231,6 +232,7 @@ ORDER BY a.LoginName",
             ("06 - Guest In House", new[]
             {
                 "rptGuestBirthDay", "rptGIHByCompany", "rptGIHByGroup", "rptGIHByRoom",
+                "rptGIHByConfirmation",
                 "rptGIHCashPaymentMethod", "rptGIHSpecialRequests", "rptMessagesGIHDueArrival",
                 "rptRoomMoves", "rptGuestInHouseComplimentaryAndHouseUse", "rptGuestLedger"
             }),
@@ -244,7 +246,8 @@ ORDER BY a.LoginName",
             {
                 "rptComplimentaryGuestReport", "rptGIHComplimentary", "rptGIHComplimentaryAndHouseUse",
                 "rptPaidOutReport", "rptRevenueBy", "rptHistoryAndForecast", "rptRevenuebyroom",
-                "rptDailyPickupReport"
+                "rptDailyPickupReport",
+                "rptDetailTAProduction", "rptFeederMarket", "rptNationalBySource", "rptDepartureByConfirmation"
             }),
             ("09 - Profile & Statistics", new[]
             {

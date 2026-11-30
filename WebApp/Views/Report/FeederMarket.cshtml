@@ -1,0 +1,114 @@
+@{
+    ViewBag.Title = ViewBag.ReportHeader;
+}
+<style>
+    .sticky-header label, .sticky-header .form-control-sm { font-size: 14px; line-height: 1.2; }
+    .sticky-header .form-control-sm { padding: 2px 8px; height: 28px; }
+    .sticky-header label { margin-bottom: 0; white-space: nowrap; }
+    .nrp-grid { display: grid; grid-template-columns: max-content minmax(140px, 200px) max-content minmax(140px, 200px); column-gap: 8px; row-gap: 8px; align-items: center; }
+    .nrp-grid > label { margin: 0; }
+    .nrp-grid [data-date-input] { width: 100%; }
+</style>
+<div class="text-center" id="reportTitle" style="font-size: 20px"></div>
+<div class="sticky-header bg-white p-2 shadow-sm z-3">
+    <div>
+        <button id="btnPrint" class="mui-button mui-button-new">View</button>
+        <button id="btnExportExcel" class="mui-button mui-button-new" type="button">Excel</button>
+    </div>
+    <div class="mb-1" style="border: 1px solid #ced4da; border-radius: 6px; padding: 8px;">
+        <div class="nrp-grid">
+            <label>From</label>
+            <div data-date-input business-date data-format="DD/MM/YYYY" data-name="fromDate">
+                <input type="text" class="date-ui form-control form-control-sm" placeholder="dd/mm/yyyy" autocomplete="off" />
+            </div>
+            <label>To</label>
+            <div data-date-input business-date data-format="DD/MM/YYYY" data-name="toDate">
+                <input type="text" class="date-ui form-control form-control-sm" placeholder="dd/mm/yyyy" autocomplete="off" />
+            </div>
+        </div>
+    </div>
+</div>
+<div class="mui-card">
+    <div id="gridWrapper" class="mt-2"><div class="gridContainer mt-2" id="gridContainer"></div></div>
+</div>
+<div id="loadingSpinner" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%, -50%); z-index:1000;">
+    <i class="fa-solid fa-spinner fa-spin"></i>
+</div>
+<script>
+    $(document).ready(function () {
+        document.getElementById("reportTitle").innerText = '@ViewBag.ReportTitle';
+        if (typeof window.initDateInputs === "function") window.initDateInputs();
+    });
+    function bindPivot(data, bandCaption) {
+        if ($("#gridContainer").data("dxPivotGrid")) {
+            try { $("#gridContainer").dxPivotGrid("dispose"); } catch (e) { }
+            $("#gridContainer").empty();
+        }
+        $("#gridContainer").dxPivotGrid({
+            allowSortingBySummary: true,
+            allowFiltering: true,
+            showBorders: true,
+            showColumnGrandTotals: true,
+            showRowGrandTotals: true,
+            showColumnTotals: false,
+            showRowTotals: false,
+            fieldChooser: { enabled: false },
+            height: Math.max(360, window.innerHeight - 340),
+            dataSource: {
+                fields: [
+                    { dataField: "country", caption: "Country", area: "row" },
+                    { dataField: "band", caption: bandCaption, area: "column" },
+                    { dataField: "year", caption: "Year", area: "column" },
+                    { dataField: "rooms", caption: "Rooms", area: "data", summaryType: "sum", format: "#,##0" },
+                    { dataField: "adult", caption: "Adult", area: "data", summaryType: "sum", format: "#,##0" },
+                    { dataField: "revenue", caption: "Revenue", area: "data", summaryType: "sum", format: "#,##0" },
+                    {
+                        caption: "ADR", area: "data",
+                        calculateSummaryValue: function (e) {
+                            var rooms = e.value("rooms") || 0;
+                            var rev = e.value("revenue") || 0;
+                            return rooms ? rev / rooms : 0;
+                        },
+                        format: "#,##0"
+                    }
+                ],
+                store: Array.isArray(data) ? data : []
+            }
+        });
+    }
+    $(document).off("click", "#btnPrint").on("click", "#btnPrint", function () {
+        $("#loadingSpinner").show();
+        $.ajax({
+            url: "/Report/FeederMarketData",
+            type: "GET",
+            data: { fromDate: $("#fromDate").val(), toDate: $("#toDate").val() },
+            success: function (result) {
+                if (!Array.isArray(result)) { alert((result && result.error) ? result.error : "Không thể tải báo cáo."); $("#loadingSpinner").hide(); return; }
+                bindPivot(result, "MarketCode");
+                $("#loadingSpinner").hide();
+            },
+            error: function () { alert("Không thể tải báo cáo."); $("#loadingSpinner").hide(); }
+        });
+    });
+    $("#btnExportExcel").on("click", function () {
+        var pivot = $("#gridContainer").data("dxPivotGrid");
+        if (!pivot) return;
+        var ds = pivot.getDataSource();
+        var workbook = new ExcelJS.Workbook(); var ws = workbook.addWorksheet("Report");
+        ws.addRow(['@ViewBag.ReportTitle']);
+        workbook.xlsx.writeBuffer().then(function (b) {
+            saveAs(new Blob([b], { type: "application/octet-stream" }), "FeederMarket.xlsx");
+        });
+        pivot.exportToExcel && pivot.exportToExcel();
+        if (ds) {
+            var rows = ds.store && ds.store()._array ? ds.store()._array : [];
+            if (rows.length) {
+                ws.addRow(["Country", "MarketCode", "Year", "Rooms", "Adult", "Revenue"]);
+                rows.forEach(function (r) { ws.addRow([r.country, r.band, r.year, r.rooms, r.adult, r.revenue]); });
+                workbook.xlsx.writeBuffer().then(function (b) {
+                    saveAs(new Blob([b], { type: "application/octet-stream" }), "Feeder Market by Market Segments.xlsx");
+                });
+            }
+        }
+    });
+</script>

@@ -85,6 +85,16 @@
     .nrp-grid > label { margin: 0; white-space: nowrap; }
     .nrp-grid .pair-gap { margin-left: 10px; }
     .nrp-grid select, .nrp-grid [data-date-input] { width: 160px; min-width: 128px; max-width: 220px; }
+    #gridContainer .dx-datagrid-rowsview .dx-row.dx-group-row td {
+        background: #eeeeee !important;
+        font-weight: 600;
+        color: #212529 !important;
+    }
+    #gridContainer .dx-datagrid-group-footer td,
+    #gridContainer .dx-datagrid-total-footer td {
+        font-weight: 600;
+        background: #f5f5f5 !important;
+    }
 </style>
 <div class="text-center" id="reportTitle" style="font-size: 20px"></div>
 <div class="sticky-header bg-white p-2 shadow-sm z-3">
@@ -179,7 +189,7 @@
 
 <div class="mui-card">
     @* <div style="font-size: 20px;" class="mt-1" id="reportTitle"></div> *@
-    <div id="gridWrapper" class="mt-2" style="max-height: 500px;">
+    <div id="gridWrapper" class="mt-2">
         <div class="gridContainer mt-2" id="gridContainer"></div>
     </div>
 </div>
@@ -242,8 +252,7 @@
                     $("#loadingSpinner").hide();
                     return;
                 }
-                const processedData = prepareReservationSummaryData(result);
-                initializReservationSummaryGrid(processedData);
+                initializReservationSummaryGrid(prepareReservationSummaryData(result));
                     $("#loadingSpinner").hide();
             },
             error: function () {
@@ -252,108 +261,99 @@
             }
         });
     });
-      function prepareReservationSummaryData(data) {
-        const groupedData = {};
-
-        // Group by MonthDisplay
-        data.forEach(item => {
-            const key = item.monthDisplay;
-            if (!groupedData[key]) groupedData[key] = [];
-            groupedData[key].push(item);
-        });
-
-        const finalData = [];
-
-        Object.entries(groupedData).forEach(([month, records]) => {
-             finalData.push({
-            rsvSummaryDate: records[0].monthDisplay,
-            isTitle: true,
-            cssClass: "custom"
-        });
-            finalData.push(...records);
-
-            const totalRow = {
-                rsvSummaryDate: "MONTHLY TOTAL",
-                weekDate:"",
-                totalOccRms: sum(records, 'totalOccRms'),
-                indRms: sum(records, 'indRms'),
-                blkRmsPU: sum(records, 'blkRmsPU'),
-                blkRmsNotPU: sum(records, 'blkRmsNotPU'),
-                   totalAvailable: sum(records, 'totalAvailable'),
-
-                occPer: average(records, 'occPer'),
-                roomRevenue: sum(records, 'roomRevenue'),
-                grpRevenue: sum(records, 'grpRevenue'),
-                indRevenue: sum(records, 'indRevenue'),
-                avrRate: average(records, 'avrRate'),
-
-                  arrRms: sum(records, 'arrRms'),
-                blkArrRms: sum(records, 'blkArrRms'),
-                charrRms: sum(records, 'charrRms'),
-
-                    totalArrRms: sum(records, 'arrRms') + sum(records, 'blkArrRms') + sum(records, 'charrRms'),
-
-
-                depRms: sum(records, 'depRms'),
-                blkDepRms: sum(records, 'blkDepRms'),
-                chdepRms: sum(records, 'chdepRms'),
-
-                  totalDepRms: sum(records, 'depRms') + sum(records, 'blkDepRms') + sum(records, 'chdepRms'),
-
-                oOORms: sum(records, 'oOORms'),
-                adl: average(records, 'adl'),
-
-
-                                chl: sum(records, 'chl'),
-                chl1: sum(records, 'chl1'),
-                chl2: sum(records, 'chl2'),
-                totPer: sum(records, 'totPer'),
-                arrPrs: sum(records, 'arrPrs'),
-                depPrs: sum(records, 'depPrs'),
-                isTotal: true ,
-                    cssClass: "custom",// Để phân biệt dòng tổng
-            };
-
-            finalData.push(totalRow);
-        });
-
-        return finalData;
-    }
-    function num(v) {
+      function num(v) {
         const n = parseFloat(v);
         return isNaN(n) ? 0 : n;
     }
-
-    function sum(arr, field) {
-        return arr.reduce((total, item) => total + num(item[field]), 0);
+    function shortDow(v) {
+        if (!v) return "";
+        const map = { sunday: "Sun", monday: "Mon", tuesday: "Tue", wednesday: "Wed", thursday: "Thu", friday: "Fri", saturday: "Sat" };
+        const k = String(v).trim().toLowerCase();
+        return map[k] || String(v).slice(0, 3);
     }
-
-    function average(arr, field) {
-        const valid = arr.filter(x => x[field] != null && x[field] !== "");
-        if (valid.length === 0) return 0;
-        return valid.reduce((s, x) => s + num(x[field]), 0) / valid.length;
+    function prepareReservationSummaryData(data) {
+        return (data || []).map(function (x) {
+            return Object.assign({}, x, {
+                totalOccRms: num(x.totalOccRms),
+                indRms: num(x.indRms),
+                blkRmsPU: num(x.blkRmsPU),
+                blkRmsNotPU: num(x.blkRmsNotPU),
+                totalAvailable: num(x.totalAvailable),
+                occPer: num(x.occPer),
+                roomRevenue: num(x.roomRevenue),
+                grpRevenue: num(x.grpRevenue),
+                indRevenue: num(x.indRevenue),
+                avrRate: num(x.avrRate),
+                arrRms: num(x.arrRms),
+                blkArrRms: num(x.blkArrRms),
+                charrRms: num(x.charrRms),
+                totalArrRms: num(x.arrRms) + num(x.blkArrRms) + num(x.charrRms),
+                depRms: num(x.depRms),
+                blkDepRms: num(x.blkDepRms),
+                chdepRms: num(x.chdepRms),
+                totalDepRms: num(x.depRms) + num(x.blkDepRms) + num(x.chdepRms),
+                oOORms: num(x.oOORms),
+                adl: num(x.adl),
+                chl: num(x.chl),
+                chl1: num(x.chl1),
+                chl2: num(x.chl2),
+                totPer: num(x.totPer),
+                arrPrs: num(x.arrPrs),
+                depPrs: num(x.depPrs),
+                weekDate: shortDow(x.weekDate),
+                monthDisplay: x.monthDisplay || ""
+            });
+        });
+    }
+    function rsvGridHeight() {
+        var el = document.getElementById("gridContainer");
+        var top = el ? el.getBoundingClientRect().top : 260;
+        return Math.max(480, Math.floor(window.innerHeight - top - 12));
     }
       function initializReservationSummaryGrid(data) {
-        const columnWidth = 180;
-
-        const numericColumns = [
+        const columnWidth = 140;
+        const qty = { dataType: "number", format: "#,##0", width: columnWidth - 40 };
+        const money = { dataType: "number", format: "#,##0.00", width: columnWidth };
+        const occFmt = "#,##0.0";
+        const sumFields = [
             "totalOccRms", "indRms", "blkRmsPU", "blkRmsNotPU", "totalAvailable",
-            "occPer", "roomRevenue", "grpRevenue", "avrRate",
-            "arrRms", "blkArrRms", "charrRms",
-            "depRms", "blkDepRms", "chdepRms",
-            "oOORms", "adl", "chl", "chl1", "chl2",
-            "totPer", "arrPrs", "depPrs"
+            "roomRevenue", "grpRevenue", "indRevenue",
+            "arrRms", "blkArrRms", "charrRms", "totalArrRms",
+            "depRms", "blkDepRms", "chdepRms", "totalDepRms",
+            "oOORms", "adl", "chl", "chl1", "chl2", "totPer", "arrPrs", "depPrs"
         ];
-
-        $("#gridContainer").dxDataGrid({
-           dataSource: data,         height: 500,
+        function sumItem(field, extra) {
+            return Object.assign({
+                column: field,
+                summaryType: "sum",
+                displayFormat: "{0}",
+                valueFormat: (field === "roomRevenue" || field === "grpRevenue" || field === "indRevenue") ? "#,##0.00" : "#,##0",
+                showInGroupFooter: true,
+                alignByColumn: true
+            }, extra || {});
+        }
+        pmshBindDxReportGrid("#gridContainer", {
+            dataSource: Array.isArray(data) ? data : [],
+            height: rsvGridHeight(),
             allowColumnResizing: true,
+            loadPanel: { enabled: false },
+            headerFilter: { visible: false },
+            grouping: { autoExpandAll: true, allowCollapsing: true, contextMenuEnabled: false },
+            groupPanel: { visible: false },
             columns: [
                 {
-                    dataField: "rsvSummaryDate", caption: "Date", width: columnWidth - 60,
+                    dataField: "monthDisplay",
+                    caption: "Month",
+                    groupIndex: 0,
+                    visible: false,
+                    groupCellTemplate: function (container, options) {
+                        $("<span>").text(options.value || "").appendTo(container);
+                    }
+                },
+                {
+                    dataField: "rsvSummaryDate", caption: "Date", width: columnWidth - 20,
                     calculateDisplayValue: function (row) {
-                        if (!row || row.isTitle || row.isTotal) return row && row.rsvSummaryDate ? row.rsvSummaryDate : "";
-                        const v = row.rsvSummaryDate;
+                        const v = row && row.rsvSummaryDate;
                         if (!v) return "";
                         const d = new Date(v);
                         if (isNaN(d.getTime())) return v;
@@ -363,96 +363,84 @@
                         return dd + "/" + mm + "/" + yy;
                     }
                 },
-                { dataField: "weekDate", caption: "DOW", width: columnWidth - 80 },
-                { dataField: "totalOccRms", caption: "Total Occ.R", width: columnWidth - 60, dataType: "number", format: "#,##0" },
-                    { dataField: "indRms", caption: "Ind Rm", width: columnWidth - 60, dataType: "number", format: "#,##0" },
-                    { dataField: "blkRmsPU", caption: "Grp Rm", width: columnWidth - 60, dataType: "number", format: "#,##0" },
-                    { dataField: "blkRmsNotPU", caption: "CH Rm", width: columnWidth - 60, dataType: "number", format: "#,##0" },
-                    { dataField: "totalAvailable", caption: "Total Avail", width: columnWidth - 60, dataType: "number", format: "#,##0" },
-                    { dataField: "occPer", caption: "Occ %", width: columnWidth - 60, dataType: "number", format: "#,##0.00" },
-                { dataField: "roomRevenue", caption: "Individual Revenue", width: columnWidth - 30, dataType: "number", format: "#,##0.00" },
-                    { dataField: "grpRevenue", caption: "Group Revenue", width: columnWidth - 30, dataType: "number", format: "#,##0.00" },
-                    { dataField: "indRevenue", caption: "Total Revenue", width: columnWidth - 30, dataType: "number", format: "#,##0.00" },
-                    { dataField: "avrRate", caption: "Avg Rate", width: columnWidth - 60, dataType: "number", format: "#,##0.00" },
-                    { dataField: "arrRms", caption: "Ind Arr Rm", width: columnWidth - 60, dataType: "number", format: "#,##0" },
-                    { dataField: "blkArrRms", caption: "Grp Arr Rm", width: columnWidth - 60, dataType: "number", format: "#,##0" },
-                    { dataField: "charrRms", caption: "C&H Arr Rm", width: columnWidth - 60, dataType: "number", format: "#,##0" },
-                {
-                    caption: "Total Arr Rm", width: columnWidth - 60, dataType: "number", format: "#,##0",
-                    calculateCellValue: function (data) {
-                        if (data && data.isTitle) return "";
-                        if (data && data.isTotal && data.totalArrRms != null) return data.totalArrRms;
-                        return num(data.arrRms) + num(data.blkArrRms) + num(data.charrRms);
-                    }
-                },
-                    { dataField: "depRms", caption: "Ind Dep Rm", width: columnWidth - 60, dataType: "number", format: "#,##0" },
-                    { dataField: "blkDepRms", caption: "Grp Dep Rm", width: columnWidth - 60, dataType: "number", format: "#,##0" },
-                    { dataField: "chdepRms", caption: "C&H Dep Rm", width: columnWidth - 60, dataType: "number", format: "#,##0" },
-                {
-                        caption: "Total Dep Rm", width: columnWidth - 60, dataType: "number", format: "#,##0",
-                    calculateCellValue: function (data) {
-                        if (data && data.isTitle) return "";
-                        if (data && data.isTotal && data.totalDepRms != null) return data.totalDepRms;
-                        return num(data.depRms) + num(data.blkDepRms) + num(data.chdepRms);
-                    }
-                },
-
-                { dataField: "oOORms", caption: "OOO Rm", width: columnWidth - 70, dataType: "number", format: "#,##0" },
-                { dataField: "adl", caption: "Adl.", width: columnWidth - 70, dataType: "number", format: "#,##0" },
-                { dataField: "chl", caption: "C", width: columnWidth - 70, dataType: "number", format: "#,##0" },
-                { dataField: "chl1", caption: "C1", width: columnWidth - 70, dataType: "number", format: "#,##0" },
-                { dataField: "chl2", caption: "C2", width: columnWidth - 70, dataType: "number", format: "#,##0" },
-                { dataField: "totPer", caption: "Total Prs", width: columnWidth - 70, dataType: "number", format: "#,##0" },
-                { dataField: "arrPrs", caption: "Arr. Prs", width: columnWidth - 70, dataType: "number", format: "#,##0" },
-                { dataField: "depPrs", caption: "Dep. Prs", width: columnWidth - 70, dataType: "number", format: "#,##0" }
+                { dataField: "weekDate", caption: "DOW", width: 70 },
+                Object.assign({ dataField: "totalOccRms", caption: "Total Occ.R" }, qty),
+                Object.assign({ dataField: "indRms", caption: "Ind Rm" }, qty),
+                Object.assign({ dataField: "blkRmsPU", caption: "Grp Rm" }, qty),
+                Object.assign({ dataField: "blkRmsNotPU", caption: "CH Rm" }, qty),
+                Object.assign({ dataField: "totalAvailable", caption: "Total Avail" }, qty),
+                { dataField: "occPer", caption: "Occ %", width: 80, dataType: "number", format: occFmt },
+                Object.assign({ dataField: "roomRevenue", caption: "Individual Revenue" }, money),
+                Object.assign({ dataField: "grpRevenue", caption: "Group Revenue" }, money),
+                Object.assign({ dataField: "indRevenue", caption: "Total Revenue" }, money),
+                Object.assign({ dataField: "avrRate", caption: "Avg Rate", format: "#,##0.00" }, money),
+                Object.assign({ dataField: "arrRms", caption: "Ind Arr Rm" }, qty),
+                Object.assign({ dataField: "blkArrRms", caption: "Grp Arr Rm" }, qty),
+                Object.assign({ dataField: "charrRms", caption: "C&H Arr Rm" }, qty),
+                Object.assign({ dataField: "totalArrRms", caption: "Total Arr Rm" }, qty),
+                Object.assign({ dataField: "depRms", caption: "Ind Dep Rm" }, qty),
+                Object.assign({ dataField: "blkDepRms", caption: "Grp Dep Rm" }, qty),
+                Object.assign({ dataField: "chdepRms", caption: "C&H Dep Rm" }, qty),
+                Object.assign({ dataField: "totalDepRms", caption: "Total Dep Rm" }, qty),
+                Object.assign({ dataField: "oOORms", caption: "OOO Rm" }, qty),
+                Object.assign({ dataField: "adl", caption: "Adl." }, qty),
+                Object.assign({ dataField: "chl", caption: "C" }, qty),
+                Object.assign({ dataField: "chl1", caption: "C1" }, qty),
+                Object.assign({ dataField: "chl2", caption: "C2" }, qty),
+                Object.assign({ dataField: "totPer", caption: "Total Prs" }, qty),
+                Object.assign({ dataField: "arrPrs", caption: "Arr. Prs" }, qty),
+                Object.assign({ dataField: "depPrs", caption: "Dep. Prs" }, qty)
             ],
-         summary: {
-        totalItems: numericColumns.map(field => ({
-            name: `${field}Summary`,
-            showInColumn: field, // << QUAN TRỌNG
-            summaryType: "custom",
-            displayFormat: "{0}",
-            valueFormat: "#,##0"
-        })),
-        calculateCustomSummary: function (e) {
-            const isCustomRow = row => row?.cssClass === "custom" || row?.isTotal === true;
-
-            if (e.summaryProcess === "start") {
-                e.totalValue = 0;
-            } else if (e.summaryProcess === "calculate") {
-                const row = e.value;
-                if (isCustomRow(row)) return;
-
-                const field = e.name.replace("Summary", ""); // Tách tên cột từ name
-                const value = parseFloat(row[field]) || 0;
-                e.totalValue += value;
-            }
-        }
-    }
-,
-            paging: { pageSize: 25 },
-            scrolling: {
-                useNative: false,
-                showScrollbar: "always"
-            },
-            pager: {
-                visible: true,
-                allowedPageSizes: [25, 50, 'all'],
-                showPageSizeSelector: true,
-                showInfo: true,
-                showNavigationButtons: true
-            },
-            selection: { mode: "multiple", showCheckBoxesMode: "none" },
-            filterRow: { visible: true, applyFilter: "auto" },
-            headerFilter: { visible: true },
-            showBorders: true,
-            onRowPrepared: function (e) {
-                if (e.rowType === "data" && e.data?.cssClass) {
-                    e.rowElement.addClass(e.data.cssClass);
+            summary: {
+                groupItems: sumFields.map(function (f) { return sumItem(f); }).concat([
+                    { name: "occPerGroup", showInColumn: "occPer", summaryType: "custom", displayFormat: "{0}", valueFormat: occFmt, showInGroupFooter: true, alignByColumn: true },
+                    { name: "avrRateGroup", showInColumn: "avrRate", summaryType: "custom", displayFormat: "{0}", valueFormat: "#,##0.00", showInGroupFooter: true, alignByColumn: true }
+                ]),
+                totalItems: sumFields.map(function (f) {
+                    return {
+                        column: f,
+                        summaryType: "sum",
+                        displayFormat: "{0}",
+                        valueFormat: (f === "roomRevenue" || f === "grpRevenue" || f === "indRevenue") ? "#,##0.00" : "#,##0"
+                    };
+                }).concat([
+                    { name: "occPerTotal", showInColumn: "occPer", summaryType: "custom", displayFormat: "{0}", valueFormat: occFmt },
+                    { name: "avrRateTotal", showInColumn: "avrRate", summaryType: "custom", displayFormat: "{0}", valueFormat: "#,##0.00" }
+                ]),
+                calculateCustomSummary: function (e) {
+                    const isOcc = e.name === "occPerGroup" || e.name === "occPerTotal";
+                    const isAvg = e.name === "avrRateGroup" || e.name === "avrRateTotal";
+                    if (!isOcc && !isAvg) return;
+                    if (e.summaryProcess === "start") {
+                        e.totalValue = { occ: 0, base: 0, rev: 0 };
+                    } else if (e.summaryProcess === "calculate") {
+                        const row = e.value;
+                        if (!row) return;
+                        const occ = num(row.totalOccRms);
+                        const pct = num(row.occPer);
+                        e.totalValue.occ += occ;
+                        e.totalValue.rev += num(row.avrRate) * occ;
+                        e.totalValue.base += pct > 0 ? (occ * 100 / pct) : (occ + num(row.totalAvailable) + num(row.oOORms));
+                    } else if (e.summaryProcess === "finalize") {
+                        const acc = e.totalValue || { occ: 0, base: 0, rev: 0 };
+                        if (isOcc)
+                            e.totalValue = acc.base > 0 ? Math.round(acc.occ * 1000 / acc.base) / 10 : 0;
+                        else
+                            e.totalValue = acc.occ > 0 ? acc.rev / acc.occ : 0;
+                    }
                 }
-            }
+            },
+            paging: { enabled: false },
+            pager: { visible: false },
+            selection: { mode: "none" },
+            filterRow: { visible: true, applyFilter: "auto" },
+            showBorders: true
         });
     }
+    $(window).off("resize.rsvSummary").on("resize.rsvSummary", function () {
+        var grid = $("#gridContainer").data("dxDataGrid");
+        if (grid) grid.option("height", rsvGridHeight());
+    });
 
 
 
