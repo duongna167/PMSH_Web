@@ -7,34 +7,66 @@
     var vipList = ViewBag.VIPList;
 }
 <style>
-    .filter_wrapper { padding: 18px 0px 0px 14px !important; border-radius: 8px; }
-    .gridContainer { margin: 0px 8px; }
-    .sticky-header label, .sticky-header .form-control-sm { font-size: 14px; line-height: 1.2; }
-    .sticky-header .form-control-sm { padding: 2px 8px; height: 28px; }
-    .sticky-header label { margin-bottom: 0; white-space: nowrap; }
-    .nrp-grid {
+    .hks-box {
         display: grid;
-        grid-template-columns: max-content max-content 160px max-content 160px max-content 160px;
-        column-gap: 6px;
-        row-gap: 8px;
+        grid-template-columns: 90px 96px 160px 96px 160px 96px 160px;
+        column-gap: 10px;
+        row-gap: 12px;
         align-items: center;
         width: max-content;
         max-width: 100%;
     }
-    .nrp-grid > label { margin: 0; white-space: nowrap; }
-    .nrp-grid .pair-gap { margin-left: 10px; }
-    .nrp-grid select, .nrp-grid [data-date-input] { width: 160px; min-width: 128px; max-width: 220px; }
-    .nrp-check {
-        display: grid;
-        grid-template-columns: max-content max-content max-content max-content max-content max-content;
-        column-gap: 16px;
-        align-items: center;
-        width: max-content;
-        margin-top: 8px;
+    .hks-box .hks-sec,
+    .hks-box label {
+        margin: 0 !important;
+        white-space: nowrap;
+        font-size: 14px;
+        line-height: 1.2;
     }
-    .nrp-check > .fw-bold { margin: 0; padding-right: 4px; }
-    .nrp-check .form-check { margin: 0 !important; display: flex; align-items: center; gap: 6px; }
-    .nrp-check .form-check-label { white-space: nowrap; }
+    .hks-box .hks-sec { font-weight: 700; }
+    .hks-box select,
+    .hks-box [data-date-input],
+    .hks-box [data-name="fromDate"],
+    .hks-box [data-name="toDate"] {
+        width: 160px !important;
+        min-width: 160px !important;
+        max-width: 160px !important;
+        margin: 0 !important;
+        box-sizing: border-box;
+    }
+    .hks-box select { position: static !important; }
+    .hks-box [data-date-input] { position: relative !important; }
+    .hks-box select {
+        height: 28px;
+        font-size: 14px;
+        padding: 2px 1.85rem 2px 8px;
+    }
+    .hks-box [data-date-input] .date-ui {
+        width: 100% !important;
+        height: 28px;
+        font-size: 14px;
+    }
+    .hks-box .hks-checks {
+        grid-column: 2 / -1;
+        display: grid;
+        grid-template-columns: repeat(5, 96px);
+        column-gap: 10px;
+        align-items: center;
+    }
+    .hks-box .form-check {
+        display: flex !important;
+        align-items: center;
+        gap: 6px;
+        margin: 0 !important;
+        padding-left: 0 !important;
+        min-height: 28px;
+    }
+    .hks-box .form-check-input {
+        position: static !important;
+        float: none !important;
+        margin: 0 !important;
+    }
+    .hks-box .form-check-label { margin: 0 !important; padding: 0 !important; }
     #gridContainer .dx-datagrid-rowsview .dx-selection { background-color: #01579b !important; color: white !important; }
     #gridContainer .dx-datagrid-rowsview .dx-selection * { color: white !important; }
 </style>
@@ -46,55 +78,60 @@
         <button id="btnExportPdf" class="mui-button mui-button-new" type="button">PDF</button>
     </div>
     <div class="mb-1" style="border: 1px solid #ced4da; border-radius: 6px; padding: 8px;">
-        <div class="nrp-grid">
-            <label class="fw-bold">Date</label>
+        <div class="hks-box">
+            <label class="hks-sec">Date</label>
             <label>From Date:</label>
             <div data-date-input business-date data-format="DD/MM/YYYY" data-name="fromDate">
                 <input type="text" class="date-ui form-control form-control-sm" placeholder="dd/mm/yyyy" autocomplete="off" />
             </div>
-            <label class="pair-gap">To Date:</label>
+            <label>To Date:</label>
             <div data-date-input business-date data-format="DD/MM/YYYY" data-name="toDate">
                 <input type="text" class="date-ui form-control form-control-sm" placeholder="dd/mm/yyyy" autocomplete="off" />
             </div>
-            <label class="fw-bold">Filter</label>
+            <span></span>
+            <span></span>
+
+            <label class="hks-sec">Filter</label>
             <label>Room Class:</label>
-            <select id="roomClassId" class="form-control form-control-sm">
+            <select id="roomClassId" class="form-control form-control-sm" data-no-fit="1">
                 <option value="">All</option>
                 @if (roomClassList != null) { foreach (var item in roomClassList) { <option value="@item.ID">@item.Code</option> } }
             </select>
-            <label class="pair-gap">Room Type:</label>
-            <select id="roomTypeId" class="form-control form-control-sm">
+            <label>Room Type:</label>
+            <select id="roomTypeId" class="form-control form-control-sm" data-no-fit="1">
                 <option value="">--All--</option>
                 @if (rtList != null) { foreach (var item in rtList) { <option value="@item.ID">@item.Code</option> } }
             </select>
-            <label class="pair-gap">Block Code:</label>
-            <select id="blockCode" class="form-control form-control-sm">
+            <label>Block Code:</label>
+            <select id="blockCode" class="form-control form-control-sm" data-no-fit="1">
                 <option value="">--All--</option>
                 @if (blockList != null) { foreach (var item in blockList) { <option value="@item.Code">@item.Code</option> } }
             </select>
-        </div>
-        <div class="nrp-check">
-            <label class="fw-bold">Res Status</label>
-            <div class="form-check"><input class="form-check-input" type="checkbox" id="arrivals" /><label class="form-check-label" for="arrivals">Arrivals</label></div>
-            <div class="form-check"><input class="form-check-input" type="checkbox" id="arrived" /><label class="form-check-label" for="arrived">Arrived</label></div>
-            <div class="form-check"><input class="form-check-input" type="checkbox" id="stayOver" /><label class="form-check-label" for="stayOver">Stay Over</label></div>
-            <div class="form-check"><input class="form-check-input" type="checkbox" id="dueOut" /><label class="form-check-label" for="dueOut">Due Out</label></div>
-            <div class="form-check"><input class="form-check-input" type="checkbox" id="departed" /><label class="form-check-label" for="departed">Departed</label></div>
-        </div>
-        <div class="nrp-grid">
+
+            <label class="hks-sec">Res Status</label>
+            <div class="hks-checks">
+                <div class="form-check"><input class="form-check-input" type="checkbox" id="arrivals" /><label class="form-check-label" for="arrivals">Arrivals</label></div>
+                <div class="form-check"><input class="form-check-input" type="checkbox" id="arrived" /><label class="form-check-label" for="arrived">Arrived</label></div>
+                <div class="form-check"><input class="form-check-input" type="checkbox" id="stayOver" /><label class="form-check-label" for="stayOver">Stay Over</label></div>
+                <div class="form-check"><input class="form-check-input" type="checkbox" id="dueOut" /><label class="form-check-label" for="dueOut">Due Out</label></div>
+                <div class="form-check"><input class="form-check-input" type="checkbox" id="departed" /><label class="form-check-label" for="departed">Departed</label></div>
+            </div>
+
             <span></span>
             <label>VIP:</label>
-            <select id="vipId" class="form-control form-control-sm">
+            <select id="vipId" class="form-control form-control-sm" data-no-fit="1">
                 <option value="0">All</option>
                 @if (vipList != null) { foreach (var item in vipList) { <option value="@item.ID">@item.Code</option> } }
             </select>
-            <label class="pair-gap">Sort Order:</label>
-            <select id="orderBy" class="form-control form-control-sm">
+            <label>Sort Order:</label>
+            <select id="orderBy" class="form-control form-control-sm" data-no-fit="1">
                 <option value="room">Room No</option>
                 <option value="name">Alphabetical</option>
                 <option value="arrival">Arrival Time</option>
                 <option value="status">Resv Status</option>
             </select>
+            <span></span>
+            <span></span>
         </div>
     </div>
 </div>
