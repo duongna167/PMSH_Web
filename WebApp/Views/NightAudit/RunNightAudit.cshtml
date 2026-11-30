@@ -383,7 +383,18 @@
             }
         });
     }
-    function RunNightAudit() {
+    // Giống WinForms: hỏi xác nhận trước khi chạy
+    async function RunNightAudit() {
+        if ($('#start').prop('disabled')) return;
+        $('#start').prop('disabled', true);
+        const answer = await Swal.fire({
+            title: 'Confirm', text: 'Are you sure you want to Run Night Audit?', icon: 'question',
+            showCancelButton: true, confirmButtonText: 'Yes', cancelButtonText: 'No'
+        });
+        if (!answer.isConfirmed) {
+            $('#start').prop('disabled', false);
+            return;
+        }
         showProgressOverlay();
         updateProgress(1, 'System Checking');
         const startTime1 = getCurrentTime();
@@ -557,6 +568,7 @@
                     setProcess('process5', '<i class="fa-solid fa-circle-xmark"></i>');
                     setStatus('status5', 'Fail');
                     hideProgressOverlay();
+                    EndNightAudit();
                 }
             },
             error: function (xhr, statusText, err) {
@@ -804,6 +816,7 @@
                     localStorage.setItem("businessDate", JSON.stringify(formattedNextDate));
                     const businessDateF = JSON.parse(localStorage.getItem("businessDate"));
                     $("#businessDate").text(`Business Date : ${businessDateF}`);
+                    Swal.fire({ title: 'Night Audit Complete!', icon: 'success', confirmButtonText: 'OK' });
                 } else {
                     setProcess('process12', '<i class="fa-solid fa-circle-xmark"></i>');
                     setStatus('status12', 'Fail');

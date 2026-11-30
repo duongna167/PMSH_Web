@@ -350,7 +350,17 @@ namespace NightAudit.Controllers
                 ParaValue[1] = PathDatabaseName;
                 if (DatabaseAutoBackup == "1")
                 {
-                    //TextUtils.ExecSPBackup("BackupDatabase", ParaName, ParaValue);
+                    // Giống WinForms: chỉ backup khi ConfigSystem DatabaseAutoBackup = 1
+                    using var connection = new SqlConnection(DBUtils.GetDBConnectionString());
+                    using var command = new SqlCommand("BackupDatabase", connection)
+                    {
+                        CommandType = CommandType.StoredProcedure,
+                        CommandTimeout = 0
+                    };
+                    for (int p = 0; p < ParaName.Length; p++)
+                        command.Parameters.AddWithValue(ParaName[p], ParaValue[p]);
+                    connection.Open();
+                    command.ExecuteNonQuery();
 
                 }
             }
@@ -2198,7 +2208,7 @@ namespace NightAudit.Controllers
                                                             _Amount, _TaxInclude, _Quantity, _CurrencyID, MasterCurrencyID, _Reffrence, _Supplement,
                                                             ref AmountMasterReturn, ref _err, _Desc, _RoomTypeID, _RoomType, userID, userName);
 
-                                    // IF_XO(_RoomNo, pt.GetBusinessDateTime().ToString(), pt.GetBusinessDateTime().ToString(), "0", _Amount[0].ToString(), MasterCurrencyID.ToString(), _Reffrence[0], _Supplement[0], _RsvID.ToString(), _ProfileID.ToString());
+                                    IF_XO(_RoomNo, TextUtils.GetBusinessDateTime().ToString(), TextUtils.GetBusinessDateTime().ToString(), "0", _Amount[0].ToString(), MasterCurrencyID.ToString(), _Reffrence[0], _Supplement[0], _RsvID.ToString(), _ProfileID.ToString());
 
                                     #endregion
                                 }
@@ -4050,7 +4060,8 @@ namespace NightAudit.Controllers
                 {
                     for (int ex_r = 0; ex_r < dtExRate.Rows.Count; ex_r++)
                     {
-                        int _ExchID = TextUtils.ToInt((string)dtExRate.Rows[ex_r]["ID"]);
+                        // Cột ID kiểu int nên không ép sang string
+                        int _ExchID = Convert.ToInt32(dtExRate.Rows[ex_r]["ID"]);
                         ExchangeRateModel model = (ExchangeRateModel)ExchangeRateBO.Instance.FindByPrimaryKey(_ExchID);
                         if (model != null)
                         {
@@ -4694,6 +4705,7 @@ namespace NightAudit.Controllers
             }
         }
 
+        [HttpPost]
         public ActionResult ChangeBusinessDate()
         {
             ProcessTransactions pt = new ProcessTransactions();
@@ -4712,23 +4724,6 @@ namespace NightAudit.Controllers
                 _IsRunning = true;
                 dt_RoomType = TextUtils.Select("Select * From RoomType with (nolock)");
                 //Xác định danh sách phòng để post tiền
-                #endregion
-
-                #region cập nhật booking có departure = business date về due out
-                DateTime time = ((BusinessDateModel)BusinessDateBO.Instance.FindAll()[0]).BusinessDate
-                              .AddDays(1);
-
-                List<ReservationModel> reservationModels = ReservationBO.GetReservationByBusinessDate(time.ToString("yyyy-MM-dd"));
-
-                if (reservationModels.Count > 0)
-                {
-                    foreach (var item in reservationModels)
-                    {
-                        item.Status = 6; // due out
-                        ReservationBO.Instance.Update(item);
-                    }
-                }
-
                 #endregion
 
                 #region B11.Change business date
