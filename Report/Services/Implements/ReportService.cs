@@ -1024,14 +1024,21 @@ namespace Report.Services.Implements
         }
         public DataTable OccupancybyPerson(DateTime fromDate, DateTime toDate, int roomTypeID)
         {
-            SqlParameter[] param = new SqlParameter[]
+            var table = new DataTable();
+            using (var conn = new SqlConnection(DBUtils.GetDBConnectionString()))
+            using (var cmd = conn.CreateCommand())
+            using (var adapter = new SqlDataAdapter(cmd))
             {
-                new SqlParameter("@FromDate", fromDate),
-                new SqlParameter("@ToDate", toDate),
-                new SqlParameter("@RoomTypeID", roomTypeID)
-            };
-
-            return DataTableHelper.getTableData("spRptOccupancyByPerson", param);
+            conn.Open();
+            cmd.CommandTimeout = 90;
+            cmd.CommandText = "spRptOccupancyByPersonWeb";
+            cmd.CommandType = CommandType.StoredProcedure;
+            cmd.Parameters.Add(new SqlParameter("@FromDate", SqlDbType.Date) { Value = fromDate.Date });
+            cmd.Parameters.Add(new SqlParameter("@ToDate", SqlDbType.Date) { Value = toDate.Date });
+                cmd.Parameters.Add(new SqlParameter("@RoomTypeID", roomTypeID));
+                adapter.Fill(table);
+            }
+            return table;
         }
         public DataTable SummarybyArticle(DateTime fromDate, DateTime toDate, string transaction, string article, string cashierNo, string roomClass, string room, string orderBy, string netDisp, int isShowDeleted)
         {

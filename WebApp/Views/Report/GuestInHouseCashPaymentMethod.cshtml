@@ -52,16 +52,28 @@
         document.getElementById("reportTitle").innerText = '@ViewBag.ReportTitle';
         if (typeof window.initDateInputs === "function") window.initDateInputs();
     });
-    function bindAutoGrid(data) {
-        const rows = Array.isArray(data) ? data : [];
-        const keys = rows.length ? Object.keys(rows[0]) : [];
+    function bindAutoGrid(payload) {
+        var rows = [];
+        var keys = [];
+        if (Array.isArray(payload)) {
+            rows = payload;
+            keys = rows.length ? Object.keys(rows[0]) : [];
+        } else if (payload && typeof payload === "object") {
+            rows = Array.isArray(payload.rows) ? payload.rows : (Array.isArray(payload.Rows) ? payload.Rows : []);
+            if (Array.isArray(payload.columns) && payload.columns.length) keys = payload.columns;
+            else if (Array.isArray(payload.Columns) && payload.Columns.length) keys = payload.Columns;
+            else if (rows.length) keys = Object.keys(rows[0]);
+        }
+        if (!keys.length) {
+            keys = ["Room No", "Name", "Arrival Date", "Departure Date", "Confirmation No", "Payment Method", "Amount", "Cashier"];
+        }
         const columns = keys.map(function (k) {
             const sample = rows.find(r => r[k] !== null && r[k] !== "")?.[k];
-            const col = { dataField: k, caption: k, minWidth: 90 };
-            if (typeof sample === "number") {
+            const col = { dataField: k, caption: k, minWidth: Math.max(90, String(k).length * 8 + 48) };
+            if (typeof sample === "number" || /amount|pax|qty|adl|chl/i.test(k)) {
                 col.dataType = "number";
                 col.format = "#,##0.##";
-            } else if (sample && (k.toLowerCase().indexOf("date") >= 0 || /\d{4}-\d{2}-\d{2}/.test(String(sample)))) {
+            } else if (/date/i.test(k) || (sample && /\d{4}-\d{2}-\d{2}/.test(String(sample)))) {
                 col.dataType = "date";
                 col.format = "dd/MM/yyyy";
             }
@@ -71,7 +83,9 @@
             dataSource: rows,
             height: 500,
             allowColumnResizing: true,
+            columnAutoWidth: true,
             columns: columns,
+            noDataText: "No data",
             paging: { pageSize: 25 },
             scrolling: { mode: "standard", useNative: false, showScrollbar: "always" },
             pager: { visible: true, allowedPageSizes: [25, 50, "all"], showPageSizeSelector: true, showInfo: true, showNavigationButtons: true },
@@ -86,7 +100,7 @@
             url: "/Report/GuestInHouseCashPaymentMethodData",
             type: "GET",
             data: {
-                fromDate: $("#fromDate").val()
+                fromDate: ($('input[type=hidden][name="fromDate"]').val() || $('[data-date-input][data-name="fromDate"] .date-ui').val() || "").trim()
             },
             traditional: true,
             success: function (result) {

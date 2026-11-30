@@ -1669,47 +1669,44 @@ namespace Report.Controllers
         }
 
         [HttpGet]
-        public IActionResult TAProductionReportData(DateTime fromDate, DateTime toDate, string type, string currency)
+        public IActionResult TAProductionReportData(string fromDate, string toDate, string type, string currency)
         {
             try
             {
-                List<object> finalResult = new List<object>();
-
-                // Tách chuỗi "1,2,0,3" thành mảng
-                var typeList = type.Split(',', StringSplitOptions.RemoveEmptyEntries);
-
-                foreach (var t in typeList)
+                var from = ParseReportDate(fromDate);
+                var to = ParseReportDate(toDate);
+                var typeList = (type ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                var tables = new DataTable[typeList.Length];
+                Parallel.For(0, typeList.Length, i =>
                 {
-                    DataTable dataTable = _iReportService.TAProductionReportData(fromDate, toDate, t.Trim(), currency);
+                    tables[i] = _iReportService.TAProductionReportData(from, to, typeList[i], currency ?? "");
+                });
 
-                    var result = (from d in dataTable.AsEnumerable()
-                                  select new
-                                  {
-                                      ProfileID = d["ProfileID"]?.ToString() ?? "",
-                                      GuestNo = d["GuestNo"]?.ToString() ?? "",
-                                      GuestName = d["GuestName"]?.ToString() ?? "",
-                                      City = d["City"]?.ToString() ?? "",
-                                      CurrencyID = d["CurrencyID"]?.ToString() ?? "",
-                                      TotalTurnover = d["TotalTurnover"]?.ToString() ?? "",
-                                      RoomPackage = d["RoomPackage"]?.ToString() ?? "",
-                                      RoomSales = d["RoomSales"]?.ToString() ?? "",
-                                      FBTurnover = d["FBTurnover"]?.ToString() ?? "",
-                                      EventTurnover = d["EventTurnover"]?.ToString() ?? "",
-                                      MicelliousTurnover = d["MicelliousTurnover"]?.ToString() ?? "",
-                                      TaxService = d["TaxService"]?.ToString() ?? "",
-                                      TotalAdult = d["TotalAdult"]?.ToString() ?? "",
-                                      TotalChild = d["TotalChild"]?.ToString() ?? "",
-                                      TotalChild1 = d["TotalChild1"]?.ToString() ?? "",
-                                      TotalChild2 = d["TotalChild2"]?.ToString() ?? "",
-                                      BedNightAC = d["BedNightAC"]?.ToString() ?? "",
-                                      BedNightAll = d["BedNightAll"]?.ToString() ?? "",
-                                      RoomNight = d["RoomNight"]?.ToString() ?? "",
-                                      AmountAvg = d["AmountAvg"]?.ToString() ?? "",
-                                      RsvPersonInCharge = d["RsvPersonInCharge"]?.ToString() ?? "",
-                                  }).ToList();
-
-                    finalResult.AddRange(result);
-                }
+                static object? Num(DataRow d, string col) => d[col] == DBNull.Value ? 0 : d[col];
+                var finalResult = tables.SelectMany(dataTable => dataTable.AsEnumerable()).Select(d => new
+                {
+                    ProfileID = d["ProfileID"]?.ToString() ?? "",
+                    GuestNo = d["GuestNo"]?.ToString() ?? "",
+                    GuestName = d["GuestName"]?.ToString() ?? "",
+                    City = d["City"]?.ToString() ?? "",
+                    CurrencyID = d["CurrencyID"]?.ToString() ?? "",
+                    TotalTurnover = Num(d, "TotalTurnover"),
+                    RoomPackage = Num(d, "RoomPackage"),
+                    RoomSales = Num(d, "RoomSales"),
+                    FBTurnover = Num(d, "FBTurnover"),
+                    EventTurnover = Num(d, "EventTurnover"),
+                    MicelliousTurnover = Num(d, "MicelliousTurnover"),
+                    TaxService = Num(d, "TaxService"),
+                    TotalAdult = Num(d, "TotalAdult"),
+                    TotalChild = Num(d, "TotalChild"),
+                    TotalChild1 = Num(d, "TotalChild1"),
+                    TotalChild2 = Num(d, "TotalChild2"),
+                    BedNightAC = Num(d, "BedNightAC"),
+                    BedNightAll = Num(d, "BedNightAll"),
+                    RoomNight = Num(d, "RoomNight"),
+                    AmountAvg = Num(d, "AmountAvg"),
+                    RsvPersonInCharge = d["RsvPersonInCharge"]?.ToString() ?? "",
+                }).ToList();
 
                 return Json(finalResult);
             }
@@ -2198,14 +2195,14 @@ namespace Report.Controllers
         }
 
         [HttpGet]
-        public IActionResult ArticleByRoomsData(DateTime fromDate, DateTime toDate,string zone,string room, int viewBy,string article)
+        public IActionResult ArticleByRoomsData(string fromDate, string toDate,string zone,string room, int viewBy,string article)
         {
             zone = zone ?? "";
             room = room ?? "";
             article = article ?? "";
             try
             {
-                DataTable dataTable = _iReportService.ArticleByRoomsDatas(fromDate, toDate, zone, room, viewBy, article);
+                DataTable dataTable = _iReportService.ArticleByRoomsDatas(ParseReportDate(fromDate), ParseReportDate(toDate), zone, room, viewBy, article);
 
                 var result = (from d in dataTable.AsEnumerable()
                               select new
@@ -2244,20 +2241,20 @@ namespace Report.Controllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new { message = "Lỗi khi lấy dữ liệu Transfer AR: " + ex.Message });
+                return Json(ex.Message);
             }
         }
 
 
         [HttpGet]
-        public IActionResult DailyMinibarReportData(DateTime fromDate, DateTime toDate, string zone, string room, int viewBy, string article)
+        public IActionResult DailyMinibarReportData(string fromDate, string toDate, string zone, string room, int viewBy, string article)
         {
             zone = zone ?? "";
             room = room ?? "";
             article = article ?? "";
             try
             {
-                DataTable dataTable = _iReportService.DailyMinibarReportData(fromDate, toDate, zone, room, viewBy, article);
+                DataTable dataTable = _iReportService.DailyMinibarReportData(ParseReportDate(fromDate), ParseReportDate(toDate), zone, room, viewBy, article);
 
                 var result = (from d in dataTable.AsEnumerable()
                               select new
@@ -2296,7 +2293,7 @@ namespace Report.Controllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new { message = "Lỗi khi lấy dữ liệu Transfer AR: " + ex.Message });
+                return Json(ex.Message);
             }
         }
 
@@ -2680,35 +2677,12 @@ namespace Report.Controllers
             }
         }
         [HttpGet]
-        public IActionResult OccupancybyPersonData(DateTime fromDate, DateTime toDate, int roomTypeID)
+        [RequireFunction("rptOccupancyByPerson")]
+        public IActionResult OccupancybyPersonData(string fromDate, string toDate, int roomTypeID = 0)
         {
             try
             {
-                DataTable dt = _iReportService.OccupancybyPerson(fromDate, toDate, roomTypeID);
-                var result = (from d in dt.AsEnumerable()
-                              select new
-                              {
-                                  RateCode = !string.IsNullOrEmpty(d["RateCode"].ToString()) ? d["RateCode"] : "",
-                                  DayOfWeek = !string.IsNullOrEmpty(d["DayOfWeek"].ToString()) ? d["DayOfWeek"] : "",
-                                  Date = !string.IsNullOrEmpty(d["Date"].ToString()) ? d["Date"] : "",
-                                  VacRo = !string.IsNullOrEmpty(d["VacRo"].ToString()) ? d["VacRo"] : "",
-                                  ResRo = !string.IsNullOrEmpty(d["ResRo"].ToString()) ? d["ResRo"] : "",
-                                  IndPax = !string.IsNullOrEmpty(d["IndPax"].ToString()) ? d["IndPax"] : "",
-                                  GrpPax = !string.IsNullOrEmpty(d["GrpPax"].ToString()) ? d["GrpPax"] : "",
-                                  TotalPax1 = !string.IsNullOrEmpty(d["TotalPax1"].ToString()) ? d["TotalPax1"] : "",
-                                  ArrPax = !string.IsNullOrEmpty(d["ArrPax"].ToString()) ? d["ArrPax"] : "",
-                                  DepPax = !string.IsNullOrEmpty(d["DepPax"].ToString()) ? d["DepPax"] : "",
-                                  WaitPax = !string.IsNullOrEmpty(d["WaitPax"].ToString()) ? d["WaitPax"] : "",
-                                  OOORo = !string.IsNullOrEmpty(d["OOORo"].ToString()) ? d["OOORo"] : "",
-                                  TotalPax2 = !string.IsNullOrEmpty(d["TotalPax2"].ToString()) ? d["TotalPax2"] : "",
-                                  Phantram = !string.IsNullOrEmpty(d["%"].ToString()) ? d["%"] : "",
-                                  AccomOrPerson = !string.IsNullOrEmpty(d["Accom/Person"].ToString()) ? d["Accom/Person"] : "",
-                                  Accommodation = !string.IsNullOrEmpty(d["Accommodation"].ToString()) ? d["Accommodation"] : "",
-                                  FAndB = !string.IsNullOrEmpty(d["F&B"].ToString()) ? d["F&B"] : "",
-                                  Total = !string.IsNullOrEmpty(d["Total"].ToString()) ? d["Total"] : "",
-
-                              }).ToList();
-                return Json(result);
+                return JsonTable(_iReportService.OccupancybyPerson(ParseReportDate(fromDate), ParseReportDate(toDate), roomTypeID));
             }
             catch (Exception ex)
             {
@@ -3030,11 +3004,11 @@ namespace Report.Controllers
         }
 
         [HttpGet]
-        public IActionResult SummarybyArticle(DateTime fromDate, DateTime toDate, string transaction, string article, string cashierNo, string roomClass, string room, string orderBy, string netDisp, int isShowDeleted)
+        public IActionResult SummarybyArticle(string fromDate, string toDate, string transaction, string article, string cashierNo, string roomClass, string room, string orderBy, string netDisp, int isShowDeleted)
         {
             try
             {
-                DataTable dt = _iReportService.SummarybyArticle(fromDate, toDate, transaction, article, cashierNo, roomClass, room, orderBy, netDisp, isShowDeleted);
+                DataTable dt = _iReportService.SummarybyArticle(ParseReportDate(fromDate), ParseReportDate(toDate), transaction, article, cashierNo, roomClass, room, orderBy, netDisp, isShowDeleted);
                 var result = (from d in dt.AsEnumerable()
                               select new
                               {
@@ -3053,12 +3027,12 @@ namespace Report.Controllers
             }
             catch (Exception ex)
             {
-                return StatusCode(500, $"Error generating Reservation Rate Code Check report: {ex.Message}");
+                return Json(ex.Message);
             }
         }
 
         [HttpGet]
-        public IActionResult JournalByCashierArticleData(DateTime fromDate, DateTime toDate, string transaction, string article, string cashier, string roomclass, string room, string viewBy, string netDisp)
+        public IActionResult JournalByCashierArticleData(string fromDate, string toDate, string transaction, string article, string cashier, string roomclass, string room, string viewBy, string netDisp)
         {
             transaction = transaction ?? "";
             article = article ?? "";
@@ -3069,7 +3043,7 @@ namespace Report.Controllers
             netDisp = netDisp ?? "";
             try
             {
-                DataTable dt = _iReportService.JournalByCashierArticleData(fromDate, toDate, transaction, article, cashier, roomclass, room, viewBy, netDisp);
+                DataTable dt = _iReportService.JournalByCashierArticleData(ParseReportDate(fromDate), ParseReportDate(toDate), transaction, article, cashier, roomclass, room, viewBy, netDisp);
                 var result = (from d in dt.AsEnumerable()
                               select new
                               {
@@ -3103,7 +3077,7 @@ namespace Report.Controllers
             }
             catch (Exception ex)
             {
-                return StatusCode(500, $"Error generating Reservation Rate Code Check report: {ex.Message}");
+                return Json(ex.Message);
             }
         }
 
@@ -3933,9 +3907,20 @@ namespace Report.Controllers
         }
 
         [HttpGet]
-        public IActionResult GuestInHouseCashPaymentMethodData(DateTime fromDate)
+        public IActionResult GuestInHouseCashPaymentMethodData(string fromDate)
         {
-            try { return JsonTable(_iReportService.GuestInHouseCashPaymentMethodData(NzDate(fromDate))); }
+            try
+            {
+                var dt = _iReportService.GuestInHouseCashPaymentMethodData(ParseReportDate(fromDate));
+                var cols = new List<string>();
+                if (dt != null)
+                    foreach (DataColumn c in dt.Columns) cols.Add(c.ColumnName);
+                return Json(new Dictionary<string, object>
+                {
+                    ["columns"] = cols,
+                    ["rows"] = TableRows(dt)
+                });
+            }
             catch (Exception ex) { return Json(ex.Message); }
         }
 
@@ -3968,16 +3953,16 @@ namespace Report.Controllers
         }
 
         [HttpGet]
-        public IActionResult HouseKeepingStatusData(string roomClassId, string roomTypeId, string blockCode, DateTime fromDate, DateTime toDate, string orderBy, bool arrivals, bool arrived, bool stayOver, bool dueOut, bool departed, int vipId)
+        public IActionResult HouseKeepingStatusData(string roomClassId, string roomTypeId, string blockCode, string fromDate, string toDate, string orderBy, bool arrivals, bool arrived, bool stayOver, bool dueOut, bool departed, int vipId)
         {
-            try { return JsonTable(_iReportService.HouseKeepingStatusData(roomClassId, roomTypeId, blockCode, NzDate(fromDate), NzDate(toDate), orderBy, arrivals, arrived, stayOver, dueOut, departed, vipId)); }
+            try { return JsonTable(_iReportService.HouseKeepingStatusData(roomClassId, roomTypeId, blockCode, ParseReportDate(fromDate), ParseReportDate(toDate), orderBy, arrivals, arrived, stayOver, dueOut, departed, vipId)); }
             catch (Exception ex) { return Json(ex.Message); }
         }
 
         [HttpGet]
-        public IActionResult OutOfOrderByPersonData(DateTime fromDate, DateTime toDate, string roomType, string zone, string orderBy, int oooStatus)
+        public IActionResult OutOfOrderByPersonData(string fromDate, string toDate, string roomType, string zone, string orderBy, int oooStatus)
         {
-            try { return JsonTable(_iReportService.OutOfOrderByPersonData(NzDate(fromDate), NzDate(toDate), roomType, zone, orderBy, oooStatus)); }
+            try { return JsonTable(_iReportService.OutOfOrderByPersonData(ParseReportDate(fromDate), ParseReportDate(toDate), roomType, zone, orderBy, oooStatus)); }
             catch (Exception ex) { return Json(ex.Message); }
         }
 
@@ -4448,6 +4433,59 @@ namespace Report.Controllers
             return v == null || v == DBNull.Value ? "" : v.ToString();
         }
 
+        private void BindHk07Lookups(params string[] keys)
+        {
+            foreach (var key in keys)
+            {
+                switch (key)
+                {
+                    case "roomType":
+                        ViewBag.RoomTypeList = CachedSqlLookup("rpt:hk:roomType",
+                            "SELECT ID, Code FROM RoomType WITH (NOLOCK) ORDER BY Code",
+                            row => new RoomTypeModel { ID = SqlInt(row, "ID"), Code = SqlStr(row, "Code") });
+                        break;
+                    case "roomClass":
+                        ViewBag.RoomClassList = CachedSqlLookup("rpt:hk:roomClass",
+                            "SELECT ID, Code, Name FROM RoomClass WITH (NOLOCK) ORDER BY Code",
+                            row => new RoomClassModel { ID = SqlInt(row, "ID"), Code = SqlStr(row, "Code"), Name = SqlStr(row, "Name") });
+                        break;
+                    case "room":
+                        ViewBag.RoomList = CachedSqlLookup("rpt:hk:room",
+                            "SELECT RoomNo, RoomName FROM Room WITH (NOLOCK) WHERE ISNULL(RoomTypeCode,'') <> 'XXX' ORDER BY RoomNo",
+                            row => new RoomModel { RoomNo = SqlStr(row, "RoomNo"), RoomName = SqlStr(row, "RoomName") });
+                        break;
+                    case "article":
+                        ViewBag.ArticleList = CachedSqlLookup("rpt:hk:article",
+                            "SELECT Code, Description FROM Article WITH (NOLOCK) WHERE IsActive = 1 ORDER BY Code",
+                            row => new ArticleModel { Code = SqlStr(row, "Code"), Description = SqlStr(row, "Description") });
+                        break;
+                    case "payTxn":
+                        ViewBag.TransactionsList = CachedSqlLookup("rpt:hk:payTxn",
+                            "SELECT Code FROM Transactions WITH (NOLOCK) WHERE GroupType = 1 ORDER BY Code",
+                            row => new TransactionsModel { Code = SqlStr(row, "Code") });
+                        break;
+                    case "cashier":
+                        ViewBag.CashierUserList = CachedSqlLookup("rpt:hk:cashier",
+                            "SELECT CashierNo, UserName FROM CashierUser WITH (NOLOCK) ORDER BY CashierNo",
+                            row => new CashierUserModel { CashierNo = SqlStr(row, "CashierNo"), UserName = SqlStr(row, "UserName") });
+                        break;
+                    case "block":
+                        ViewBag.BusinessBlockList = CachedSqlLookup("rpt:hk:block",
+                            "SELECT Code FROM BusinessBlock WITH (NOLOCK) ORDER BY Code",
+                            row => new BusinessBlockModel { Code = SqlStr(row, "Code") });
+                        break;
+                    case "vip":
+                        ViewBag.VIPList = CachedSqlLookup("rpt:hk:vip",
+                            "SELECT ID, Code FROM VIP WITH (NOLOCK) ORDER BY Code",
+                            row => new VIPModel { ID = SqlInt(row, "ID"), Code = SqlStr(row, "Code") });
+                        break;
+                    case "zone":
+                        BindLookups("zone");
+                        break;
+                }
+            }
+        }
+
         private void BindLookups(params string[] keys)
         {
             foreach (var key in keys)
@@ -4600,7 +4638,7 @@ namespace Report.Controllers
                     BindLookups("zone", "roomType");
                     break;
                 case "DailyMinibarReport":
-                    BindLookups("room", "article");
+                    BindHk07Lookups("room", "article");
                     break;
                 case "DepositActivity":
                     BindLookups("cashier");
@@ -4612,13 +4650,13 @@ namespace Report.Controllers
                     BindLookups("cashier", "zone");
                     break;
                 case "JournalByCashierAndArticle":
-                    BindLookups("payTxn", "room", "article", "cashier", "roomClass");
+                    BindHk07Lookups("payTxn", "room", "article", "cashier", "roomClass");
                     break;
                 case "JournalByCashierAndTransaction":
                     BindLookups("txn", "room", "cashier", "roomClass");
                     break;
                 case "ArticleByRoom":
-                    BindLookups("zone", "room", "article");
+                    BindHk07Lookups("zone", "room", "article");
                     break;
                 case "ReservationStatistics":
                 case "RoomOccupancy":
@@ -4641,9 +4679,11 @@ namespace Report.Controllers
                     BindLookups("roomClass", "roomType", "source", "vip", "rateCode", "market");
                     break;
                 case "ReservationPreblocked":
-                case "VacantRoom":
                 case "GuestTrialBalance":
                     BindLookups("roomClass", "roomType");
+                    break;
+                case "VacantRoom":
+                    BindHk07Lookups("roomClass", "roomType");
                     break;
                 case "ManagerReport":
                     BindLookups("currency");
@@ -4652,6 +4692,8 @@ namespace Report.Controllers
                     BindLookups("transport");
                     break;
                 case "OccupancyByPercon":
+                    BindHk07Lookups("roomType");
+                    break;
                 case "RoomTypeStatistic":
                     BindLookups("roomType");
                     break;
@@ -4728,10 +4770,10 @@ namespace Report.Controllers
                     BindLookups("vip");
                     break;
                 case "HouseKeepingStatus":
-                    BindLookups("roomClass", "roomType", "block", "vip");
+                    BindHk07Lookups("roomClass", "roomType", "block", "vip");
                     break;
                 case "OutOfOrderByPerson":
-                    BindLookups("roomType", "zone");
+                    BindHk07Lookups("roomType", "zone");
                     break;
                 case "TraceReport":
                 case "RoomDiscrepancy":
