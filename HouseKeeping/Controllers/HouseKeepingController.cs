@@ -610,7 +610,7 @@ namespace HouseKeeping.Controllers
                                   Date27 = d == availabilityRow ? (double.IsNaN(sums["Date27"]) ? "" : sums["Date27"].ToString()) :
                                            d == occRow ? (occPercentages.ContainsKey("Date27") ? occPercentages["Date27"] : "") :
                                            zoneSumRows.Contains(d) && zoneSums.Count > 0 && zoneSumRows.IndexOf(d) < zoneSums.Count ? (zoneSums[zoneSums.Keys.ElementAt(zoneSumRows.IndexOf(d))]["Date27"].ToString() == "NaN" ? "" : zoneSums[zoneSums.Keys.ElementAt(zoneSumRows.IndexOf(d))]["Date27"].ToString()) :
-                                           (d.Table.Columns.Contains("Date27cra") ? (d["Date27"]?.ToString() ?? "") : ""),
+                                           (d.Table.Columns.Contains("Date27") ?(d["Date27"]?.ToString() ?? "") : ""),
                                   Date28 = d == availabilityRow ? (double.IsNaN(sums["Date28"]) ? "" : sums["Date28"].ToString()) :
                                            d == occRow ? (occPercentages.ContainsKey("Date28") ? occPercentages["Date28"] : "") :
                                            zoneSumRows.Contains(d) && zoneSums.Count > 0 && zoneSumRows.IndexOf(d) < zoneSums.Count ? (zoneSums[zoneSums.Keys.ElementAt(zoneSumRows.IndexOf(d))]["Date28"].ToString() == "NaN" ? "" : zoneSums[zoneSums.Keys.ElementAt(zoneSumRows.IndexOf(d))]["Date28"].ToString()) :
