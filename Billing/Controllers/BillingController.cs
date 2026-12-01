@@ -895,19 +895,15 @@ namespace Billing.Controllers
                 FolioDetailBO.Instance.Insert(folioDetail);
                 #endregion
 
-                #region update lại balance của reservation và folio
-                decimal balance = FolioDetailBO.CalculateBalance(reservationID);
-                //decimal  amountold = folio[0].BalanceVND;
-                folio[0].BalanceVND = balance;
-                FolioBO.Instance.Update(folio[0]);
-
-                // update balance reservation
-                ReservationModel res = (ReservationModel)ReservationBO.Instance.FindByPrimaryKey(reservationID);
-                res.BalanceVND = folio[0].BalanceVND;
-                ReservationBO.Instance.Update(res);
+                #region update lại balance của reservation và folio
+                // Như WinForms: folio chỉ tính dòng của folio đó, booking chỉ tính các folio của chính nó
+                string balanceError = "";
+                if (!CasheringUtils.UpdateBalance(reservationID, folio[0].ID, pt, ref balanceError))
+                    throw new Exception(balanceError);
                 #endregion
                 pt.CommitTransaction();
-                return Json(new { code = 0, msg = "Payment was posted successfully", balanceVND = folio[0].BalanceVND });
+                decimal folioBalance = ((FolioModel)FolioBO.Instance.FindByPrimaryKey(folio[0].ID)).BalanceVND;
+                return Json(new { code = 0, msg = "Payment was posted successfully", balanceVND = folioBalance });
 
             }
             catch (Exception ex)
@@ -920,6 +916,12 @@ namespace Billing.Controllers
                 pt.CloseConnection();
             }
         }
+
+        /// <summary>
+        /// Balance / Total trên đầu màn Billing = tổng các folio của booking đang mở (tab 1, 2...),
+        /// không cộng folio master (M1) của booking Master.
+        /// Đồng thời tính lại số dư lưu trong DB của từng folio đó, vì Check Out dựa vào số này.
+        /// </summary>
         [HttpGet]
         public async Task<IActionResult> GetBalanceVND(int rsvID)
         {
@@ -928,26 +930,61 @@ namespace Billing.Controllers
                 List<ReservationModel> posting = ReservationBO.GetBalanceVND(rsvID);
                 if (posting != null && posting.Count > 0)
                 {
-                    // CalculateBalance/CalculateTotal already aggregate by ConfirmationNo
-                    // so calling them once with rsvID is correct and avoids double-counting in groups
-                    decimal liveBalance = FolioDetailBO.CalculateBalance(rsvID);
-                    decimal liveTotal = FolioDetailBO.CalculateTotal(rsvID);
+                    List<FolioModel> tabs = FolioBO.GetFolioNo(rsvID);
+                    decimal balance = 0, total = 0;
+                    // Vẫn tính lại số dư cho mọi tab, kể cả M1
+                    if (tabs.Count > 0) RefreshFolioBalances(tabs);
 
-                    if (posting[0].BalanceVND != liveBalance || posting[0].TotalAmount != liveTotal)
+                    // M1 thuộc booking Master nên bị loại; nếu đang mở chính booking Master thì folio của nó vẫn được tính
+                    List<FolioModel> ownFolios = tabs.Where(t => t.ReservationID == rsvID).ToList();
+                    if (ownFolios.Count > 0)
                     {
-                        posting[0].BalanceVND = liveBalance;
-                        posting[0].TotalAmount = liveTotal;
-                        ReservationBO.Instance.Update(posting[0]);
+                        string folioIds = string.Join(",", ownFolios.Select(t => t.ID));
+                        // Cùng điều kiện với dbo.getBalanceOfFolio (công thức của WinForms)
+                        DataTable sum = TextUtils.Select(
+                            "SELECT ISNULL(SUM(Amount), 0), ISNULL(SUM(CASE WHEN Amount > 0 THEN Amount ELSE 0 END), 0) " +
+                            "FROM FolioDetail WITH (NOLOCK) " +
+                            $"WHERE FolioID IN ({folioIds}) AND CurrencyID = 'VND' AND RowState = 1 AND Status = 0 " +
+                            "AND TransactionCode <> ISNULL(dbo.fnGetConfigsystem('CheckedInDepositCode'), '')");
+                        balance = Convert.ToDecimal(sum.Rows[0][0]);
+                        total = Convert.ToDecimal(sum.Rows[0][1]);
                     }
 
-                    posting[0].BalanceVND = liveBalance;
-                    posting[0].TotalAmount = liveTotal;
+                    // Chỉ gán vào dữ liệu trả về để hiển thị, không ghi tổng các tab vào booking
+                    posting[0].BalanceVND = balance;
+                    posting[0].TotalAmount = total;
                 }
                 return Json(posting);
             }
             catch (Exception ex)
             {
                 return Json(ex.Message);
+            }
+        }
+
+        private static void RefreshFolioBalances(List<FolioModel> folios)
+        {
+            ProcessTransactions pt = new ProcessTransactions();
+            try
+            {
+                pt.OpenConnection();
+                pt.BeginTransaction();
+                foreach (FolioModel folio in folios)
+                {
+                    string error = "";
+                    if (!CasheringUtils.UpdateBalance(folio.ReservationID, folio.ID, pt, ref error))
+                        throw new Exception(error);
+                }
+                pt.CommitTransaction();
+            }
+            catch
+            {
+                pt.RollBack();
+                throw;
+            }
+            finally
+            {
+                pt.CloseConnection();
             }
         }
         #endregion
