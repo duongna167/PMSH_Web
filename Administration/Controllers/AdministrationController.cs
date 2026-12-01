@@ -5798,5 +5798,412 @@ namespace Administration.Controllers
         }
         #endregion
 
+        #region ConfigRoomForRental
+
+        [RequireFunction("admin_ICC_ConfigRoomForRental", "rpt_Acc_ConfigRoomforRental")]
+        public IActionResult ConfigRoomForRental()
+        {
+            return PartialView();
+        }
+
+        [HttpGet]
+        [RequireFunction("admin_ICC_ConfigRoomForRental", "rpt_Acc_ConfigRoomforRental")]
+        public IActionResult GetConfigRoomForRental()
+        {
+            try
+            {
+                DataTable dt = TextUtils.Select(@"
+                    SELECT a.ID, b.RoomNo, b.RoomName
+                    FROM dbo.RptDailyRevenueConfig a WITH (NOLOCK)
+                    INNER JOIN dbo.Room b WITH (NOLOCK) ON a.TransactionID = b.ID
+                    WHERE a.GroupID = 1
+                    ORDER BY b.RoomNo");
+                var result = (from r in dt.AsEnumerable()
+                              select new
+                              {
+                                  ID = TextUtils.ToInt(r["ID"].ToString()),
+                                  RoomNo = r["RoomNo"]?.ToString() ?? "",
+                                  RoomName = r["RoomName"]?.ToString() ?? ""
+                              }).ToList();
+                return Json(result);
+            }
+            catch (Exception ex)
+            {
+                return Json(ex.Message);
+            }
+        }
+
+        [HttpGet]
+        [RequireFunction("admin_ICC_ConfigRoomForRental", "rpt_Acc_ConfigRoomforRental")]
+        public IActionResult GetRoomsForRentalConfig()
+        {
+            try
+            {
+                var rooms = PropertyUtils.ConvertToList<RoomModel>(RoomBO.Instance.FindAll())
+                    ?? new List<RoomModel>();
+                var result = rooms
+                    .OrderBy(x => x.RoomNo)
+                    .Select(x => new
+                    {
+                        ID = x.ID,
+                        RoomNo = x.RoomNo ?? "",
+                        RoomName = x.RoomName ?? ""
+                    })
+                    .ToList();
+                return Json(result);
+            }
+            catch (Exception ex)
+            {
+                return Json(ex.Message);
+            }
+        }
+
+        [HttpPost]
+        [RequireFunction("admin_ICC_ConfigRoomForRental", "rpt_Acc_ConfigRoomforRental")]
+        public IActionResult ConfigRoomForRentalSave([FromBody] List<int> roomIds)
+        {
+            try
+            {
+                if (roomIds == null || roomIds.Count == 0)
+                    return Json(new { success = false, message = "Please select room to continue." });
+
+                DataTable existing = TextUtils.Select(@"
+                    SELECT TransactionID
+                    FROM dbo.RptDailyRevenueConfig WITH (NOLOCK)
+                    WHERE GroupID = 1");
+                var existingIds = new HashSet<int>();
+                foreach (DataRow row in existing.Rows)
+                    existingIds.Add(TextUtils.ToInt(row["TransactionID"].ToString()));
+
+                int inserted = 0;
+                foreach (int roomId in roomIds.Distinct())
+                {
+                    if (roomId <= 0 || existingIds.Contains(roomId))
+                        continue;
+
+                    var room = (RoomModel)RoomBO.Instance.FindByPrimaryKey(roomId);
+                    if (room == null)
+                        continue;
+
+                    var model = new RptDailyRevenueConfigModel
+                    {
+                        TransactionID = roomId,
+                        TransactionsCode = room.RoomNo ?? "",
+                        GroupID = 1
+                    };
+                    RptDailyRevenueConfigBO.Instance.Insert(model);
+                    existingIds.Add(roomId);
+                    inserted++;
+                }
+
+                return Json(new { success = true, message = inserted > 0 ? "Insert successfully." : "No new room added." });
+            }
+            catch (Exception ex)
+            {
+                return Json(new { success = false, message = ex.Message });
+            }
+        }
+
+        [HttpPost]
+        [RequireFunction("admin_ICC_ConfigRoomForRental", "rpt_Acc_ConfigRoomforRental")]
+        public IActionResult ConfigRoomForRentalDelete(int id)
+        {
+            try
+            {
+                if (id <= 0)
+                    return Json(new { success = false, message = "Please select 1 row to delete." });
+
+                RptDailyRevenueConfigBO.Instance.Delete(id);
+                return Json(new { success = true, message = "Delete successfully." });
+            }
+            catch (Exception ex)
+            {
+                return Json(new { success = false, message = ex.Message });
+            }
+        }
+
+        #endregion
+
+        #region Room Search / declaration
+
+        [RequireFunction("admin_ICC_Room")]
+        public IActionResult RoomSearch()
+        {
+            ViewBag.RoomTypeList = PropertyUtils.ConvertToList<RoomTypeModel>(RoomTypeBO.Instance.FindAll()) ?? new List<RoomTypeModel>();
+            ViewBag.FloorList = PropertyUtils.ConvertToList<FloorModel>(FloorBO.Instance.FindAll()) ?? new List<FloorModel>();
+            ViewBag.ZoneList = PropertyUtils.ConvertToList<ZoneModel>(ZoneBO.Instance.FindAll()) ?? new List<ZoneModel>();
+            ViewBag.BlockList = PropertyUtils.ConvertToList<BlockModel>(BlockBO.Instance.FindAll()) ?? new List<BlockModel>();
+            ViewBag.PreferenceGroupList = PropertyUtils.ConvertToList<PreferenceGroupModel>(PreferenceGroupBO.Instance.FindAll()) ?? new List<PreferenceGroupModel>();
+            var prefs = PropertyUtils.ConvertToList<PreferenceModel>(PreferenceBO.Instance.FindAll()) ?? new List<PreferenceModel>();
+            var groups = (List<PreferenceGroupModel>)ViewBag.PreferenceGroupList;
+            var rfId = groups.FirstOrDefault(g => string.Equals(g.Code, "RF", StringComparison.OrdinalIgnoreCase))?.ID ?? 0;
+            var smId = groups.FirstOrDefault(g => string.Equals(g.Code, "SM", StringComparison.OrdinalIgnoreCase))?.ID ?? 0;
+            ViewBag.FloorPreferenceList = rfId > 0 ? prefs.Where(p => p.PreferenceGroupID == rfId).ToList() : new List<PreferenceModel>();
+            ViewBag.SmokingPreferenceList = smId > 0 ? prefs.Where(p => p.PreferenceGroupID == smId).ToList() : new List<PreferenceModel>();
+            ViewBag.ConnectingRoomList = PropertyUtils.ConvertToList<RoomModel>(RoomBO.Instance.FindAll()) ?? new List<RoomModel>();
+            return PartialView();
+        }
+
+        [HttpGet]
+        [RequireFunction("admin_ICC_Room")]
+        public IActionResult GetRoomSearch(string roomNo, string floor, string roomTypeId, string zoneId)
+        {
+            try
+            {
+                DataTable dt = _iAdministrationService.RoomSearch(roomNo, floor, roomTypeId, zoneId);
+                if (dt == null || dt.Rows.Count == 0)
+                    return Json(new List<object>());
+
+                var result = dt.AsEnumerable().Select(d => new
+                {
+                    ID = d["ID"],
+                    No = Col(d, "No"),
+                    Name = Col(d, "Name"),
+                    Type = Col(d, "Type"),
+                    Floor = Col(d, "Floor"),
+                    Zone = Col(d, "Zone"),
+                    RoomTypeID = d.Table.Columns.Contains("RoomTypeID") ? d["RoomTypeID"] : 0,
+                    ZoneID = d.Table.Columns.Contains("ZoneID") ? d["ZoneID"] : 0,
+                }).ToList();
+                return Json(result);
+            }
+            catch (Exception ex)
+            {
+                return Json(new { success = false, message = ex.Message });
+            }
+        }
+
+        [HttpGet]
+        [RequireFunction("admin_ICC_Room")]
+        public IActionResult GetRoom(int id)
+        {
+            try
+            {
+                if (RoomBO.Instance.FindByPrimaryKey(id) is not RoomModel room || room.ID == 0)
+                    return Json(new { success = false, message = "Room not found." });
+                return Json(new { success = true, data = room });
+            }
+            catch (Exception ex)
+            {
+                return Json(new { success = false, message = ex.Message });
+            }
+        }
+
+        [HttpPost]
+        [RequireFunction("admin_ICC_Room")]
+        public IActionResult RoomSave([FromBody] RoomModel model)
+        {
+            var listErrors = GetErrors(
+                Check(model == null, "general", "Invalid data"),
+                Check(model?.RoomNo, "roomNo", "Room No cannot be blank."),
+                Check((model?.RoomTypeID ?? 0) <= 0, "roomTypeId", "Room Type cannot be blank.")
+            );
+            if (listErrors.Count > 0)
+                return Json(new { success = false, errors = listErrors });
+
+            try
+            {
+                var rooms = PropertyUtils.ConvertToList<RoomModel>(RoomBO.Instance.FindAll()) ?? new List<RoomModel>();
+                var dup = rooms.Any(r =>
+                    r.ID != model.ID
+                    && string.Equals((r.RoomNo ?? "").Trim(), model.RoomNo.Trim(), StringComparison.OrdinalIgnoreCase));
+                if (dup)
+                    return Json(new { success = false, errors = GetErrors(Check(true, "roomNo", "Room No already exists.")) });
+
+                var userId = HttpContext.Session.GetInt32("UserID") ?? 0;
+                var roomType = RoomTypeBO.Instance.FindByPrimaryKey(model.RoomTypeID) as RoomTypeModel;
+                model.RoomTypeCode = roomType?.Code ?? model.RoomTypeCode ?? "";
+                model.RoomNo = model.RoomNo?.Trim();
+                model.RoomName = model.RoomName?.Trim();
+                model.Floor = model.Floor ?? "";
+                model.Image = model.Image ?? "";
+                model.Description = model.Description ?? "";
+                model.SquareUnits = model.SquareUnits ?? "";
+                model.Measurements = model.Measurements ?? "";
+                model.KeyCode = model.KeyCode ?? "";
+
+                if (model.ConnectingRoomID > 0
+                    && RoomBO.Instance.FindByPrimaryKey(model.ConnectingRoomID) is RoomModel conn && conn.ID > 0)
+                    model.ConnectingRoomNo = conn.RoomNo;
+                else
+                {
+                    model.ConnectingRoomID = 0;
+                    model.ConnectingRoomNo = "";
+                }
+
+                if (model.ID == 0)
+                {
+                    model.HKStatusID = 5;
+                    model.FOStatus = 0;
+                    model.RoomStatus = 5;
+                    model.HasExtraBed = false;
+                    model.UserInsertID = userId;
+                    model.UserUpdateID = userId;
+                    model.CreateDate = auditDateTime;
+                    model.UpdateDate = auditDateTime;
+                    RoomBO.Instance.Insert(model);
+                    _iAdministrationService.AdjustRoomInventory(model.RoomTypeID, 0);
+                    return Json(new { success = true, message = "Insert successfully." });
+                }
+
+                if (RoomBO.Instance.FindByPrimaryKey(model.ID) is not RoomModel old || old.ID == 0)
+                    return Json(new { success = false, message = "Room not found." });
+
+                var oldTypeId = old.RoomTypeID;
+                model.HKStatusID = old.HKStatusID;
+                model.FOStatus = old.FOStatus;
+                model.RoomStatus = old.RoomStatus;
+                model.STOCredit = old.STOCredit;
+                model.DepCredit = old.DepCredit;
+                model.PickUpCredit = old.PickUpCredit;
+                model.HKPersons = old.HKPersons;
+                model.NextBlock = old.NextBlock;
+                model.FOPerson = old.FOPerson;
+                model.HKFOStatus = old.HKFOStatus;
+                model.DaySectionID = old.DaySectionID;
+                model.EveningSectionID = old.EveningSectionID;
+                model.CurrResvStatus = old.CurrResvStatus;
+                model.TurndownStatus = old.TurndownStatus;
+                model.GuestServiceStatus = old.GuestServiceStatus;
+                model.HasExtraBed = old.HasExtraBed;
+                model.MainGuestNationality = old.MainGuestNationality;
+                model.MaxRoomNight = old.MaxRoomNight;
+                model.Surcharge = old.Surcharge;
+                model.IsLock = old.IsLock;
+                model.TransactionCode = old.TransactionCode;
+                model.UserInsertID = old.UserInsertID;
+                model.CreateDate = old.CreateDate;
+                model.UserUpdateID = userId;
+                model.UpdateDate = auditDateTime;
+                RoomBO.Instance.Update(model);
+                if (oldTypeId != model.RoomTypeID)
+                {
+                    _iAdministrationService.AdjustRoomInventory(oldTypeId, 1);
+                    _iAdministrationService.AdjustRoomInventory(model.RoomTypeID, 0);
+                }
+                return Json(new { success = true, message = "Update successfully." });
+            }
+            catch (Exception ex)
+            {
+                return Json(new { success = false, message = ex.Message });
+            }
+        }
+
+        [HttpPost]
+        [RequireFunction("admin_ICC_Room")]
+        public IActionResult RoomDelete(int id)
+        {
+            try
+            {
+                var block = AdministrationDeleteGuards.GetDeleteRoomBlockReason(id);
+                if (block != null)
+                    return Json(new { success = false, message = block });
+
+                if (RoomBO.Instance.FindByPrimaryKey(id) is not RoomModel room || room.ID == 0)
+                    return Json(new { success = false, message = "Room not found." });
+
+                var typeId = room.RoomTypeID;
+                RoomBO.Instance.Delete(id);
+                _iAdministrationService.AdjustRoomInventory(typeId, 1);
+                return Json(new { success = true, message = "Record was removed successfully." });
+            }
+            catch (Exception ex)
+            {
+                return Json(new { success = false, message = ex.Message });
+            }
+        }
+
+        static string Col(DataRow d, string name)
+        {
+            if (d == null || !d.Table.Columns.Contains(name) || d[name] == DBNull.Value)
+                return "";
+            return d[name].ToString() ?? "";
+        }
+
+        #endregion
+
+        #region Process Change Room Type
+
+        [RequireFunction("admin_ICC_ChangeRoomType")]
+        public IActionResult ChangeRoomType()
+        {
+            ViewBag.RoomList = PropertyUtils.ConvertToList<RoomModel>(RoomBO.Instance.FindAll()) ?? new List<RoomModel>();
+            ViewBag.RoomTypeList = PropertyUtils.ConvertToList<RoomTypeModel>(RoomTypeBO.Instance.FindAll()) ?? new List<RoomTypeModel>();
+            return PartialView();
+        }
+
+        [HttpPost]
+        [RequireFunction("admin_ICC_ChangeRoomType")]
+        public IActionResult ChangeRoomTypeProcess(int roomId, int roomTypeId)
+        {
+            try
+            {
+                if (roomId <= 0 || roomTypeId <= 0)
+                    return Json(new { success = false, message = "Select Room and Room Type." });
+                if (RoomBO.Instance.FindByPrimaryKey(roomId) is not RoomModel room || room.ID == 0)
+                    return Json(new { success = false, message = "Room not found." });
+                if (RoomTypeBO.Instance.FindByPrimaryKey(roomTypeId) is not RoomTypeModel rt || rt.ID == 0)
+                    return Json(new { success = false, message = "Room Type not found." });
+
+                room.RoomTypeID = rt.ID;
+                room.RoomTypeCode = rt.Code;
+                room.Description = rt.Description;
+                room.UserUpdateID = HttpContext.Session.GetInt32("UserID") ?? 0;
+                room.UpdateDate = auditDateTime;
+                RoomBO.Instance.Update(room);
+                return Json(new { success = true, message = "Update successfully." });
+            }
+            catch (Exception ex)
+            {
+                return Json(new { success = false, message = ex.Message });
+            }
+        }
+
+        [HttpPost]
+        [RequireFunction("admin_ICC_ChangeRoomType")]
+        public IActionResult ChangeRoomTypeUpdateReservation(int roomId, bool includeCheckedOut)
+        {
+            try
+            {
+                if (roomId <= 0)
+                    return Json(new { success = false, message = "Select Room." });
+                if (RoomBO.Instance.FindByPrimaryKey(roomId) is not RoomModel room || room.ID == 0)
+                    return Json(new { success = false, message = "Room not found." });
+
+                _iAdministrationService.UpdateReservationRoomType(
+                    room.ID, room.RoomNo ?? "", room.RoomTypeID, room.RoomTypeCode ?? "", includeCheckedOut);
+                return Json(new { success = true, message = "Update successfully." });
+            }
+            catch (Exception ex)
+            {
+                return Json(new { success = false, message = ex.Message });
+            }
+        }
+
+        [HttpPost]
+        [RequireFunction("admin_ICC_ChangeRoomType")]
+        public IActionResult ChangeRoomTypeUpdateAllotment(int roomTypeId, int qty)
+        {
+            try
+            {
+                if (roomTypeId <= 0)
+                    return Json(new { success = false, message = "Select Room Type." });
+                if (qty == 0)
+                    return Json(new { success = false, message = "Quantity must not be zero." });
+
+                var n = _iAdministrationService.UpdateDefaultAllotmentQuantity(
+                    roomTypeId, qty, TextUtils.GetBussinessDateTime());
+                if (n < 0)
+                    return Json(new { success = false, message = "Default allotment not found." });
+                return Json(new { success = true, message = "Update successfully." });
+            }
+            catch (Exception ex)
+            {
+                return Json(new { success = false, message = ex.Message });
+            }
+        }
+
+        #endregion
+
     }
 }

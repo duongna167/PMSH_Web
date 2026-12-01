@@ -224,27 +224,35 @@
             data: managerParams(recalc)
         });
     }
+    var _mgrRunToken = 0;
     $(document).off("click", "#btnPrint").on("click", "#btnPrint", function () {
+        var token = ++_mgrRunToken;
+        function isActiveMgrView() {
+            return token === _mgrRunToken && !!document.getElementById("includeTax");
+        }
         $("#loadingSpinnerText").text("Đang tải…");
         $("#loadingSpinner").show();
         fetchManagerReport(false)
             .then(function (preview) {
+                if (!isActiveMgrView()) return $.Deferred().reject(null, "abort").promise();
                 if (Array.isArray(preview) && preview.length) initializeDataGrid(preview);
                 $("#loadingSpinnerText").text("Đang tính theo ngày / View By đã chọn…");
                 return fetchManagerReport(true);
             })
             .then(function (result) {
+                if (!isActiveMgrView()) return;
                 if (!Array.isArray(result)) {
                     alert((result && result.error) ? result.error : "Không thể tải báo cáo.");
                     return;
                 }
                 initializeDataGrid(result);
             })
-            .fail(function () {
+            .fail(function (xhr, status) {
+                if (status === "abort" || (xhr && xhr.statusText === "abort") || !isActiveMgrView()) return;
                 alert("Không thể tải báo cáo.");
             })
             .always(function () {
-                $("#loadingSpinner").hide();
+                if (isActiveMgrView()) $("#loadingSpinner").hide();
             });
     });
 

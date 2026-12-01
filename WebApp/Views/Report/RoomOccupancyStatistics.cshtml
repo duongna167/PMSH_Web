@@ -159,13 +159,14 @@
     }
 
     $(document).ready(function () {
-         document.getElementById("reportTitle").innerText = '@ViewBag.ReportTitle';
-             window.initDateInputs();
+        document.getElementById("reportTitle").innerText = '@ViewBag.ReportTitle';
+        window.initDateInputs();
         var $zone = $("#zone");
         if ($zone.length && !$zone.find("option:selected").filter(function () { return this.value && this.value !== "0"; }).length) {
             var $a2 = $zone.find("option").filter(function () { return /^\s*A2(\b|$)/i.test($(this).text()); }).first();
             if ($a2.length) $zone.val($a2.val());
         }
+        initializeRoomOccupancyGrid([]);
     });
     $(document).off("click", "#btnPrint").on("click", "#btnPrint", function () {
         const fromDate = rosReadDate('fromDate');
@@ -205,8 +206,8 @@
     });
 
     function initializeRoomOccupancyGrid(data) {
-        const qty = { dataType: "number", format: "#,##0", width: 90 };
-        const money = { dataType: "number", format: "#,##0.00", width: 120 };
+        const qty = { dataType: "number", format: "#,##0", minWidth: 95 };
+        const money = { dataType: "number", format: "#,##0.00", minWidth: 145 };
         const sumCols = ["totalRoom", "room", "occ", "persons", "roomSales", "rmSaleNet", "turnOver"];
         function sums(group) {
             return sumCols.map(function (c) {
@@ -223,6 +224,8 @@
         pmshBindDxReportGrid("#gridContainer", {
             dataSource: Array.isArray(data) ? data : [],
             height: rosGridHeight(),
+            width: "100%",
+            columnAutoWidth: false,
             allowColumnResizing: true,
             loadPanel: { enabled: false },
             headerFilter: { visible: false },
@@ -238,10 +241,10 @@
                         $("<span>").text("RoomType: " + (options.value || "") + " (Custom=)").appendTo(container);
                     }
                 },
-                { dataField: "roomDate", caption: "Date", width: 110, dataType: "date", format: "dd/MM/yyyy" },
+                { dataField: "roomDate", caption: "Date", minWidth: 115, dataType: "date", format: "dd/MM/yyyy" },
                 Object.assign({ dataField: "totalRoom", caption: "100%" }, qty),
                 Object.assign({ dataField: "room", caption: "Room" }, qty),
-                { dataField: "occ", caption: "Occ (%)", width: 90, dataType: "number", format: "#,##0.00" },
+                { dataField: "occ", caption: "Occ (%)", minWidth: 100, dataType: "number", format: "#,##0.00" },
                 Object.assign({ dataField: "persons", caption: "Persons" }, qty),
                 Object.assign({ dataField: "roomSales", caption: "Room Sales" }, money),
                 Object.assign({ dataField: "rmSaleNet", caption: "Rm Sale Net" }, money),

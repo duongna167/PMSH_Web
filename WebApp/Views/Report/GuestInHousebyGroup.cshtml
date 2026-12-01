@@ -77,14 +77,49 @@
     <i class="fa-solid fa-spinner fa-spin"></i>
 </div>
 <script>
+    const defaultGihGroupColumns = [
+        { dataField: "ID", caption: "ID", minWidth: 80, dataType: "number", format: "#,##0" },
+        { dataField: "RoomNo", caption: "RoomNo", minWidth: 90 },
+        { dataField: "VIP", caption: "VIP", minWidth: 80 },
+        { dataField: "Name", caption: "Name", minWidth: 160 },
+        { dataField: "BusinessBlockID", caption: "BusinessBlockID", minWidth: 120, dataType: "number", format: "#,##0" },
+        { dataField: "BusinessBlockCode", caption: "BusinessBlockCode", minWidth: 130 },
+        { dataField: "Company", caption: "Company", minWidth: 160 },
+        { dataField: "Agent", caption: "Agent", minWidth: 160 },
+        { dataField: "Source", caption: "Source", minWidth: 120 },
+        { dataField: "ArrivalDate", caption: "ArrivalDate", minWidth: 100, dataType: "date", format: "dd/MM/yyyy" },
+        { dataField: "DepartureDate", caption: "DepartureDate", minWidth: 105, dataType: "date", format: "dd/MM/yyyy" },
+        { dataField: "NoOfAdult", caption: "NoOfAdult", minWidth: 85, dataType: "number", format: "#,##0" },
+        { dataField: "NoOfChild", caption: "NoOfChild", minWidth: 85, dataType: "number", format: "#,##0" },
+        { dataField: "NoOfChild1", caption: "NoOfChild1", minWidth: 90, dataType: "number", format: "#,##0" },
+        { dataField: "NoOfRoom", caption: "NoOfRoom", minWidth: 85, dataType: "number", format: "#,##0" },
+        { dataField: "NoOfNight", caption: "NoOfNight", minWidth: 85, dataType: "number", format: "#,##0" },
+        { dataField: "ReservationTypeCode", caption: "ReservationTypeCode", minWidth: 140 },
+        { dataField: "RoomType", caption: "RoomType", minWidth: 90 },
+        { dataField: "PrintRate", caption: "PrintRate", minWidth: 85 },
+        { dataField: "NoPost", caption: "NoPost", minWidth: 80 },
+        { dataField: "User", caption: "User", minWidth: 100 },
+        { dataField: "MadeOn", caption: "MadeOn", minWidth: 100, dataType: "date", format: "dd/MM/yyyy" },
+        { dataField: "MarketCode", caption: "MarketCode", minWidth: 95 },
+        { dataField: "RateCode", caption: "RateCode", minWidth: 100 },
+        { dataField: "Rate", caption: "Rate", minWidth: 110, dataType: "number", format: "#,##0.##" },
+        { dataField: "CurrencyID", caption: "CurrencyID", minWidth: 90 },
+        { dataField: "Group", caption: "Group", minWidth: 160 },
+        { dataField: "ShareRoom", caption: "ShareRoom", minWidth: 95, dataType: "number", format: "#,##0" },
+        { dataField: "ShareRoomName", caption: "ShareRoomName", minWidth: 150 },
+        { dataField: "AccompanyName", caption: "AccompanyName", minWidth: 150 }
+    ];
+
     $(document).ready(function () {
         document.getElementById("reportTitle").innerText = '@ViewBag.ReportTitle';
         if (typeof window.initDateInputs === "function") window.initDateInputs();
+        bindAutoGrid([]);
     });
+
     function bindAutoGrid(data) {
         const rows = Array.isArray(data) ? data : [];
         const keys = rows.length ? Object.keys(rows[0]) : [];
-        const columns = keys.map(function (k) {
+        const columns = keys.length ? keys.map(function (k) {
             const sample = rows.find(r => r[k] !== null && r[k] !== "")?.[k];
             const col = { dataField: k, caption: k, minWidth: 90 };
             if (typeof sample === "number") {
@@ -95,36 +130,52 @@
                 col.format = "dd/MM/yyyy";
             }
             return col;
-        });
-        $("#gridContainer").dxDataGrid({
+        }) : defaultGihGroupColumns;
+
+        const gridOpts = {
             dataSource: rows,
             height: 500,
+            width: "100%",
+            loadPanel: { enabled: false },
             allowColumnResizing: true,
             columns: columns,
             paging: { pageSize: 25 },
-            scrolling: { mode: "standard", useNative: false, showScrollbar: "always" },
             pager: { visible: true, allowedPageSizes: [25, 50, "all"], showPageSizeSelector: true, showInfo: true, showNavigationButtons: true },
             filterRow: { visible: true, applyFilter: "auto" },
-            headerFilter: { visible: true },
+            headerFilter: { visible: false },
             showBorders: true
-        });
+        };
+        if (typeof window.pmshBindDxReportGrid === "function") {
+            window.pmshBindDxReportGrid("#gridContainer", gridOpts);
+        } else {
+            $("#gridContainer").dxDataGrid(gridOpts);
+        }
     }
+
     $(document).off("click", "#btnPrint").on("click", "#btnPrint", function () {
         $("#loadingSpinner").show();
         $.ajax({
             url: "/Report/GuestInHousebyGroupData",
             type: "GET",
             data: {
-                fromDate: $("#fromDate").val(), toDate: $("#toDate").val(), roomClass: $("#roomClass").val(), blockCode: $("#blockCode").val(), vipOnly: $("#vipOnly").is(":checked") ? "1" : "", printRate: $("#printRate").is(":checked") ? "1" : "", sortOrder: $("#sortOrder").val()
+                fromDate: $('[data-name="fromDate"] input[type="hidden"]').val() || $("#fromDate").val(),
+                toDate: $('[data-name="toDate"] input[type="hidden"]').val() || $("#toDate").val(),
+                roomClass: $("#roomClass").val(),
+                blockCode: $("#blockCode").val(),
+                vipOnly: $("#vipOnly").is(":checked") ? "1" : "",
+                printRate: $("#printRate").is(":checked") ? "1" : "",
+                sortOrder: $("#sortOrder").val()
             },
             traditional: true,
             success: function (result) {
-                if (typeof result === "string") { alert(result); $("#loadingSpinner").hide(); return; }
+                if (typeof result === "string") { alert(result); return; }
                 bindAutoGrid(result);
-                $("#loadingSpinner").hide();
             },
-            error: function () {
+            error: function (xhr, status) {
+                if (status === "abort") return;
                 alert("Không thể tải báo cáo.");
+            },
+            complete: function () {
                 $("#loadingSpinner").hide();
             }
         });

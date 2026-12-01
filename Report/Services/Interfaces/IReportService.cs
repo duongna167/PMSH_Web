@@ -109,7 +109,7 @@ namespace Report.Services.Interfaces
         DataTable HouseKeepingStatusData(string roomClassId, string roomTypeId, string blockCode, DateTime fromDate, DateTime toDate, string orderBy, bool arrivals, bool arrived, bool stayOver, bool dueOut, bool departed, int vipId);
         DataTable OutOfOrderByPersonData(DateTime fromDate, DateTime toDate, string roomType, string zone, string orderBy, int oooStatus);
         DataTable DialingInformationData(DateTime fromDate);
-        DataTable ProfileAddressData(string profileType, string nameStart, string vipOnly);
+        DataTable ProfileAddressData(string profileType, string nameStart, string vipOnly, int skip, int take, out int total);
         DataTable ProfileProductivityData(DateTime fromDate, DateTime toDate, string name);
         DataTable ComplimentaryGuestReportData(DateTime fromDate);
         DataTable PaidOutReportData(DateTime fromDate, DateTime toDate);

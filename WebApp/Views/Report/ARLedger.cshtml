@@ -46,22 +46,34 @@
     <i class="fa-solid fa-spinner fa-spin"></i>
 </div>
 <script>
+    const defaultARLedgerCols = [
+        { dataField: "Code", caption: "Code", minWidth: 85 },
+        { dataField: "Acc. No", caption: "Acc. No", minWidth: 110 },
+        { dataField: "Account Name", caption: "Account Name", minWidth: 180 },
+        { dataField: "Inv. No", caption: "Inv. No", minWidth: 95 },
+        { dataField: "Folio No.", caption: "Folio No.", minWidth: 95, dataType: "number", format: "#,##0" },
+        { dataField: "Currency", caption: "Currency", minWidth: 85 },
+        { dataField: "Debit", caption: "Debit", minWidth: 120, dataType: "number", format: "#,##0.##" },
+        { dataField: "Credit", caption: "Credit", minWidth: 120, dataType: "number", format: "#,##0.##" },
+        { dataField: "Description", caption: "Description", minWidth: 170 }
+    ];
     $(document).ready(function () {
         document.getElementById("reportTitle").innerText = '@ViewBag.ReportTitle';
         if (typeof window.initDateInputs === "function") window.initDateInputs();
+        bindAutoGrid([]);
     });
     function bindAutoGrid(data) {
         const rows = Array.isArray(data) ? data : [];
         const keys = rows.length ? Object.keys(rows[0]) : [];
-        const columns = keys.map(function (k) {
+        const columns = keys.length ? keys.map(function (k) {
             const sample = rows.find(r => r[k] !== null && r[k] !== "")?.[k];
             const col = { dataField: k, caption: k, minWidth: 90 };
             if (typeof sample === "number") { col.dataType = "number"; col.format = "#,##0.##"; }
             else if (sample && (k.toLowerCase().indexOf("date") >= 0 || /\d{4}-\d{2}-\d{2}/.test(String(sample)))) { col.dataType = "date"; col.format = "dd/MM/yyyy"; }
             return col;
-        });
+        }) : defaultARLedgerCols;
         $("#gridContainer").dxDataGrid({
-            dataSource: rows, height: 500, allowColumnResizing: true, columns: columns,
+            dataSource: rows, height: 500, width: "100%", columnAutoWidth: false, allowColumnResizing: true, columns: columns,
             paging: { pageSize: 25 }, scrolling: { mode: "standard", useNative: false, showScrollbar: "always" },
             pager: { visible: true, allowedPageSizes: [25, 50, "all"], showPageSizeSelector: true, showInfo: true, showNavigationButtons: true },
             filterRow: { visible: true, applyFilter: "auto" }, headerFilter: { visible: true }, showBorders: true
@@ -70,12 +82,14 @@
     $(document).off("click", "#btnPrint").on("click", "#btnPrint", function () {
         $("#loadingSpinner").show();
         $.ajax({
-            url: "/Report/ARLedgerData", type: "GET", data: { date: $("#date").val() },
+            url: "/Report/ARLedgerData", type: "GET",
+            data: { date: $('[data-name="date"] input[type="hidden"]').val() || $("#date").val() },
             success: function (result) {
-                if (typeof result === "string") { alert(result); $("#loadingSpinner").hide(); return; }
-                bindAutoGrid(result); $("#loadingSpinner").hide();
+                if (typeof result === "string") { alert(result); return; }
+                bindAutoGrid(result);
             },
-            error: function () { alert("Không thể tải báo cáo."); $("#loadingSpinner").hide(); }
+            error: function (xhr, status) { if (status === "abort") return; alert("Không thể tải báo cáo."); },
+            complete: function () { $("#loadingSpinner").hide(); }
         });
     });
     $(document).off("click", "#btnExportExcel").on("click", "#btnExportExcel", function () {

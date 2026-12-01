@@ -1,0 +1,309 @@
+@using System.Linq
+@using BaseBusiness.Model
+@{
+    var crt_rooms = ViewBag.RoomList as List<RoomModel> ?? new List<RoomModel>();
+    var crt_types = ViewBag.RoomTypeList as List<RoomTypeModel> ?? new List<RoomTypeModel>();
+}
+<style>
+    #crt_mainModal .modal-dialog.modal-child-4by3 {
+        max-width: 980px;
+        width: min(96vw, 980px);
+        margin: 1.2rem auto;
+    }
+    #crt_mainModal .modal-content {
+        height: auto !important;
+        aspect-ratio: unset !important;
+        max-height: 86vh;
+        overflow: visible;
+    }
+    #crt_mainModal .modal-body {
+        flex: 0 1 auto;
+        overflow: visible;
+    }
+    #crt_mainModal .crt-box {
+        border: 1px solid #cfd8dc;
+        border-radius: 4px;
+        padding: 8px 12px 10px;
+        margin-top: 8px;
+    }
+    #crt_mainModal .crt-box-title {
+        font-size: 14px;
+        font-weight: 600;
+        margin: 0 0 8px;
+    }
+    #crt_mainModal .crt-row {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 88px;
+        column-gap: 16px;
+        align-items: center;
+    }
+    #crt_mainModal .crt-split {
+        display: grid;
+        grid-template-columns: max-content max-content;
+        column-gap: 36px;
+        align-items: start;
+        min-width: 0;
+    }
+    #crt_mainModal .crt-line {
+        display: grid;
+        grid-template-columns: max-content 160px auto;
+        column-gap: 6px;
+        row-gap: 6px;
+        align-items: center;
+        min-width: 0;
+    }
+    #crt_mainModal .crt-line > label {
+        margin: 0;
+        white-space: nowrap;
+        line-height: 28px;
+    }
+    #crt_mainModal .crt-line .crt-in,
+    #crt_mainModal .crt-in {
+        width: 160px;
+        min-width: 160px;
+        max-width: 160px;
+        height: 28px;
+    }
+    #crt_mainModal .crt-sub {
+        grid-column: 2;
+    }
+    #crt_mainModal .crt-process {
+        width: 88px;
+        min-height: 36px;
+        justify-self: end;
+        align-self: center;
+    }
+    #crt_mainModal .crt-warn {
+        color: #c62828;
+        font-weight: 600;
+        margin: 0;
+        white-space: nowrap;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        line-height: 28px;
+    }
+    #crt_mainModal .crt-line-resv {
+        grid-template-columns: max-content 160px auto;
+    }
+    #crt_mainModal .crt-line-resv .crt-warn {
+        margin-left: 4px;
+    }
+    #crt_mainModal .crt-qty-line {
+        display: grid;
+        grid-template-columns: max-content 140px;
+        column-gap: 6px;
+        row-gap: 6px;
+        align-items: center;
+    }
+    #crt_mainModal .crt-qty-line > label {
+        margin: 0;
+        white-space: nowrap;
+        line-height: 28px;
+    }
+</style>
+
+<div class="modal fade" id="crt_mainModal" tabindex="-1" aria-labelledby="crt_mainModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-child-4by3">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="crt_mainModalLabel">Process Change Room Type</h5>
+            </div>
+            <div class="modal-body">
+                <div class="search-filter">
+                    <button type="button" class="mui-button mui-button-close" data-bs-dismiss="modal">Close</button>
+                </div>
+
+                <div class="crt-box">
+                    <div class="crt-box-title">Change Room Type</div>
+                    <div class="crt-row">
+                        <div class="crt-split">
+                            <div class="crt-line">
+                                <label for="crt_room1">Room No</label>
+                                <input id="crt_room1" type="text" class="form-control form-control-sm crt-in" maxlength="20" autocomplete="off" />
+                                <button type="button" id="crt_clearRoom1" class="mui-button mui-button-close">Clear</button>
+                                <input id="crt_room1Type" type="text" class="form-control form-control-sm crt-in crt-sub" readonly />
+                            </div>
+                            <div class="crt-line">
+                                <label for="crt_toType">Change to Room Type</label>
+                                <select id="crt_toType" class="form-control form-control-sm crt-in" data-pmsh-select-down>
+                                    <option value=""></option>
+                                    @foreach (var t in crt_types.OrderBy(x => x.Code))
+                                    {
+                                        <option value="@t.ID">@t.Code</option>
+                                    }
+                                </select>
+                                <button type="button" id="crt_clearType" class="mui-button mui-button-close">Clear</button>
+                            </div>
+                        </div>
+                        <button type="button" id="crt_btnChange" class="mui-button mui-button-new crt-process">Process</button>
+                    </div>
+                </div>
+
+                <div class="crt-box">
+                    <div class="crt-box-title">Update Room for Reservation</div>
+                    <div class="crt-row">
+                        <div class="crt-line crt-line-resv">
+                            <label for="crt_room2">Room No</label>
+                            <input id="crt_room2" type="text" class="form-control form-control-sm crt-in" maxlength="20" autocomplete="off" />
+                            <label class="crt-warn" for="crt_includeCo" title="Include checked-out reservations (Status = 2)">
+                                <input type="checkbox" id="crt_includeCo" class="m-0" />
+                                Include Res Checked Out
+                            </label>
+                            <span aria-hidden="true"></span>
+                            <input id="crt_room2Type" type="text" class="form-control form-control-sm crt-in crt-sub" readonly />
+                        </div>
+                        <button type="button" id="crt_btnResv" class="mui-button mui-button-new crt-process">Process</button>
+                    </div>
+                </div>
+
+                <div class="crt-box">
+                    <div class="crt-box-title">Update Allotment</div>
+                    <div class="crt-row">
+                        <div class="crt-qty-line">
+                            <label for="crt_allotType">Room Type</label>
+                            <select id="crt_allotType" class="form-control form-control-sm crt-in" data-pmsh-select-down>
+                                <option value="">Enter or select...</option>
+                                @foreach (var t in crt_types.OrderBy(x => x.Code))
+                                {
+                                    <option value="@t.ID">@t.Code</option>
+                                }
+                            </select>
+                            <label for="crt_qty">Qty</label>
+                            <input id="crt_qty" type="number" class="form-control form-control-sm crt-in" />
+                        </div>
+                        <button type="button" id="crt_btnAllot" class="mui-button mui-button-new crt-process">Process</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    var crt_Module = (() => {
+        const crt_roomMap = @Html.Raw(Newtonsoft.Json.JsonConvert.SerializeObject(
+            crt_rooms
+                .Where(x => !string.IsNullOrWhiteSpace(x.RoomNo))
+                .GroupBy(x => x.RoomNo.Trim().ToUpperInvariant())
+                .ToDictionary(g => g.Key, g => new { id = g.First().ID, type = g.First().RoomTypeCode ?? "" })
+        ));
+
+        function crt_token() {
+            return jQuery("input[name='__RequestVerificationToken']").val();
+        }
+
+        function crt_findRoom(no) {
+            const key = (no || "").trim().toUpperCase();
+            if (!key) return null;
+            return crt_roomMap[key] || null;
+        }
+
+        function crt_fillType(roomInput, typeInput) {
+            const rec = crt_findRoom($(roomInput).val());
+            $(typeInput).val(rec ? (rec.type || "") : "");
+            return rec;
+        }
+
+        function crt_post(url, data, onOk) {
+            $.ajax({
+                url: url,
+                type: "POST",
+                data: data,
+                headers: { "X-CSRF-TOKEN-HEADERNAME": crt_token() },
+                success: function (res) {
+                    if (res && res.success) {
+                        showToast("Success", res.message || "Update successfully.", true);
+                        if (onOk) onOk();
+                    } else {
+                        showToast("Warning", (res && res.message) || "Failed", false);
+                    }
+                },
+                error: function () {
+                    showToast("Error", "Request failed", false);
+                }
+            });
+        }
+
+        function crt_init() {
+            $("#crt_room1").off("input change blur").on("input change blur", function () {
+                crt_fillType("#crt_room1", "#crt_room1Type");
+            });
+            $("#crt_room2").off("input change blur").on("input change blur", function () {
+                crt_fillType("#crt_room2", "#crt_room2Type");
+            });
+
+            $("#crt_clearRoom1").off("click").on("click", function () {
+                $("#crt_room1").val("");
+                $("#crt_room1Type").val("");
+            });
+            $("#crt_clearType").off("click").on("click", function () {
+                $("#crt_toType").val("");
+            });
+
+            $("#crt_btnChange").off("click").on("click", function () {
+                const rec = crt_fillType("#crt_room1", "#crt_room1Type");
+                const roomTypeId = parseInt($("#crt_toType").val(), 10) || 0;
+                if (!rec || !rec.id) {
+                    showToast("Warning", "Room No not found.", true);
+                    return;
+                }
+                if (!roomTypeId) {
+                    showToast("Warning", "Select Room Type.", true);
+                    return;
+                }
+                if (!confirm("Are you sure you want to change the room type for this room number?")) return;
+                const newCode = $("#crt_toType option:selected").text();
+                crt_post("/Administration/ChangeRoomTypeProcess", { roomId: rec.id, roomTypeId: roomTypeId }, function () {
+                    rec.type = newCode;
+                    $("#crt_room1").val("");
+                    $("#crt_room1Type").val("");
+                    $("#crt_toType").val("");
+                });
+            });
+
+            $("#crt_btnResv").off("click").on("click", function () {
+                const rec = crt_fillType("#crt_room2", "#crt_room2Type");
+                if (!rec || !rec.id) {
+                    showToast("Warning", "Room No not found.", true);
+                    return;
+                }
+                if (!confirm("Are you sure you want to update reservation room information to the current room type for this room?")) return;
+                crt_post("/Administration/ChangeRoomTypeUpdateReservation", {
+                    roomId: rec.id,
+                    includeCheckedOut: $("#crt_includeCo").prop("checked")
+                }, function () {
+                    $("#crt_room2").val("");
+                    $("#crt_room2Type").val("");
+                    $("#crt_includeCo").prop("checked", false);
+                });
+            });
+
+            $("#crt_btnAllot").off("click").on("click", function () {
+                const roomTypeId = parseInt($("#crt_allotType").val(), 10) || 0;
+                const qty = parseInt($("#crt_qty").val(), 10);
+                if (!roomTypeId) {
+                    showToast("Warning", "Select Room Type.", true);
+                    return;
+                }
+                if (!qty) {
+                    showToast("Warning", "Quantity must not be zero.", true);
+                    return;
+                }
+                if (!confirm("Are you sure you want to update allotment quantity for this room type?")) return;
+                crt_post("/Administration/ChangeRoomTypeUpdateAllotment", { roomTypeId: roomTypeId, qty: qty }, function () {
+                    $("#crt_allotType").val("");
+                    $("#crt_qty").val("");
+                });
+            });
+        }
+
+        return { init: crt_init };
+    })();
+
+    window.openModalChangeRoomType = function () {
+        if (typeof crt_Module !== "undefined" && crt_Module.init) {
+            crt_Module.init();
+        }
+    };
+</script>

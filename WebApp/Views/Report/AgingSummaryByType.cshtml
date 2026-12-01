@@ -68,22 +68,34 @@
     <i class="fa-solid fa-spinner fa-spin"></i>
 </div>
 <script>
+    const defaultAgingSummaryCols = [
+        { dataField: "AccountType Desc", caption: "AccountType Desc", minWidth: 160 },
+        { dataField: "Acct. Type", caption: "Acct. Type", minWidth: 110 },
+        { dataField: "Curr.", caption: "Curr.", minWidth: 80 },
+        { dataField: "Level1 Cap.", caption: "Up to 30", minWidth: 110, dataType: "number", format: "#,##0.##" },
+        { dataField: "Level2 Cap.", caption: "31 - 60", minWidth: 110, dataType: "number", format: "#,##0.##" },
+        { dataField: "Level3 Cap.", caption: "61 - 90", minWidth: 110, dataType: "number", format: "#,##0.##" },
+        { dataField: "Level4 Cap.", caption: "91 - 120", minWidth: 110, dataType: "number", format: "#,##0.##" },
+        { dataField: "Level5 Cap.", caption: "121 and Over", minWidth: 120, dataType: "number", format: "#,##0.##" },
+        { dataField: "Total", caption: "Total", minWidth: 120, dataType: "number", format: "#,##0.##" }
+    ];
     $(document).ready(function () {
         document.getElementById("reportTitle").innerText = '@ViewBag.ReportTitle';
         if (typeof window.initDateInputs === "function") window.initDateInputs();
+        bindAutoGrid([]);
     });
     function bindAutoGrid(data) {
         const rows = Array.isArray(data) ? data : [];
         const keys = rows.length ? Object.keys(rows[0]) : [];
-        const columns = keys.map(function (k) {
+        const columns = keys.length ? keys.map(function (k) {
             const sample = rows.find(r => r[k] !== null && r[k] !== "")?.[k];
             const col = { dataField: k, caption: k, minWidth: 90 };
             if (typeof sample === "number") { col.dataType = "number"; col.format = "#,##0.##"; }
             else if (sample && (k.toLowerCase().indexOf("date") >= 0 || /\d{4}-\d{2}-\d{2}/.test(String(sample)))) { col.dataType = "date"; col.format = "dd/MM/yyyy"; }
             return col;
-        });
+        }) : defaultAgingSummaryCols;
         $("#gridContainer").dxDataGrid({
-            dataSource: rows, height: 500, allowColumnResizing: true, columns: columns,
+            dataSource: rows, height: 500, width: "100%", columnAutoWidth: false, allowColumnResizing: true, columns: columns,
             paging: { pageSize: 25 }, scrolling: { mode: "standard", useNative: false, showScrollbar: "always" },
             pager: { visible: true, allowedPageSizes: [25, 50, "all"], showPageSizeSelector: true, showInfo: true, showNavigationButtons: true },
             filterRow: { visible: true, applyFilter: "auto" }, headerFilter: { visible: true }, showBorders: true
@@ -93,12 +105,13 @@
         $("#loadingSpinner").show();
         $.ajax({
             url: "/Report/AgingSummaryByTypeData", type: "GET",
-            data: { date: $("#date").val(), sort: $("#sort").val() },
+            data: { date: $('[data-name="date"] input[type="hidden"]').val() || $("#date").val(), sort: $("#sort").val() },
             success: function (result) {
-                if (typeof result === "string") { alert(result); $("#loadingSpinner").hide(); return; }
-                bindAutoGrid(result); $("#loadingSpinner").hide();
+                if (typeof result === "string") { alert(result); return; }
+                bindAutoGrid(result);
             },
-            error: function () { alert("Không thể tải báo cáo."); $("#loadingSpinner").hide(); }
+            error: function (xhr, status) { if (status === "abort") return; alert("Không thể tải báo cáo."); },
+            complete: function () { $("#loadingSpinner").hide(); }
         });
     });
     $(document).off("click", "#btnExportExcel").on("click", "#btnExportExcel", function () {

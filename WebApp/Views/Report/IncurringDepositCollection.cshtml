@@ -54,7 +54,8 @@
     .sticky-header label[class*="me-"] {
         margin-right: .5rem !important;
     }
-    .filter-panel {`r`n        font-size: 14px;
+    .filter-panel {
+        font-size: 14px;
     }
 
     .filter-row {
@@ -243,9 +244,9 @@
 
 
     $(document).ready(function () {
-         document.getElementById("reportTitle").innerText = '@ViewBag.ReportTitle';
-             window.initDateInputs();
-
+        document.getElementById("reportTitle").innerText = '@ViewBag.ReportTitle';
+        window.initDateInputs();
+        initializeIncurringDepositCollectionGrid([]);
     });
     function initializeTomSelects() {
         const selectors = ["#cashier","#zone"];
@@ -284,26 +285,26 @@
             url: '/Report/IncurringDepositCollectionData',
             type: 'GET',
             data: {
-                fromDate: $("#fromDate").val(),
-                toDate: $("#toDate").val(),
-                  zone: $("#zone").val(),
-                      cashier: $("#cashier").val(),
-
+                fromDate: $('[data-name="fromDate"] input[type="hidden"]').val() || $("#fromDate").val(),
+                toDate: $('[data-name="toDate"] input[type="hidden"]').val() || $("#toDate").val(),
+                zone: $("#zone").val(),
+                cashier: $("#cashier").val()
             },
             traditional: true,
-              crossDomain: false,
-                headers: { "X-CSRF-TOKEN-HEADERNAME": jQuery("input[name='__RequestVerificationToken']").val() },
+            crossDomain: false,
+            headers: { "X-CSRF-TOKEN-HEADERNAME": jQuery("input[name='__RequestVerificationToken']").val() },
             success: function (result) {
                 if (!Array.isArray(result)) {
                     alert(typeof result === "string" ? result : "Không thể tải báo cáo.");
-                    $("#loadingSpinner").hide();
                     return;
                 }
                 initializeIncurringDepositCollectionGrid(result);
-                $("#loadingSpinner").hide();
             },
-            error: function () {
+            error: function (xhr, status) {
+                if (status === "abort") return;
                 alert("Không thể tải báo cáo.");
+            },
+            complete: function () {
                 $("#loadingSpinner").hide();
             }
         });

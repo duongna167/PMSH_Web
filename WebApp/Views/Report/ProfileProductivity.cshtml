@@ -54,30 +54,39 @@
     <i class="fa-solid fa-spinner fa-spin"></i>
 </div>
 <script>
-    $(document).ready(function () {
-        document.getElementById("reportTitle").innerText = '@ViewBag.ReportTitle';
-        if (typeof window.initDateInputs === "function") window.initDateInputs();
-    });
+    function ppGridColumns() {
+        return [
+            { dataField: "ReservationID", caption: "Reservation ID", dataType: "number", minWidth: 110, visible: false },
+            { dataField: "RoomClass", caption: "Room Class", minWidth: 96 },
+            { dataField: "RoomNo", caption: "Room No", minWidth: 82 },
+            { dataField: "RoomType", caption: "Room Type", minWidth: 96 },
+            { dataField: "GuestName", caption: "Guest Name", minWidth: 160 },
+            { dataField: "ResvStatus", caption: "Resv Status", minWidth: 96 },
+            { dataField: "ArrDate", caption: "Arr Date", dataType: "date", format: "dd/MM/yyyy", minWidth: 96 },
+            { dataField: "DepDate", caption: "Dep Date", dataType: "date", format: "dd/MM/yyyy", minWidth: 96 },
+            { dataField: "NoOfNight", caption: "Resv Nights", dataType: "number", format: "#,##0", minWidth: 96 },
+            { dataField: "RoomRevenue", caption: "Room Revenue", dataType: "number", format: "#,##0.##", minWidth: 110 },
+            { dataField: "F&BRevenue", caption: "F&B Revenue", dataType: "number", format: "#,##0.##", minWidth: 110 },
+            { dataField: "OtherRevenue", caption: "Other Revenue", dataType: "number", format: "#,##0.##", minWidth: 110 },
+            { dataField: "TotalRevenue", caption: "Total Revenue", dataType: "number", format: "#,##0.##", minWidth: 110 },
+            { dataField: "NonRevenue", caption: "Non Revenue", dataType: "number", format: "#,##0.##", minWidth: 110 }
+        ];
+    }
     function bindAutoGrid(data) {
         const rows = Array.isArray(data) ? data : [];
-        const keys = rows.length ? Object.keys(rows[0]) : [];
-        const columns = keys.map(function (k) {
-            const sample = rows.find(r => r[k] !== null && r[k] !== "")?.[k];
-            const col = { dataField: k, caption: k, minWidth: 90 };
-            if (typeof sample === "number") {
-                col.dataType = "number";
-                col.format = "#,##0.##";
-            } else if (sample && (k.toLowerCase().indexOf("date") >= 0 || /\d{4}-\d{2}-\d{2}/.test(String(sample)))) {
-                col.dataType = "date";
-                col.format = "dd/MM/yyyy";
-            }
-            return col;
-        });
-        $("#gridContainer").dxDataGrid({
+        const $host = $("#gridContainer");
+        try {
+            const inst = $host.dxDataGrid("instance");
+            if (inst) inst.dispose();
+        } catch (e) { /* chưa có grid */ }
+        $host.empty();
+        $host.dxDataGrid({
             dataSource: rows,
             height: 500,
             allowColumnResizing: true,
-            columns: columns,
+            columnAutoWidth: true,
+            columns: ppGridColumns(),
+            noDataText: "No data",
             paging: { pageSize: 25 },
             scrolling: { mode: "standard", useNative: false, showScrollbar: "always" },
             pager: { visible: true, allowedPageSizes: [25, 50, "all"], showPageSizeSelector: true, showInfo: true, showNavigationButtons: true },
@@ -86,6 +95,11 @@
             showBorders: true
         });
     }
+    $(document).ready(function () {
+        document.getElementById("reportTitle").innerText = '@ViewBag.ReportTitle';
+        if (typeof window.initDateInputs === "function") window.initDateInputs();
+        bindAutoGrid([]);
+    });
     $(document).off("click", "#btnPrint").on("click", "#btnPrint", function () {
         $("#loadingSpinner").show();
         $.ajax({

@@ -1,0 +1,379 @@
+<style>
+    #crr_gridContainer .dx-datagrid-rowsview .dx-selection { background-color: #e8e8e8 !important; color: inherit !important; }
+    #crr_gridContainer .dx-datagrid-rowsview .dx-selection * { color: inherit !important; }
+    #crr_roomGrid .dx-datagrid-rowsview .dx-selection { background-color: #e8e8e8 !important; color: inherit !important; }
+    #crr_roomGrid .dx-datagrid-rowsview .dx-selection * { color: inherit !important; }
+    .crr-filter-row { display: flex; align-items: center; gap: 4px; margin-top: 8px; }
+    .crr-filter-row > label { margin: 0; white-space: nowrap; font-size: 12px; line-height: 22px; }
+    .crr-filter-row #crr_roomNo {
+        height: 22px !important;
+        min-height: 22px !important;
+        padding: 0 6px !important;
+        font-size: 12px;
+        line-height: 20px;
+        width: 320px;
+    }
+    .crr-icon-btn {
+        width: 22px;
+        height: 22px;
+        min-width: 22px;
+        padding: 0;
+        margin: 0;
+        border: 1px solid #2e7d6f;
+        border-radius: 3px;
+        background: #fff;
+        color: #2e7d6f;
+        font-size: 12px;
+        line-height: 20px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+    }
+    .crr-icon-btn:hover { background: #f3f6f5; }
+    #crr_gridContainer .dx-datagrid-rowsview .dx-row > td,
+    #crr_roomGrid .dx-datagrid-rowsview .dx-row > td {
+        padding: 0 6px !important;
+        font-size: 12px !important;
+        line-height: 20px !important;
+        height: 22px !important;
+    }
+    #crr_gridContainer .dx-datagrid-headers .dx-header-row > td,
+    #crr_roomGrid .dx-datagrid-headers .dx-header-row > td {
+        padding: 0 6px !important;
+        font-size: 12px !important;
+        line-height: 20px !important;
+        height: 22px !important;
+    }
+    #crr_gridContainer .dx-datagrid-filter-row .dx-editor-cell .dx-texteditor-input,
+    #crr_roomGrid .dx-datagrid-filter-row .dx-editor-cell .dx-texteditor-input {
+        height: 22px !important;
+        min-height: 22px !important;
+        font-size: 12px !important;
+        padding: 0 4px !important;
+        line-height: 20px !important;
+    }
+    #crr_mainModal .modal-dialog {
+        max-width: 720px;
+        width: min(94vw, 720px);
+        margin: 1.25rem auto;
+    }
+    #crr_mainModal .modal-content {
+        aspect-ratio: auto !important;
+        max-height: 78vh;
+        height: auto;
+    }
+    #crr_mainModal .modal-body {
+        padding: 0.5rem 0.75rem 0.75rem;
+        overflow: hidden;
+    }
+    #crr_mainModal .mui-card {
+        margin-top: 0.35rem !important;
+        min-height: 0;
+    }
+    #crr_mainModal #crr_gridContainer {
+        height: 400px;
+        max-height: 58vh;
+    }
+    #crr_roomModal .modal-dialog {
+        max-width: 640px;
+        width: min(94vw, 640px);
+    }
+    /* Checkbox chọn phòng: xanh đồng bộ header/viền modal (#027c75) */
+    #crr_roomModal .dx-checkbox-checked .dx-checkbox-icon,
+    #crr_roomModal .dx-checkbox.dx-checkbox-indeterminate .dx-checkbox-icon {
+        background-color: #027c75 !important;
+        border-color: #027c75 !important;
+        color: #fff !important;
+    }
+    #crr_roomModal .dx-checkbox.dx-state-hover .dx-checkbox-icon {
+        border-color: #027c75 !important;
+    }
+    #crr_roomModal .dx-checkbox.dx-state-focused .dx-checkbox-icon {
+        border-color: #027c75 !important;
+    }
+</style>
+
+<div class="modal fade" id="crr_mainModal" tabindex="-1" aria-labelledby="crr_mainModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="crr_mainModalLabel">Config Room for Rental</h5>
+            </div>
+            <div class="modal-body">
+                <div class="search-filter">
+                    <button id="crr_btnOk" type="button" class="mui-button mui-button-save" disabled>OK</button>
+                    <button id="crr_btnDelete" type="button" class="mui-button mui-button-delete">Delete</button>
+                    <button id="crr_btnExcel" type="button" class="mui-button mui-button-new">Excel</button>
+                    <button type="button" data-bs-dismiss="modal" class="mui-button mui-button-close">Close</button>
+                </div>
+                <div class="crr-filter-row">
+                    <label>Room</label>
+                    <input id="crr_roomNo" type="text" class="form-control form-control-sm" readonly />
+                    <button id="crr_btnSearchRoom" type="button" class="crr-icon-btn" title="Search">...</button>
+                    <button id="crr_btnClearRoom" type="button" class="crr-icon-btn" title="Clear">×</button>
+                </div>
+                <div class="mui-card mt-1">
+                    <div id="crr_gridContainer" class="gridContainer"></div>
+                </div>
+                <div id="crr_loadingSpinner"
+                     style="position: absolute;top: 50%;left: 50%;transform: translate(-50%, -50%);
+                     z-index: 999;background: rgba(255, 255, 255, 0.55); backdrop-filter: blur(2px);width: 100%;
+                     height: 100%;display: none;align-items: center;justify-content: center;">
+                    <div class="spinner-border text-primary"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="crr_roomModal" tabindex="-1" aria-labelledby="crr_roomModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-child-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="crr_roomModalLabel">Search Room</h5>
+            </div>
+            <div class="search-filter">
+                <button type="button" id="crr_btnPickRoom" class="mui-button mui-button-save">OK</button>
+                <button type="button" class="mui-button mui-button-close" data-bs-dismiss="modal">Close</button>
+            </div>
+            <div class="modal-body">
+                <div id="crr_roomGrid" class="gridContainer"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    var crr_Module = (function () {
+        let selectedRowData = null;
+        let selectedRoomIds = [];
+        let eventsBound = false;
+
+        const selectors = {
+            mainModal: "#crr_mainModal",
+            roomModal: "#crr_roomModal",
+            grid: "#crr_gridContainer",
+            roomGrid: "#crr_roomGrid",
+            loading: "#crr_loadingSpinner",
+            btnOk: "#crr_btnOk",
+            btnDelete: "#crr_btnDelete",
+            btnExcel: "#crr_btnExcel",
+            btnSearchRoom: "#crr_btnSearchRoom",
+            btnClearRoom: "#crr_btnClearRoom",
+            btnPickRoom: "#crr_btnPickRoom",
+            roomNo: "#crr_roomNo"
+        };
+
+        function csrfHeaders() {
+            return { "X-CSRF-TOKEN-HEADERNAME": $("input[name='__RequestVerificationToken']").val() };
+        }
+
+        function bindEvents() {
+            if (eventsBound) return;
+            eventsBound = true;
+            $(selectors.btnOk).on("click", saveRooms);
+            $(selectors.btnDelete).on("click", deleteRecord);
+            $(selectors.btnExcel).on("click", exportExcel);
+            $(selectors.btnSearchRoom).on("click", openRoomPicker);
+            $(selectors.btnClearRoom).on("click", clearRooms);
+            $(selectors.btnPickRoom).on("click", pickRooms);
+        }
+
+        function setOkEnabled(enabled) {
+            $(selectors.btnOk).prop("disabled", !enabled);
+        }
+
+        function clearRooms() {
+            selectedRoomIds = [];
+            $(selectors.roomNo).val("");
+            setOkEnabled(false);
+        }
+
+        function loadGrid() {
+            $(selectors.loading).show();
+            $.ajax({
+                url: "/Administration/GetConfigRoomForRental",
+                type: "GET",
+                success: function (data) {
+                    renderGrid($.isArray(data) ? data : []);
+                    $(selectors.loading).hide();
+                },
+                error: function () {
+                    $(selectors.loading).hide();
+                    showToast("Error", "Unable to load data.", false);
+                }
+            });
+        }
+
+        function renderGrid(data) {
+            selectedRowData = null;
+            $(selectors.grid).dxDataGrid({
+                dataSource: data,
+                keyExpr: "id",
+                width: "100%",
+                columnAutoWidth: true,
+                allowColumnResizing: true,
+                columnResizingMode: "widget",
+                selection: { mode: "single" },
+                hoverStateEnabled: true,
+                filterRow: { visible: true, applyFilter: "auto" },
+                paging: { enabled: false },
+                pager: { visible: false },
+                scrolling: { mode: "standard", showScrollbar: "always" },
+                height: 400,
+                columns: [
+                    { dataField: "id", caption: "ID", visible: false },
+                    { dataField: "roomNo", caption: "Room No", width: 110 },
+                    { dataField: "roomName", caption: "Room Name", minWidth: 280 }
+                ],
+                summary: {
+                    totalItems: [{
+                        column: "roomNo",
+                        summaryType: "count",
+                        displayFormat: "Count: {0}"
+                    }]
+                },
+                onSelectionChanged: function (e) {
+                    selectedRowData = e.selectedRowsData.length > 0 ? e.selectedRowsData[0] : null;
+                }
+            });
+        }
+
+        function openRoomPicker() {
+            $(selectors.loading).show();
+            $.ajax({
+                url: "/Administration/GetRoomsForRentalConfig",
+                type: "GET",
+                success: function (data) {
+                    $(selectors.loading).hide();
+                    const rows = $.isArray(data) ? data : [];
+                    $(selectors.roomGrid).dxDataGrid({
+                        dataSource: rows,
+                        keyExpr: "id",
+                        width: "100%",
+                        height: 340,
+                        selection: { mode: "multiple", showCheckBoxesMode: "always" },
+                        hoverStateEnabled: true,
+                        filterRow: { visible: true, applyFilter: "auto" },
+                        paging: { enabled: false },
+                        scrolling: { mode: "standard", showScrollbar: "always" },
+                        columns: [
+                            { dataField: "id", caption: "ID", visible: false },
+                            { dataField: "roomNo", caption: "Room No", width: 120 },
+                            { dataField: "roomName", caption: "Room Name", minWidth: 180 }
+                        ]
+                    });
+                    const grid = $(selectors.roomGrid).dxDataGrid("instance");
+                    if (grid && selectedRoomIds.length) {
+                        grid.selectRows(selectedRoomIds, false);
+                    }
+                    const modalEl = document.querySelector(selectors.roomModal);
+                    bootstrap.Modal.getOrCreateInstance(modalEl).show();
+                },
+                error: function () {
+                    $(selectors.loading).hide();
+                    showToast("Error", "Unable to load rooms.", false);
+                }
+            });
+        }
+
+        function pickRooms() {
+            const grid = $(selectors.roomGrid).dxDataGrid("instance");
+            if (!grid) return;
+            const rows = grid.getSelectedRowsData() || [];
+            if (!rows.length) {
+                showToast("Warning", "Please select room to continue.", false);
+                return;
+            }
+            selectedRoomIds = rows.map(function (r) { return r.id; });
+            $(selectors.roomNo).val(rows.map(function (r) { return r.roomNo; }).join(","));
+            setOkEnabled(true);
+            const modalEl = document.querySelector(selectors.roomModal);
+            bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+        }
+
+        function saveRooms() {
+            if (!selectedRoomIds.length) {
+                showToast("Warning", "Please select room to continue.", false);
+                return;
+            }
+            $.ajax({
+                url: "/Administration/ConfigRoomForRentalSave",
+                type: "POST",
+                contentType: "application/json",
+                data: JSON.stringify(selectedRoomIds),
+                headers: csrfHeaders(),
+                success: function (res) {
+                    if (res && res.success) {
+                        clearRooms();
+                        loadGrid();
+                        showToast("Success", res.message || "Insert successfully.", true);
+                    } else {
+                        showToast("Error", (res && res.message) || "Save failed.", false);
+                    }
+                },
+                error: function () {
+                    showToast("Error", "Save failed.", false);
+                }
+            });
+        }
+
+        function deleteRecord() {
+            if (!selectedRowData || !selectedRowData.id) {
+                showToast("Warning", "Please select 1 row to delete.", false);
+                return;
+            }
+            if (!confirm("Are you sure you want to delete this config?")) {
+                return;
+            }
+            $.ajax({
+                url: "/Administration/ConfigRoomForRentalDelete",
+                type: "POST",
+                data: { id: selectedRowData.id },
+                headers: csrfHeaders(),
+                success: function (result) {
+                    if (result && result.success) {
+                        selectedRowData = null;
+                        loadGrid();
+                        showToast("Success", result.message || "Delete successfully!", true);
+                    } else {
+                        showToast("Error", (result && result.message) || "Delete failed!", false);
+                    }
+                },
+                error: function () {
+                    showToast("Error", "Delete failed!", false);
+                }
+            });
+        }
+
+        function exportExcel() {
+            const grid = $(selectors.grid).dxDataGrid("instance");
+            if (!grid) return;
+            const workbook = new ExcelJS.Workbook();
+            const worksheet = workbook.addWorksheet("Config Room for Rental");
+            DevExpress.excelExporter.exportDataGrid({
+                component: grid,
+                worksheet: worksheet,
+                autoFilterEnabled: true
+            }).then(function () {
+                workbook.xlsx.writeBuffer().then(function (buffer) {
+                    saveAs(new Blob([buffer], { type: "application/octet-stream" }), "Config Room for Rental.xlsx");
+                });
+            });
+        }
+
+        function open() {
+            bindEvents();
+            const modalEl = document.querySelector(selectors.mainModal);
+            bootstrap.Modal.getOrCreateInstance(modalEl).show();
+            loadGrid();
+        }
+
+        return { open: open };
+    })();
+
+    window.openModalConfigRoomForRental = function () {
+        crr_Module.open();
+    };
+</script>
