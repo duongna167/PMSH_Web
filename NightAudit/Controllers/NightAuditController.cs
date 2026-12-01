@@ -14,6 +14,7 @@ using Microsoft.Extensions.Logging;
 using NightAudit.Services.Interfaces;
 using System;
 using System.Collections;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Data;
 using System.IO;
@@ -72,11 +73,15 @@ namespace NightAudit.Controllers
         /// <summary>Các số phòng cần đăng; null = tất cả phòng đang ở (Run Night Audit bình thường).</summary>
         private List<string>? _postingRooms;
 
+        /// <summary>Chỉ đăng cho một booking (Advance Bill); null = không giới hạn.</summary>
+        private int? _postingReservationId;
+
         private DateTime PostingBusDate() => _postingDate ?? TextUtils.GetBusinessDate();
 
         /// <summary>Điều kiện SQL giới hạn theo phòng (alias bảng Reservation là a).</summary>
         private string PostingRoomFilter()
         {
+            if (_postingReservationId != null) return " AND a.ID = " + _postingReservationId.Value + " ";
             if (_postingRooms == null) return "";
             return " AND a.RoomNo IN (" + string.Join(",", _postingRooms.Select(r => "N'" + r.Replace("'", "''") + "'")) + ") ";
         }
@@ -151,6 +156,199 @@ namespace NightAudit.Controllers
             {
                 return Json(new { success = false, message = ex.Message });
             }
+        }
+
+        // =====================================================================================================
+        //  Advance Bill (Billing > Settlement, như frmAdvanceBill): đăng trước tiền phòng, Fixed Charge và Package
+        //  cho các đêm còn lại của một booking đang ở. Bảng AdvanceBill ghi đêm cuối đã đăng, nên Run Night Audit
+        //  không đăng lại các đêm đó (_CheckAdvanceBill).
+        // =====================================================================================================
+
+        private static readonly ConcurrentDictionary<int, object> _advanceBillLocks = new();
+
+        private sealed class AdvanceBillRange
+        {
+            public DateTime FromDate { get; set; }
+            public DateTime LastNight { get; set; }
+            public DateTime Departure { get; set; }
+            public DateTime? AdvancedTo { get; set; }
+        }
+
+        /// <summary>Khoảng đêm còn phải đăng. Trả về null kèm lý do nếu booking không đăng trước được.</summary>
+        private static AdvanceBillRange? GetAdvanceBillRange(int reservationID, out string error)
+        {
+            error = "";
+            DataTable rsv = TextUtils.Select(
+                "SELECT a.DepartureDate FROM Reservation a WITH (NOLOCK) " +
+                "INNER JOIN RoomType b WITH (NOLOCK) ON b.ID = a.RoomTypeID " +
+                $"WHERE a.ID = {reservationID} AND a.Status = 1 AND a.IsAdvanceBill = 0 AND a.ReservationNo > 0 AND b.IsPseudo = 0");
+            if (rsv.Rows.Count == 0)
+            {
+                error = "Advance Bill is only available for a checked-in guest room.";
+                return null;
+            }
+
+            DateTime departure = Convert.ToDateTime(rsv.Rows[0]["DepartureDate"]).Date;
+            DateTime fromDate = TextUtils.GetBusinessDate().Date;
+            DateTime? advancedTo = null;
+
+            DataTable advance = TextUtils.Select($"SELECT MAX(DateAdvanceBill) FROM AdvanceBill WHERE ReservationID = {reservationID}");
+            if (advance.Rows.Count > 0 && advance.Rows[0][0] != DBNull.Value)
+            {
+                advancedTo = Convert.ToDateTime(advance.Rows[0][0]).Date;
+                if (advancedTo >= fromDate) fromDate = advancedTo.Value.AddDays(1);
+            }
+
+            return new AdvanceBillRange { FromDate = fromDate, LastNight = departure.AddDays(-1), Departure = departure, AdvancedTo = advancedTo };
+        }
+
+        [HttpGet]
+        public IActionResult AdvanceBillInfo(int reservationID)
+        {
+            try
+            {
+                var range = GetAdvanceBillRange(reservationID, out string error);
+                if (range == null) return Json(new { success = false, message = error });
+
+                return Json(new
+                {
+                    success = true,
+                    fromDate = range.FromDate.ToString("yyyy-MM-dd"),
+                    lastNight = range.LastNight.ToString("yyyy-MM-dd"),
+                    departure = range.Departure.ToString("yyyy-MM-dd"),
+                    advancedTo = range.AdvancedTo?.ToString("yyyy-MM-dd"),
+                    nights = Math.Max(0, (range.LastNight - range.FromDate).Days + 1)
+                });
+            }
+            catch (Exception ex)
+            {
+                return Json(new { success = false, message = ex.Message });
+            }
+        }
+
+        /// <param name="toDate">null = Post All (đến hết thời gian ở); có giá trị = Post to date.</param>
+        [HttpPost]
+        public IActionResult PostAdvanceBill(int reservationID, DateTime? toDate)
+        {
+            var gate = _advanceBillLocks.GetOrAdd(reservationID, _ => new object());
+            lock (gate)
+            {
+                var posted = new List<DateTime>();
+                try
+                {
+                    var range = GetAdvanceBillRange(reservationID, out string error);
+                    if (range == null) return Json(new { success = false, message = error });
+
+                    DateTime lastNight = range.LastNight;
+                    if (toDate != null)
+                    {
+                        if (toDate.Value.Date > range.Departure)
+                            return Json(new { success = false, message = "To date cannot be later than the departure date." });
+                        if (toDate.Value.Date < lastNight) lastNight = toDate.Value.Date;
+                    }
+                    if (range.FromDate > lastNight)
+                        return Json(new { success = false, message = "There is no night left to post." });
+
+                    // Đêm không có dòng giá sẽ bị bỏ qua lặng lẽ, nên kiểm tra đủ trước khi đăng bất cứ đêm nào
+                    DataTable rates = TextUtils.Select(
+                        "SELECT RateDate, RateAfterTax, DiscountRate, DiscountAmount FROM ReservationRate WITH (NOLOCK) " +
+                        $"WHERE ReservationID = {reservationID} " +
+                        $"AND DATEDIFF(day, '{range.FromDate:yyyy-MM-dd}', RateDate) >= 0 AND DATEDIFF(day, RateDate, '{lastNight:yyyy-MM-dd}') >= 0");
+                    var netByNight = new Dictionary<DateTime, decimal>();
+                    foreach (DataRow row in rates.Rows)
+                    {
+                        decimal rate = TextUtils.ToDecimal(row["RateAfterTax"].ToString());
+                        // Cùng cách tính giảm giá với _PostRoomCharge
+                        netByNight[Convert.ToDateTime(row["RateDate"]).Date] = rate <= 0 ? 0
+                            : rate - rate * TextUtils.ToDecimal(row["DiscountRate"].ToString()) / 100
+                                   - TextUtils.ToDecimal(row["DiscountAmount"].ToString());
+                    }
+
+                    var nights = Enumerable.Range(0, (lastNight - range.FromDate).Days + 1)
+                        .Select(i => range.FromDate.AddDays(i))
+                        .ToList();
+                    var missing = nights.Where(d => !netByNight.ContainsKey(d)).ToList();
+                    if (missing.Count > 0)
+                        return Json(new
+                        {
+                            success = false,
+                            message = "No room rate for: " + string.Join(", ", missing.Take(10).Select(d => d.ToString("dd/MM/yyyy")))
+                                      + (missing.Count > 10 ? "..." : "") + ". Nothing was posted."
+                        });
+
+                    int userId = HttpContext.Session.GetInt32("UserID") ?? 0;
+                    string userName = HttpContext.Session.GetString("LoginName") ?? "";
+
+                    // Dùng để đổi mã giao dịch của package theo khu (_GetTransactionCodeBB)
+                    dt_RoomType = TextUtils.Select("Select * From RoomType with (nolock)");
+                    _postingReservationId = reservationID;
+
+                    foreach (DateTime night in nights)
+                    {
+                        _postingDate = night;
+                        _Error = "";
+                        DataTable? dtR = null;
+                        bool ok = true;
+
+                        int linesBefore = CountChargeLines(reservationID, night);
+                        _PostRoomCharge(ref ok, ref dtR, userId, userName);
+                        if (!ok) return AdvanceBillFailed(posted, night, "Posting room charge failed: " + _Error);
+                        // PostingPackage lỗi không báo ra ngoài, nên kiểm tra dòng tiền phòng đã thật sự lên folio
+                        if (netByNight[night] > 0 && CountChargeLines(reservationID, night) <= linesBefore)
+                            return AdvanceBillFailed(posted, night, "The room charge was not posted.");
+
+                        string extraError = "";
+                        if (dtR != null && dtR.Rows.Count > 0)
+                        {
+                            _PostFixedCharge(ref ok, dtR, userId, userName);
+                            if (!ok) extraError = "Posting fixed charge failed: " + _Error;
+                            else
+                            {
+                                _PostPackage(ref ok, dtR, userId, userName);
+                                if (!ok) extraError = "Posting package failed: " + _Error;
+                            }
+                        }
+
+                        // Ghi sau khi đăng xong đêm này (ghi trước thì _CheckAdvanceBill sẽ bỏ qua nó).
+                        // Tiền phòng đã lên folio thì phải ghi dù Fixed Charge / Package lỗi, để không đăng trùng.
+                        SaveAdvanceBillDate(reservationID, night, userId);
+                        posted.Add(night);
+                        if (extraError != "") return AdvanceBillFailed(posted, night, extraError);
+                    }
+
+                    return Json(new { success = true, message = $"Advance Bill posted for {posted.Count} night(s)." });
+                }
+                catch (Exception ex)
+                {
+                    return AdvanceBillFailed(posted, null, ex.Message);
+                }
+            }
+        }
+
+        private JsonResult AdvanceBillFailed(List<DateTime> posted, DateTime? night, string reason)
+        {
+            string message = (night == null ? "" : $"Night {night:dd/MM/yyyy}: ") + reason;
+            if (posted.Count > 0) message += $" Already posted up to {posted[posted.Count - 1]:dd/MM/yyyy}.";
+            return Json(new { success = false, posted = posted.Count, message });
+        }
+
+        private static int CountChargeLines(int reservationID, DateTime night)
+        {
+            DataTable t = TextUtils.Select(
+                "SELECT COUNT(*) FROM FolioDetail WITH (NOLOCK) " +
+                $"WHERE OriginReservationID = {reservationID} AND RowState = 1 AND Status = 0 AND Amount <> 0 " +
+                $"AND DATEDIFF(day, TransactionDate, '{night:yyyy-MM-dd}') = 0");
+            return Convert.ToInt32(t.Rows[0][0]);
+        }
+
+        private static void SaveAdvanceBillDate(int reservationID, DateTime night, int userId)
+        {
+            string date = night.ToString("yyyy-MM-dd");
+            TextUtils.ExcuteSQL(
+                $"IF EXISTS (SELECT 1 FROM AdvanceBill WHERE ReservationID = {reservationID}) " +
+                $"UPDATE AdvanceBill SET DateAdvanceBill = '{date}', UpdateDate = GETDATE(), UserUpdateID = {userId} WHERE ReservationID = {reservationID} " +
+                "ELSE INSERT INTO AdvanceBill (ReservationID, DateAdvanceBill, UserInsertID, UserUpdateID) " +
+                $"VALUES ({reservationID}, '{date}', {userId}, {userId})");
         }
 
         // =====================================================================================================
@@ -1871,6 +2069,10 @@ namespace NightAudit.Controllers
                 _Message = ex.Message;
                 return false;
             }
+            finally
+            {
+                pt.CloseConnection(); // trả kết nối về pool (Advance Bill gọi nhiều lần liên tiếp)
+            }
         }
 
 
@@ -2263,6 +2465,10 @@ namespace NightAudit.Controllers
                 SaveLog(ex.ToString());
                 _Error = ex.Message;
                 _IsOK = false;
+            }
+            finally
+            {
+                pt.CloseConnection(); // trả kết nối về pool (Advance Bill gọi nhiều lần liên tiếp)
             }
         }
 

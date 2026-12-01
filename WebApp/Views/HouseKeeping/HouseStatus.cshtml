@@ -199,7 +199,7 @@
                 <div class="d-flex justify-content-start mb-1 gap-2 py-1">
                     <button id="btnPrint" class="mui-button mui-button-new">View</button>
                     @* <button id="btnExecutePrint" class="mui-button mui-button-export">Print</button> *@
-                    <button id="close" class="mui-button mui-button-new" onclick="window.location.href='/Home/Index'">Close</button>
+                    <button type="button" class="mui-button mui-button-new" data-bs-dismiss="modal">Close</button>
                 </div>
 
                 <div class="containerhs">
@@ -242,7 +242,7 @@
                             </div>
                             <div class="form-row">
                                 <label>% Occupancy:</label>
-                                <input id="occupancyPercent" type="text" style="width: 80px;" disabled>
+                                <input id="hs_occupancyPercent" type="text" style="width: 80px;" disabled>
                             </div>
                             <div class="form-row">
                                 <label>Min Available Tonight:</label>
@@ -450,7 +450,7 @@
     </div>
 </div>
 
-<div class="modal fade" id="popupLogGrid" tabindex="-1" aria-hidden="true">
+<div class="modal fade" id="hs_popupLogGrid" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-xl modal-dialog-scrollable">
         <div class="modal-content">
             <div class="modal-header">
@@ -472,7 +472,7 @@
                         Close
                     </button>
                 </div>
-                <div id="logGridContainer" class="gridContainer"></div>
+                <div id="hs_logGridContainer" class="gridContainer"></div>
 
             </div>
 
@@ -480,19 +480,22 @@
     </div>
 </div>
 
-<div id="loadingSpinner"
+<div id="hs_loadingSpinner"
      style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%, -50%); z-index:1000;">
     <i class="fa-solid fa-spinner fa-spin"></i>
 </div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script>
 
-    let parsedBusinessDate = null;
-    $(document).ready(function () {
+    // Màn này được nạp lại mỗi lần mở popup: biến cấp trên cùng phải khai báo bằng var
+    var parsedBusinessDate = null;
+    // ModalManager gọi khi popup đã hiện: lúc đó lưới mới có đúng kích thước
+    window.openModalHouseStatus = function () {
         getBusinessDate();
-
+    };
+    // Handler gắn ở document vẫn còn sau khi đóng popup, nên gỡ khi đóng
+    $('#houseStatusModal').one('hidden.bs.modal', function () {
+        $(document).off('.hs .hsClose .hsDetail');
     });
     function getBusinessDate() {
         return $.ajax({
@@ -506,7 +509,6 @@
 
                 // Gán vào input type="date"
                 $('#datebunisess').val(result.split('T')[0]);
-               $('#houseStatusModal').modal('show');
 
                $("#btnPrint").trigger("click");
             },
@@ -517,7 +519,7 @@
             }
         });
     }
-    function formatDate(date) {
+    function hsFormatDate(date) {
         let year = date.getFullYear();
         let month = (date.getMonth() + 1).toString().padStart(2, '0'); // Ð?m b?o có 2 ch? s?
         let day = date.getDate().toString().padStart(2, '0'); // Ð?m b?o có 2 ch? s?
@@ -530,13 +532,13 @@
 
         if (isFastPrint) {
             // --- CHỨC NĂNG FAST PRINT  ---
-            $("#loadingSpinner").show();
+            $("#hs_loadingSpinner").show();
             html2canvas(element, { scale: 2 }).then(canvas => {
                 const link = document.createElement('a');
                 link.download = `HouseStatus_${new Date().getTime()}.png`;
                 link.href = canvas.toDataURL("image/png");
                 link.click();
-                $("#loadingSpinner").hide();
+                $("#hs_loadingSpinner").hide();
             });
         } else {
             // --- CHỨC NĂNG SAVE FILE (Mở hộp thoại Save As của Windows) ---
@@ -553,7 +555,7 @@
                     }]
                 });
 
-                $("#loadingSpinner").show();
+                $("#hs_loadingSpinner").show();
 
                 // 3. Chụp màn hình
                 const canvas = await html2canvas(element, { scale: 2, useCORS: true });
@@ -573,10 +575,10 @@
                 await writable.write(pdfBlob);
                 await writable.close();
 
-                $("#loadingSpinner").hide();
+                $("#hs_loadingSpinner").hide();
 
             } catch (err) {
-                $("#loadingSpinner").hide();
+                $("#hs_loadingSpinner").hide();
                 // Nếu người dùng nhấn Cancel hộp thoại Windows thì không báo lỗi
                 if (err.name !== 'AbortError') {
                     console.error("Lỗi lưu file:", err);
@@ -586,7 +588,7 @@
         }
     });
     */
-    $(document).off("click", ".ellipsis-icon").on("click", ".ellipsis-icon", function () {
+    $(document).off("click.hs", "#houseStatusModal .ellipsis-icon").on("click.hs", "#houseStatusModal .ellipsis-icon", function () {
 
         var inputId = $(this).closest(".form-row").find("input").attr("id"); // lấy id của input
 
@@ -607,7 +609,7 @@
                 if (Array.isArray(result)) {
 
                     initializeLogStatusGrid(result, inputId);
-                    $("#popupLogGrid").modal('show');
+                    $("#hs_popupLogGrid").modal('show');
                 } else {
                     console.error("Dữ liệu trả về không hợp lệ:", result);
                     alert("Dữ liệu không đúng định dạng!");
@@ -626,7 +628,7 @@
      * giữ form chính còn thao tác được, và có phương án dự phòng nếu hiệu ứng đóng bị kẹt (màn hình xám, không bấm được).
      * ======================= */
     function cleanupDetailPopup() {
-        const $grid = $("#logGridContainer");
+        const $grid = $("#hs_logGridContainer");
         if ($grid.data("dxDataGrid")) $grid.dxDataGrid("dispose");
         $grid.empty();
 
@@ -644,7 +646,7 @@
     }
 
     function closeDetailPopup() {
-        const el = document.getElementById("popupLogGrid");
+        const el = document.getElementById("hs_popupLogGrid");
         const instance = bootstrap.Modal.getInstance(el);
         if (instance) instance.hide();
 
@@ -662,14 +664,14 @@
         }, 700);
     }
 
-    $(document).off("click.hsClose", "#popupLogGrid .mui-button-close")
-        .on("click.hsClose", "#popupLogGrid .mui-button-close", function (e) {
+    $(document).off("click.hsClose", "#hs_popupLogGrid .mui-button-close")
+        .on("click.hsClose", "#hs_popupLogGrid .mui-button-close", function (e) {
             e.preventDefault();
             closeDetailPopup();
         });
 
-    $(document).off("hidden.bs.modal.hsDetail", "#popupLogGrid")
-        .on("hidden.bs.modal.hsDetail", "#popupLogGrid", cleanupDetailPopup);
+    $(document).off("hidden.bs.modal.hsDetail", "#hs_popupLogGrid")
+        .on("hidden.bs.modal.hsDetail", "#hs_popupLogGrid", cleanupDetailPopup);
 
     function initializeLogStatusGrid(data, inputId) {
         const columnWidth = 130;
@@ -1011,7 +1013,7 @@
             }
         });
 
-        $("#logGridContainer").dxDataGrid({
+        $("#hs_logGridContainer").dxDataGrid({
             dataSource: data,
             allowColumnResizing: true,
             columnAutoWidth: true,
@@ -1046,8 +1048,8 @@
     }
 
 
-    $(document).off("click", "#btnPrint").on("click", "#btnPrint", function () {
-        $("#loadingSpinner").show();
+    $(document).off("click.hs", "#houseStatusModal #btnPrint").on("click.hs", "#houseStatusModal #btnPrint", function () {
+        $("#hs_loadingSpinner").show();
         $.ajax({
             url: '/HouseKeeping/HouseStatusData',
             type: 'GET',
@@ -1089,7 +1091,7 @@
                     occupancyPercent = parseFloat(occupancyPercent.toFixed(2));// làm tròn 2 chữ số thập phân
                 }
 
-                $('#occupancyPercent').val(occupancyPercent.toFixed(2));
+                $('#hs_occupancyPercent').val(occupancyPercent.toFixed(2));
 
                 let maxaccRoom = parseInt(result.endOfDayMaxOccTonight[0].totalRooms) || 0;
                 $('#minAvail').val(roomToSell - maxaccRoom);
@@ -1221,11 +1223,11 @@
                 $('#outoforderVacant').val(result.hkOutOfOrder[0].vacant);
                 $('#outofserviveVacant').val(result.hkOutOfService[0].vacant);
                 $('#outofserviveOccupied').val(result.hkOutOfService[0].occ);
-                $("#loadingSpinner").hide();
+                $("#hs_loadingSpinner").hide();
             },
             error: function () {
                 alert("Eror");
-                $("#loadingSpinner").hide();
+                $("#hs_loadingSpinner").hide();
             }
         });
     });

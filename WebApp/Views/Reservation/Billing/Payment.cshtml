@@ -15,7 +15,7 @@
                     <div class="row g-3 mb-3">
                         <div class="col-md-12">
                             <label for="paymentCodePaymentBilling" class="form-label fw-semibold">Payment Code</label>
-                            <select class="form-control" id="paymentCodePaymentBilling" style="padding-top:3px"></select>
+                            <select id="paymentCodePaymentBilling"></select>
                         </div>
                         
                     </div>
@@ -81,14 +81,18 @@
             crossDomain: false,
             headers: { "X-CSRF-TOKEN-HEADERNAME": jQuery("input[name='__RequestVerificationToken']").val() },
             success: function (result) {
-                $('#paymentCodePaymentBilling').empty();
-                var html = `<option value='0' selected>Select payment code</option>` ;
+                // TomSelect: danh sách rộng đúng bằng ô nhập, cuộn trong popup và gõ tìm được
+                const select = document.getElementById('paymentCodePaymentBilling');
+                if (select.tomselect) select.tomselect.destroy();
+                $(select).empty();
+                var html = `<option value="" selected></option>`;
                 if(result.length > 0){
                     for(var i = 0; i< result.length;i++){
                         html += `<option value='${result[i].id}'>${result[i].code} - ${result[i].description}</option>`;
                     }
                 }
-                $('#paymentCodePaymentBilling').append(html);
+                $(select).append(html);
+                initTomSelect('#paymentCodePaymentBilling', { placeholder: 'Select payment code', maxOptions: null });
             },
             error: function (xhr, statusText, err) {
                 if (xhr.status == 401) {
@@ -123,7 +127,43 @@
         $("#btnPaymentBillingPost").prop("disabled", false);
     }
 
+    // Chế độ Settlement (WinForms: frmCshPayment(true, folioID)): thanh toán đúng số dư của một folio
+    var paymentBillingSettlement = null; // { folio, paid, resolve }
+
+    function setPaymentBillingSettlementMode(folio) {
+        const label = folio ? (folio.folioNo < 0 ? 'M' + (-folio.folioNo) : folio.folioNo) : '';
+        $('#transactionModalLabel').text(folio ? 'Payment [Folio ' + label + ' - ' + folio.accountName + ']' : 'Payment');
+        $('#amountPaymentBilling').prop('readonly', !!folio).toggleClass('bg-light', !!folio);
+    }
+
+    /** Trả về Promise<boolean>: true nếu đã thanh toán, false nếu người dùng đóng popup. */
+    function openModalPaymentSettlement(folio) {
+        return new Promise(function (resolve) {
+            paymentBillingSettlement = { folio: folio, paid: false, resolve: resolve };
+            getPaymentFO();
+            clearPaymentBilling();
+            resetPaymentBillingSubmitState();
+            setPaymentBillingSettlementMode(folio);
+            $('#amountPaymentBilling').val(Number(folio.balanceVND).toLocaleString('vi-VN'));
+            preparePaymentBillingDates();
+            $('#modalPaymentBilling').modal('show');
+        });
+    }
+
+    // Màn Billing được nạp sau khi trang đã khởi tạo ô ngày, nên phải khởi tạo ở đây;
+    // Exp Date / Trans. Date mặc định là ngày nghiệp vụ như WinForms
+    function preparePaymentBillingDates() {
+        window.initDateInputs('#modalPaymentBilling');
+        if (window.dateTimeSystem) {
+            UI.setHiddenDate('expDatePaymentBilling', window.dateTimeSystem);
+            UI.setHiddenDate('transDatePaymentBilling', window.dateTimeSystem);
+        }
+    }
+
     function openModalPaymentBilling(){
+         preparePaymentBillingDates();
+         paymentBillingSettlement = null;
+         setPaymentBillingSettlementMode(null);
          localStorage.setItem("currentFromID", "modalPaymentBilling");
          const crashierLogin = localStorage.getItem("crashierLogin");
          getPaymentFO();
@@ -162,7 +202,9 @@
 
         const amtStr = $('#amountPaymentBilling').val();
         const amountNum = parseFloat(String(amtStr || '').replace(/\./g, '').replace(/,/g, ''));
-        if (isNaN(amountNum) || amountNum <= 0) {
+        const settlement = paymentBillingSettlement;
+        // Settlement: số tiền do server lấy từ số dư folio (có thể âm khi phải hoàn lại)
+        if (!settlement && (isNaN(amountNum) || amountNum <= 0)) {
             showToast('Warning', 'Please enter a valid amount.', false);
             return;
         }
@@ -184,18 +226,19 @@
         const shiftID = localStorage.getItem("shiftID");
         const shiftName = localStorage.getItem("shiftName");
         var formData = new FormData();
-        formData.append('rsvID', idReservation);
+        formData.append('rsvID', settlement ? settlement.folio.reservationId : idReservation);
         formData.append('transID', transIdSel);
-        formData.append('amount', amountNum);
+        formData.append('amount', settlement ? 0 : amountNum);
+        if (settlement) formData.append('settleFolio', '1');
         formData.append('supplement', $('#supplementPaymentBilling').val());
         formData.append('creditCardNo', $('#referencePaymentBilling').val());
         formData.append('transDate', $('#transDatePaymentBilling').val());
         formData.append('reference', $('#creditCardNoPaymentBilling').val());
         formData.append('userName', userName);
         formData.append('userID', userID);
-        formData.append('folioNoID', folioNoID);
-        formData.append('shiftID', shiftID);
-        formData.append('shiftName', shiftName);
+        formData.append('folioNoID', settlement ? settlement.folio.id : folioNoID);
+        formData.append('shiftID', shiftID || '');
+        formData.append('shiftName', shiftName || '');
 
         $.ajax({
             url: '/Billing/PostPayment',
@@ -204,7 +247,11 @@
             contentType: false,
             data: formData,
             success: function (data) {
-                if (data.code == 0) {
+                if (data.code == 0 && settlement) {
+                    settlement.paid = true;
+                    closeModalPaymentBilling();
+                    showToast('Success', data.msg, true);
+                } else if (data.code == 0) {
                     clearPaymentBilling();
                     closeModalPaymentBilling();
                     searchFolioDetail(0);
@@ -223,7 +270,13 @@
 
     $(document).on("hidden.bs.modal", "#modalPaymentBilling", function () {
         resetPaymentBillingSubmitState();
+        const settlement = paymentBillingSettlement;
+        if (settlement) {
+            paymentBillingSettlement = null;
+            setPaymentBillingSettlementMode(null);
+            settlement.resolve(settlement.paid);
+        }
     });
-   
+
 
 </script>

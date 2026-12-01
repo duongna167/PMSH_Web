@@ -256,7 +256,7 @@
                         <button id="btnAddUsertasksheet" class="mui-button mui-button-profile" type="button">Add User</button>
                         <button id="btnDeletetasksheet" class="mui-button mui-button-delete" type="button">Delete</button>
                         <button id="btnExportExcel" class="mui-button mui-button-new" type="button">Excel</button>
-                        <button class="mui-button mui-button-option" type="button" onclick="location.href='@Url.Action("Index","Home")'"> Close </button>
+                        <button class="mui-button mui-button-option" type="button" data-bs-dismiss="modal"> Close </button>
                     </div>
 
                     <!-- FILTER AREA (lưới: 3 hàng như bản WinForms) -->
@@ -1555,25 +1555,25 @@
 
 
 <script>
-    function formatDate(date) {
+    // Màn này được nạp lại mỗi lần mở popup: biến cấp trên cùng phải khai báo bằng var
+    // (let/const sẽ báo "already declared" ở lần mở thứ hai)
+    function taFormatDate(date) {
         let year = date.getFullYear();
         let month = (date.getMonth() + 1).toString().padStart(2, '0');
         let day = date.getDate().toString().padStart(2, '0');
         return `${year}-${month}-${day}`;
     }
 
-    let parsedBusinessDate = null;
+    var parsedBusinessDate = null;
 
     $(document).ready(function () {
         initDateInputs();
-        getBusinessDate();
         initTomSelect(".tomselect-custom");
-        $('#taskSheetModal').modal('show');
     });
-    $(document).on('hidden.bs.modal', '.modal', function () {
-        $('.modal-backdrop').remove();
-        $('body').removeClass('modal-open');
-    });
+    // ModalManager gọi khi popup đã hiện: lúc đó lưới mới có đúng kích thước
+    window.openModalTaskAssignment = function () {
+        getBusinessDate();
+    };
     function getBusinessDate() {
         return $.ajax({
             url: '/Reservation/GetBusinessDate',
@@ -1697,8 +1697,8 @@
             showToast('Warning', 'Please select at least one row.', false);
             return;
         }
+        // Không đóng Task Sheet Details: popup chọn nhân viên nằm chồng lên, đóng thì quay lại nó
         $("#popupNewGridAddUser").modal("show");
-        $("#popupNewGridNew").modal("hide");
         ViewTaskAddUserGrid();
     });
 
@@ -1706,11 +1706,11 @@
         $("#popupNewGridAddUser").modal("hide");
     });
 
-    $(document).on("click", "#btnClosePopupFG", function () {
+    $(document).off("click.ta", "#btnClosePopupFG").on("click.ta", "#btnClosePopupFG", function () {
         $("#popupFullScreen").hide();
     });
 
-    $(document).on("click", "#btnDailytasksheet", function () {
+    $(document).off("click.ta", "#btnDailytasksheet").on("click.ta", "#btnDailytasksheet", function () {
         const tasksheetnew = $("#tasksheetnew").val();
         openRoomAttendentDailyWorksheet(true, tasksheetnew);
         // const tasksheetnew = $("#tasksheetnew").val();
@@ -2349,7 +2349,7 @@
             data: {
                 taskcodenew: ($("#taskcodenew").val() || "").replaceAll("'", "''"),
                 attendantnew: $("#attendantnew").val(),
-                businessDate:formatDate(parsedBusinessDate),
+                businessDate:taFormatDate(parsedBusinessDate),
                 userName :userName
             },
             traditional: true,
@@ -2420,7 +2420,7 @@
         });
     }
     
-    let allTaskSheets = [];
+    var allTaskSheets = [];
     
     function ExpandedTaskSheet() {
         // Hiển thị spinner
@@ -2724,7 +2724,8 @@
         });
     }
      
-    $(document).off("click", "#btnPrint").on("click", "#btnPrint", function () {
+    // Giới hạn trong popup này: handler gắn ở document vẫn còn sau khi đóng popup
+    $(document).off("click.ta", "#taskSheetModal #btnPrint").on("click.ta", "#taskSheetModal #btnPrint", function () {
             
         $("#loadingSpinner").show();
         $.ajax({
@@ -3090,9 +3091,9 @@
         });
     }
      
-    let selectedRowDataTS = null;
-    let selectedRowDataAU = null;
-    let selectedRowDatadetail = null;
+    var selectedRowDataTS = null;
+    var selectedRowDataAU = null;
+    var selectedRowDatadetail = null;
      
     function initializeTaskSheetStatusGrid(data) {
         $("#gridContainer").dxDataGrid({

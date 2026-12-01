@@ -909,7 +909,7 @@ namespace HouseKeeping.Controllers
             ViewBag.RoomTypeList = listrt;
             List<BusinessDateModel> businessDateModel = PropertyUtils.ConvertToList<BusinessDateModel>(BusinessDateBO.Instance.FindAll());
             ViewBag.BusinessDate = businessDateModel[0].BusinessDate;
-            return View();
+            return PartialView(); // mở dạng popup (openOnHome)
         }
         [HttpGet]
         public IActionResult HouseStatusData(DateTime datebunisess, string roomtype, string zone)
@@ -2436,7 +2436,7 @@ namespace HouseKeeping.Controllers
 
             List<FloorModel> listfloor = PropertyUtils.ConvertToList<FloorModel>(FloorBO.Instance.FindAll());
             ViewBag.FloorList = listfloor;
-            return View();
+            return PartialView(); // mở dạng popup trên màn đang đứng (openTaskAssignment)
         }
 
         [HttpGet]

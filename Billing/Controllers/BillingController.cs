@@ -837,8 +837,35 @@ namespace Billing.Controllers
                     return Json(new { code = 1, msg = $"Could not find Folio. Please check Folio" });
 
                 }
-                int shiftID = int.Parse(Request.Form["shiftID"].ToString());
+                // Settlement (Interim Bill / Early Departure): server tự lấy đúng số dư folio làm số tiền
+                // và không bắt đăng nhập ca; chưa có ca trên trình duyệt thì lấy ca đang mở của người dùng
+                bool settleFolio = Request.Form["settleFolio"] == "1";
+                int shiftID;
                 string shiftName = Request.Form["shiftName"].ToString();
+                decimal amount;
+                if (settleFolio)
+                {
+                    if (!int.TryParse(Request.Form["shiftID"].ToString(), out shiftID) || shiftID <= 0)
+                    {
+                        int.TryParse(Request.Form["userID"].ToString(), out int shiftUserID);
+                        DataTable openShift = TextUtils.Select(
+                            $"SELECT TOP 1 ID, UserName FROM Shift WITH (NOLOCK) WHERE UserID = {shiftUserID} AND Status = 0 ORDER BY ID DESC");
+                        shiftID = openShift.Rows.Count > 0 ? Convert.ToInt32(openShift.Rows[0]["ID"]) : 0;
+                        shiftName = openShift.Rows.Count > 0 ? openShift.Rows[0]["UserName"].ToString() ?? "" : "";
+                    }
+                    DataTable due = TextUtils.Select($"SELECT ISNULL(dbo.getBalanceOfFolio({folio[0].ID}, 'VND'), 0)");
+                    amount = Convert.ToDecimal(due.Rows[0][0]);
+                    if (amount == 0)
+                    {
+                        pt.RollBack();
+                        return Json(new { code = 1, msg = "This folio has no VND balance to settle." });
+                    }
+                }
+                else
+                {
+                    shiftID = int.Parse(Request.Form["shiftID"].ToString());
+                    amount = decimal.Parse(Request.Form["amount"].ToString());
+                }
 
                 TransactionsModel trans = (TransactionsModel)TransactionsBO.Instance.FindByPrimaryKey(transID);
                 string invoiceNo = (FolioDetailBO.GetTopInvoiceNo() + 1).ToString();
@@ -876,13 +903,13 @@ namespace Billing.Controllers
 
                 folioDetail.IsSplit = false;
                 folioDetail.Quantity = 1;
-                folioDetail.Price = 0 - decimal.Parse(Request.Form["amount"].ToString());
-                folioDetail.Amount = 0 - decimal.Parse(Request.Form["amount"].ToString());
+                folioDetail.Price = 0 - amount;
+                folioDetail.Amount = 0 - amount;
                 folioDetail.CurrencyID = folioDetail.CurrencyMaster = "VND";
-                folioDetail.AmountMaster = 0 - decimal.Parse(Request.Form["amount"].ToString());
+                folioDetail.AmountMaster = 0 - amount;
                 folioDetail.Description = trans.Description;
-                folioDetail.AmountBeforeTax = folioDetail.AmountMasterBeforeTax = 0 - decimal.Parse(Request.Form["amount"].ToString());
-                folioDetail.AmountGross = folioDetail.AmountMasterGross = 0 - decimal.Parse(Request.Form["amount"].ToString());
+                folioDetail.AmountBeforeTax = folioDetail.AmountMasterBeforeTax = 0 - amount;
+                folioDetail.AmountGross = folioDetail.AmountMasterGross = 0 - amount;
                 folioDetail.RoomType = "";
                 folioDetail.RoomTypeID = 0;
                 folioDetail.UserInsertID = folioDetail.UserUpdateID = int.Parse(Request.Form["userID"].ToString());
