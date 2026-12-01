@@ -4675,7 +4675,8 @@ namespace HouseKeeping.Controllers
         {
             try
             {
-                string sql = @"SELECT  [Room Status] = [dbo].[fnGetHkpStatus](r.HKStatusID),z.Code, r.* FROM Room r WITH (NOLOCK) left JOIN Zone z WITH (NOLOCK) ON r.ZoneID = z.ID WHERE r.HKStatusID IN (1,2,3,4)";
+                // Bỏ phòng ảo (loại DMR, mã lưu trên phòng là "xxx"): không phải phòng khách nên không cần buồng phòng
+                string sql = @"SELECT  [Room Status] = [dbo].[fnGetHkpStatus](r.HKStatusID),z.Code, r.* FROM Room r WITH (NOLOCK) left JOIN Zone z WITH (NOLOCK) ON r.ZoneID = z.ID WHERE r.HKStatusID IN (1,2,3,4) AND NOT EXISTS (SELECT 1 FROM RoomType t WITH (NOLOCK) WHERE t.ID = r.RoomTypeID AND t.IsPseudo = 1)";
 
 
 
