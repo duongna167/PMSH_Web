@@ -815,6 +815,9 @@ namespace NightAudit.Controllers
         {
             DataRow dr_RoomType;
             string rt = "";
+            // WinForms nạp bảng này một lần ở đầu Run Night Audit; trên web mỗi bước là một request riêng
+            // (controller mới) nên phải tự nạp, nếu không mã giao dịch của package bị rỗng và post lỗi giữa chừng
+            dt_RoomType ??= TextUtils.Select("Select * From RoomType with (nolock)");
             dr_RoomType = GetDataRow(dt_RoomType, "ID", _RoomTypeID);
             if (dr_RoomType != null)
             {
