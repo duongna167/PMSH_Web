@@ -233,9 +233,9 @@ namespace Reservation.Services.Implements
 
             UpdateRoomStatus(context.AssignedRoomId, pt);
             EnsureMainGuestFolio(reservation, context.ReservationId, pt);
-            TransferDepositForMainGuest(reservation, context.ReservationId, pt);
+            TransferDepositForMainGuest(reservation, context.ReservationId, context.UserId, pt);
             UpsertReservationOption(context.ReservationId, pt);
-            UpdateMasterFolioIfNeeded(reservation, pt);
+            UpdateMasterFolioIfNeeded(reservation, context.UserId, pt);
             TextUtils.InsertActivityLog("Reservation", context.ReservationId, "Status", "DUE IN", "CHECKED IN", "");
             ReservationUtil.IF_GI(reservation, context.ReservationId, pt);
         }
@@ -254,7 +254,7 @@ namespace Reservation.Services.Implements
                 pt.UpdateCommand(sqlRS);
 
                 EnsureSharerFolio(sharerReservationId, context.Reservation.ConfirmationNo, pt);
-                TransferDepositForSharer(context.Reservation.ConfirmationNo, sharerReservationId, sharerProfileId, sharerName, pt);
+                TransferDepositForSharer(context.Reservation.ConfirmationNo, sharerReservationId, sharerProfileId, sharerName, context.UserId, pt);
                 UpsertReservationOption(sharerReservationId, pt);
                 TextUtils.InsertActivityLog("Reservation", sharerReservationId, "Status", "DUE IN", "CHECKED IN", "");
                 ReservationUtil.IF_GI(null, sharerReservationId, pt);
@@ -305,9 +305,9 @@ namespace Reservation.Services.Implements
         {
             UpdateRoomStatus(context.AssignedRoomId, pt);
             EnsureMainGuestFolio(context.Reservation, context.ReservationId, pt);
-            TransferDepositForMainGuest(context.Reservation, context.ReservationId, pt);
+            TransferDepositForMainGuest(context.Reservation, context.ReservationId, context.UserId, pt);
             UpsertReservationOption(context.ReservationId, pt);
-            UpdateMasterFolioIfNeeded(context.Reservation, pt);
+            UpdateMasterFolioIfNeeded(context.Reservation, context.UserId, pt);
             TextUtils.InsertActivityLog("Reservation", context.ReservationId, "Status", "DUE IN", "CHECKED IN", "");
             ReservationUtil.IF_GI(context.Reservation, context.ReservationId, pt);
         }
@@ -333,7 +333,7 @@ namespace Reservation.Services.Implements
                 pt.UpdateCommand(sqlRRS);
 
                 EnsureSharerFolio(sharerReservationId, reservation.ConfirmationNo, pt);
-                TransferDepositForSharer(reservation.ConfirmationNo, sharerReservationId, sharerProfileId, sharerName, pt);
+                TransferDepositForSharer(reservation.ConfirmationNo, sharerReservationId, sharerProfileId, sharerName, context.UserId, pt);
                 UpsertReservationOption(sharerReservationId, pt);
                 TextUtils.InsertActivityLog("Reservation", sharerReservationId, "Status", "DUE IN", "CHECKED IN", "");
                 ReservationUtil.IF_GI(null, sharerReservationId, pt);
@@ -372,12 +372,12 @@ namespace Reservation.Services.Implements
             ReservationBO.CopyTbReservationPackage(context.OriginalReservationId, context.ReservationId, context.UserId, pt);
             ReservationBO.CopyTbReservationFixedCharge(context.OriginalReservationId, context.ReservationId, context.UserId, pt);
             UpdateRoomStatus(context.AssignedRoomId, pt);
-            TransferDepositForMainGuest(context.Reservation, context.ReservationId, pt);
+            TransferDepositForMainGuest(context.Reservation, context.ReservationId, context.UserId, pt);
             pt.DeleteByAttribute("ReservationAmountByCurrency", "ReservationID", context.ReservationId.ToString());
             ReservationBO.GetAmountByCurrency(context.ReservationId, context.UserId, pt);
             ReservationUtil.CreateReservationGroup(context.ReservationId, context.Reservation.ConfirmationNo, context.UserId, "", pt);
             UpsertReservationOption(context.ReservationId, pt);
-            UpdateMasterFolioIfNeeded(context.Reservation, pt);
+            UpdateMasterFolioIfNeeded(context.Reservation, context.UserId, pt);
             TextUtils.InsertActivityLog("Reservation", context.ReservationId, "Status", "DUE IN", "CHECKED IN", "");
             ReservationUtil.IF_GI(context.Reservation, context.ReservationId, pt);
             context.ResultMessage = "Split reservation and check in completed successfully.";
@@ -539,16 +539,16 @@ namespace Reservation.Services.Implements
             }
         }
 
-        private static void TransferDepositForMainGuest(ReservationModel reservation, int reservationId, ProcessTransactions pt)
+        private static void TransferDepositForMainGuest(ReservationModel reservation, int reservationId, int userId, ProcessTransactions pt)
         {
             string err = string.Empty;
-            CasheringUtils.TranferDeposit(pt, reservation.ConfirmationNo, reservationId, reservation.ProfileIndividualId, reservation.LastName, ref err);
+            CasheringUtils.TranferDeposit(pt, reservation.ConfirmationNo, reservationId, reservation.ProfileIndividualId, reservation.LastName, ref err, userId);
         }
 
-        private static void TransferDepositForSharer(string confirmationNo, int reservationId, int profileId, string name, ProcessTransactions pt)
+        private static void TransferDepositForSharer(string confirmationNo, int reservationId, int profileId, string name, int userId, ProcessTransactions pt)
         {
             string err = string.Empty;
-            CasheringUtils.TranferDeposit(pt, confirmationNo, reservationId, profileId, name, ref err);
+            CasheringUtils.TranferDeposit(pt, confirmationNo, reservationId, profileId, name, ref err, userId);
         }
 
         private static void UpsertReservationOption(int reservationId, ProcessTransactions pt)
@@ -572,10 +572,10 @@ namespace Reservation.Services.Implements
             }
         }
 
-        private static void UpdateMasterFolioIfNeeded(ReservationModel reservation, ProcessTransactions pt)
+        private static void UpdateMasterFolioIfNeeded(ReservationModel reservation, int userId, ProcessTransactions pt)
         {
             if (reservation.MainGuest == true && (reservation.ProfileAgentId > 0 || reservation.ProfileCompanyId > 0))
-                CheckInUtil.CheckInMasterFolio(reservation.ConfirmationNo, pt);
+                CheckInUtil.CheckInMasterFolio(reservation.ConfirmationNo, pt, userId);
         }
 
         private static CheckInResponse BuildSuccessResponse(CheckInContext context)

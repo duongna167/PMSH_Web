@@ -303,9 +303,13 @@ app.MapHub<TagScanHub>("/tagScanHub");
 app.UseHttpsRedirection();
 app.UseResponseCompression(); // ??t sau UseStaticFiles v� tr??c UseRouting
 app.UseRouting();
+// Đặt trước UseSession để việc hỏi trạng thái định kỳ không kéo dài phiên đăng nhập
+app.Use(WebApp.Infrastructure.NightAuditLock.StatusEndpoint);
 app.UseSession();
 app.UseAuthentication();
 app.UseAuthorization();
+// Đang chạy Night Audit thì chặn thao tác của mọi người khác
+app.Use(WebApp.Infrastructure.NightAuditLock.Enforce);
 
 // Property administration is reserved for the login names configured by oneS.
 // Keep this server-side check in addition to hiding the menu so direct URL/API

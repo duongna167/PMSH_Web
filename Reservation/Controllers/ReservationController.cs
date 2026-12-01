@@ -3241,7 +3241,27 @@ namespace Reservation.Controllers
                 TextUtils.FillValues(activityLog, oldData, reservation);
                 ActivityLogBO.Instance.Insert(activityLog);
 
-                pt.CommitTransaction();
+                #region chuyển deposit vào billing (giống check-in đoàn và WinForms)
+                try
+                {
+                    string depositError = "";
+                    CasheringUtils.TranferDeposit(pt, reservation.ConfirmationNo, reservation.ID,
+                        reservation.ProfileIndividualId, reservation.LastName, ref depositError, userID);
+
+                    // Booking công ty / đại lý: folio tổng (master) và deposit đóng trên master
+                    if (reservation.MainGuest && (reservation.ProfileAgentId > 0 || reservation.ProfileCompanyId > 0))
+                        CheckInUtil.CheckInMasterFolio(reservation.ConfirmationNo, pt, userID);
+
+                    pt.CommitTransaction();
+                }
+                catch (Exception ex)
+                {
+                    // Khách đã check-in rồi, chỉ phần chuyển deposit bị hủy: phải báo rõ để xử lý
+                    pt.RollBack();
+                    return Json(new { code = 1, msg = "Checked in, but the deposit was NOT transferred to billing: " + ex.Message });
+                }
+                #endregion
+
                 return Json(new { code = 0, msg = $"Check-in success! Room: {room?.RoomNo}" });
             }
             catch (Exception ex)

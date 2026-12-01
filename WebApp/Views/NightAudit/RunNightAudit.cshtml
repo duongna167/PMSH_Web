@@ -363,7 +363,17 @@
     function setStatus(id, status) {
         $('#' + id).empty();
         $('#' + id).text(status);
-        $('#' + id).addClass(status === 'Success' ? 'status-success' : 'status-fail');
+        // Bỏ màu của lần chạy trước, nếu không ô từng Fail sẽ vẫn đỏ dù lần này Success
+        $('#' + id).removeClass('status-success status-fail')
+            .addClass(status === 'Success' ? 'status-success' : 'status-fail');
+    }
+
+    // Xóa kết quả của lần chạy trước trước khi chạy lại
+    function resetSteps() {
+        for (let i = 1; i <= totalTasks; i++) {
+            $(`#timeBegin${i}, #timeEnd${i}, #process${i}, #status${i}`).text('...');
+            $(`#status${i}`).removeClass('status-success status-fail');
+        }
     }
 
     function getCurrentTime() {
@@ -413,6 +423,7 @@
             $('#start').prop('disabled', false);
             return;
         }
+        resetSteps();
         showProgressOverlay();
         updateProgress(1, 'System Checking');
         const startTime1 = getCurrentTime();

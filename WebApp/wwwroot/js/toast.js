@@ -119,6 +119,8 @@ const ToastUI = (function () {
         const rawTitle = String(title ?? "").trim();
         if (!settings.keepSuccess && (isSuccess === true || /^success$/i.test(rawTitle))) return;
         if (!message) return;
+        // Yêu cầu bị chặn do đang chạy Night Audit: chỉ giữ cảnh báo vàng, bỏ thông báo lỗi đỏ của màn gọi
+        if (Date.now() - (window.pmshNightAuditBlockedAt || 0) < 1500 && !/^warning$/i.test(rawTitle)) return;
 
         if ($('.pmsh-msg-center').length === 0) {
             $('body').append('<div class="pmsh-msg-center"></div>');

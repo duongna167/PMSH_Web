@@ -6,7 +6,7 @@ namespace BaseBusiness.util
 {
     public class CheckInUtil
     {
-        public static void CheckInMasterFolio(string ConfirmationNo, ProcessTransactions pt)
+        public static void CheckInMasterFolio(string ConfirmationNo, ProcessTransactions pt, int userID = 0)
         {
             DataTable _dt = pt.Select("SELECT ID, ProfileAgentID, AgentName, ProfileCompanyID, CompanyName FROM Reservation WITH (NOLOCK) WHERE ConfirmationNo = '" + ConfirmationNo + "' AND ReservationNo = 0 AND Status NOT IN (1,2,6) ");
             if (_dt.Rows.Count > 0)
@@ -48,7 +48,7 @@ namespace BaseBusiness.util
 
                         //Transfer Deposit for mater
                         string err = "";
-                        CasheringUtils.TranferDeposit(pt, ConfirmationNo, RsvID, ProfileID, ProfileName, ref err);
+                        CasheringUtils.TranferDeposit(pt, ConfirmationNo, RsvID, ProfileID, ProfileName, ref err, userID);
                     }
                     //CSS(17.01.2012)
                     //If is not exits
@@ -82,7 +82,7 @@ namespace BaseBusiness.util
 
                             //Transfer Deposit for mater
                             string err = "";
-                            CasheringUtils.TranferDeposit(pt, ConfirmationNo, RsvID, ProfileID, ProfileName, ref err);
+                            CasheringUtils.TranferDeposit(pt, ConfirmationNo, RsvID, ProfileID, ProfileName, ref err, userID);
                         }
                     }
                 }
