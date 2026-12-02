@@ -145,15 +145,17 @@ namespace Report.Controllers
                 && !SessionHasFunction("rpt_ViewReport"))
                 return Redirect("/Home/Index?denied=1");
 
-            if (name.Equals("RoomOccupancyChart", StringComparison.OrdinalIgnoreCase)
-                || name.Equals("RevenueByChart", StringComparison.OrdinalIgnoreCase))
+            if (name.Equals("RoomOccupancyChart", StringComparison.OrdinalIgnoreCase))
             {
-                ViewBag.ZoneList = PropertyUtils.ConvertToList<ZoneModel>(ZoneBO.Instance.FindAll());
-                ViewBag.RoomTypeList = PropertyUtils.ConvertToList<RoomTypeModel>(RoomTypeBO.Instance.FindAll());
+                BindLookups("zone");
+            }
+            else if (name.Equals("RevenueByChart", StringComparison.OrdinalIgnoreCase))
+            {
+                BindLookups("zone", "roomType");
             }
             else if (name.Equals("ReservationCancellationChart", StringComparison.OrdinalIgnoreCase))
             {
-                ViewBag.ComList = PropertyUtils.ConvertToList<CommentModel>(CommentBO.Instance.FindAll());
+                BindLookups("comment");
             }
 
             ViewBag.ReportTitle = ChartReportTitles[name];
@@ -1057,6 +1059,103 @@ namespace Report.Controllers
             //report.RequestParameters = false;
 
             //     return PartialView("_ReportViewerPartial", report);
+        }
+
+        [HttpGet]
+        public IActionResult RoomOccupancyChartData(DateTime fromDate, DateTime toDate, string zone)
+        {
+            try
+            {
+                zone ??= "";
+                DataTable dataTable = _iReportService.RoomOccupancyChartData(fromDate, toDate, zone);
+                if (dataTable == null || dataTable.Rows.Count == 0)
+                    return Json(new { categories = Array.Empty<string>(), series = Array.Empty<object>() });
+
+                var fieldMap = new (string col, string name)[]
+                {
+                    ("Vac Ro", "VacRo"),
+                    ("Res Ro", "ResRo"),
+                    ("Non Deduct Ro", "NonDeductRo"),
+                    ("Alt Ro", "AltRo"),
+                    ("Tota Ro1", "TotaRo1"),
+                    ("A Ro", "ARo"),
+                    ("Dep Ro", "DepRo"),
+                    ("OOO", "OOO"),
+                    ("Tota Ro2", "TotaRo2"),
+                };
+
+                var grouped = dataTable.AsEnumerable()
+                    .GroupBy(r =>
+                    {
+                        var month = ColStr(r, "MonthDisplay");
+                        return string.IsNullOrWhiteSpace(month) ? ColStr(r, "MonthGroup") : month;
+                    })
+                    .ToList();
+
+                var categories = grouped.Select(g => g.Key).ToList();
+                var series = fieldMap.Select(f => new
+                {
+                    name = f.name,
+                    data = grouped.Select(g => (object)Math.Round(g.Sum(r => ColDec(r, f.col)))).ToList()
+                }).ToList();
+
+                return Json(new { categories, series });
+            }
+            catch (Exception ex)
+            {
+                return Json(new { error = ex.Message });
+            }
+        }
+
+        [HttpGet]
+        public IActionResult RevenueReportChartData(DateTime fromDate, int type)
+        {
+            try
+            {
+                if (fromDate < new DateTime(1753, 1, 1))
+                    fromDate = DateTime.Today;
+
+                DataTable dataTable = _iReportService.RevenueReportChartData(fromDate, type);
+                DataRow row = (dataTable != null && dataTable.Rows.Count > 0) ? dataTable.Rows[0] : null;
+                return Json(new
+                {
+                    amountBeForeTax = ColDec(row, "AmountBeForeTax"),
+                    amountGross = ColDec(row, "AmountGross"),
+                    amountBeforeTaxM = ColDec(row, "AmountBeforeTaxM"),
+                    amountGrossM = ColDec(row, "AmountGrossM"),
+                    amountBeforeTaxY = ColDec(row, "AmountBeforeTaxY"),
+                    amountGrossY = ColDec(row, "AmountGrossY")
+                });
+            }
+            catch (Exception ex)
+            {
+                return Json(new { error = ex.Message });
+            }
+        }
+
+        [HttpGet]
+        public IActionResult RevenueDetailChartData(DateTime fromDate, DateTime toDate)
+        {
+            try
+            {
+                DataTable dataTable = _iReportService.RevenueDetailData(fromDate, toDate);
+                if (dataTable == null || dataTable.Rows.Count == 0)
+                    return Json(Array.Empty<object>());
+
+                var result = dataTable.AsEnumerable()
+                    .GroupBy(r => ColStr(r, "GroupCode"))
+                    .Select(g => new
+                    {
+                        groupCode = g.Key,
+                        amount = g.Sum(r => ColDec(r, "Amount"))
+                    })
+                    .ToList();
+                return Json(result);
+            }
+            catch (Exception ex)
+            {
+                return Json(new { error = ex.Message });
+            }
         }
 
         [HttpGet]

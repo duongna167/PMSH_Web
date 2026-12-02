@@ -1321,6 +1321,23 @@
         if (window.scrollY || window.scrollX) window.scrollTo(0, 0);
     }
 
+    function initLoadedReportDates(root) {
+        if (!root) return;
+        if (typeof window.initDateInputs === 'function') window.initDateInputs(root);
+        var fill = function () {
+            if (typeof window.reloadBusinessDate === 'function') window.reloadBusinessDate();
+            var iso = window.dateSystem || (window.dateTimeSystem && String(window.dateTimeSystem).split('T')[0]);
+            if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return;
+            if (!window.UI || typeof UI.setHiddenDate !== 'function') return;
+            $(root).find('[data-date-input][business-date]').each(function () {
+                var name = $(this).attr('data-name') || $(this).data('name');
+                var hidden = $(this).find('input[type=hidden]').val();
+                if (name && !hidden) UI.setHiddenDate(name, iso);
+            });
+        };
+        Promise.resolve(window.businessDateReady || null).then(fill);
+    }
+
     window._pmshReportXhrs = window._pmshReportXhrs || [];
     $(document).ajaxSend(function (e, xhr, settings) {
         var url = (settings && settings.url) || "";
@@ -1364,6 +1381,11 @@
                     window.closeAllDatepickers(null);
                 }
                 $('#reportContainer').html(result);
+                $(result).filter('script').each(function () {
+                    if (this.src) return;
+                    $.globalEval(this.text || this.textContent || this.innerHTML || '');
+                });
+                initLoadedReportDates(document.getElementById('reportContainer'));
                 document.querySelector('.report-page > .function_wrapper').scrollTop = 0;
                 layoutReportFilters(document.getElementById('reportContainer'));
                 pinReportMenuScroll();

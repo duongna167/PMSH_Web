@@ -79,27 +79,23 @@
     <div class="d-flex align-items-center gap-2 mb-1 chart-filter-row" style="border: 1px solid #ced4da; border-radius: 6px; padding: 8px;">
         <div class="d-flex align-items-center me-3">
             <label class="me-2 mb-0">From Date:</label>
-            <input type="date" id="fromDate" name="fromDate" class="form-control form-control-sm w-auto" />
+            <div data-date-input data-format="DD/MM/YYYY" data-name="fromDate" style="min-width:140px;">
+                <input type="text" class="date-ui form-control form-control-sm" placeholder="dd/mm/yyyy" autocomplete="off" />
+            </div>
         </div>
         <div class="d-flex align-items-center me-3">
             <label class="me-2 mb-0">To Date:</label>
-            <input type="date" id="toDate" name="toDate" class="form-control form-control-sm w-auto" />
+            <div data-date-input business-date data-format="DD/MM/YYYY" data-name="toDate" style="min-width:140px;">
+                <input type="text" class="date-ui form-control form-control-sm" placeholder="dd/mm/yyyy" autocomplete="off" />
+            </div>
         </div>
         <div class="d-flex align-items-center me-3">
             <label class="me-2 mb-0">Zone:</label>
             <select id="zone" name="zone" class="form-control form-control-sm report-dd">
-                        <option value="">--All--</option>
+                        <option value="" selected>--All--</option>
                 @foreach (var item in zoneList)
                 {
-
-                    if (item == zoneList[0])
-                    {
-                        <option value="@item.Code" selected>@item.Code</option>
-                    }
-                    else
-                    {
-                        <option value="@item.Code">@item.Code</option>
-                    }
+                    <option value="@item.Code">@item.Code</option>
                 }
             </select>
         </div>
@@ -111,154 +107,62 @@
     <div id="highchartBar" class="report-chart-body"></div>
 </div>
 
-<!-- Spinner loading -->
-<div id="loadingSpinner" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%, -50%); z-index:1000;">
+<div class="rpt-chart-spinner" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%, -50%); z-index:1000;">
     <i class="fa-solid fa-spinner fa-spin"></i>
 </div>
 
 <script>
-    function formatDate(date) {
-        let year = date.getFullYear();
-        let month = (date.getMonth() + 1).toString().padStart(2, '0');
-        let day = date.getDate().toString().padStart(2, '0');
-        return `${year}-${month}-${day}`;
-    }
-
     $(document).ready(function () {
         document.getElementById("reportTitle").innerText = '@ViewBag.ReportTitle';
-        getBusinessDate();
-    });
-    function getBusinessDate() {
-        return $.ajax({
-            url: '/Reservation/GetBusinessDate',
-            type: 'get',
-            dataType: 'json',
-            crossDomain: false,
-            headers: {
-                "X-CSRF-TOKEN-HEADERNAME": jQuery("input[name='__RequestVerificationToken']").val()
-            },
-            success: function (result) {
-                var businessDate = new Date(result);
-                var toDateStr = businessDate.toISOString().split('T')[0];
-                $('#toDate').val(toDateStr);
-                var fromDate = new Date(businessDate);
-                fromDate.setMonth(fromDate.getMonth() - 1);
-                var fromDateStr = fromDate.toISOString().split('T')[0];
-                $('#fromDate').val(fromDateStr);
-            },
-            error: function (xhr, statusText, err) {
-                if (xhr.status === 401) {
-                    sessionTimeout();
-                }
-            }
-        });
-    }
-
-
-    function initializeTomSelects() {
-        const selectors = ["#zone"];
-
-            for (const id of selectors) {
-                const el = document.querySelector(id);
-                if (!el) continue;
-
-                // Nếu đã khởi tạo rồi thì destroy
-                if (el.tomselect) el.tomselect.destroy();
-
-                const ts = new TomSelect(el, {
-                    plugins: ['remove_button'],
-                    create: false,
-                    maxItems: null,
-                    allowEmptyOption: true,
-                    placeholder: '',
-                    persist: false,
-                    render: {
-                        option: function (data, escape) {
-                            return `<div>${escape(data.text)}</div>`;
-                        }
-                    }
-                });
-
-            }
+        if (typeof window.initDateInputs === 'function') {
+            window.initDateInputs(document.getElementById('reportContainer') || document);
         }
-   $(document).off("click", "#btnPrint").on("click", "#btnPrint", function () {
-        $("#loadingSpinner").show();
-        $.ajax({
-            url: '/Report/RoomOccupancyReport',
+        var ready = window.businessDateReady || Promise.resolve();
+        ready.then(function () {
+            var toIso = $('input[type=hidden][name="toDate"]').val();
+            if (!toIso) return;
+            var p = toIso.split('-');
+            var from = new Date(parseInt(p[0], 10), parseInt(p[1], 10) - 1, parseInt(p[2], 10));
+            from.setMonth(from.getMonth() - 1);
+            if (window.UI && typeof UI.setHiddenDate === 'function') UI.setHiddenDate('fromDate', from);
+        });
+    });
+
+    $(document).off("click", "#btnPrint").on("click", "#btnPrint", function () {
+        const fromDate = (window.rptChartReadDate && window.rptChartReadDate('fromDate')) || $('#fromDate').val();
+        const toDate = (window.rptChartReadDate && window.rptChartReadDate('toDate')) || $('#toDate').val();
+        if (!fromDate || !toDate) {
+            alert("Vui lòng chọn From Date và To Date.");
+            return;
+        }
+        if (fromDate > toDate) {
+            alert("From Date không được lớn hơn To Date.");
+            return;
+        }
+        var req = window.rptChartRequest || $.ajax;
+        req({
+            url: '/Report/RoomOccupancyChartData',
             type: 'GET',
             data: {
-                fromDate: $("#fromDate").val(),
-                toDate: $("#toDate").val(),
+                fromDate: fromDate,
+                toDate: toDate,
                 zone: ($("#zone").val() || ""),
             },
             headers: {
                 "X-CSRF-TOKEN-HEADERNAME": jQuery("input[name='__RequestVerificationToken']").val()
             },
-        success: function (result) {
-        const groupedData = prepareRoomOccupancyGroupedData(result);
-        renderRoomOccupancyGroupedBarChart(groupedData);
-        $("#loadingSpinner").hide();
-    },
-
+            success: function (result) {
+                if (!result || result.error) {
+                    alert((result && result.error) || "Không thể tải báo cáo.");
+                    return;
+                }
+                renderRoomOccupancyGroupedBarChart(result);
+            },
             error: function () {
                 alert("Không thể tải báo cáo.");
-                $("#loadingSpinner").hide();
             }
         });
     });
-
-       function prepareRoomOccupancyGroupedData(data) {
-        const grouped = {};
-
-        data.forEach(item => {
-            const month = item.monthDisplay;
-            if (!grouped[month]) {
-                grouped[month] = {
-                    VacRo: 0, ResRo: 0, NonDeductRo: 0, AltRo: 0,
-                    TotaRo1: 0, ARo: 0, DepRo: 0, OOO: 0, TotaRo2: 0, PT: 0,
-                    count: 0
-                };
-            }
-
-            grouped[month].VacRo += parseFloat(item.vacRo ?? 0);
-            grouped[month].ResRo += parseFloat(item.resRo ?? 0);
-            grouped[month].NonDeductRo += parseFloat(item.nonDeductRo ?? 0);
-            grouped[month].AltRo += parseFloat(item.altRo ?? 0);
-            grouped[month].TotaRo1 += parseFloat(item.totaRo1 ?? 0);
-            grouped[month].ARo += parseFloat(item.aRo ?? 0);
-            grouped[month].DepRo += parseFloat(item.depRo ?? 0);
-            grouped[month].OOO += parseFloat(item.ooo ?? 0);
-            grouped[month].TotaRo2 += parseFloat(item.totaRo2 ?? 0);
-            grouped[month].PT += parseFloat(item.pt ?? 0);
-            grouped[month].count++;
-        });
-
-        // Tính trung bình
-        const months = Object.keys(grouped);
-        const result = {
-            categories: months,
-            series: []
-        };
-
-        const fields = ["VacRo", "ResRo", "NonDeductRo", "AltRo", "TotaRo1", "ARo", "DepRo", "OOO", "TotaRo2"];
-        fields.forEach(field => {
-            result.series.push({
-                name: field,
-                    data: months.map(month => {
-                    const val = grouped[month][field] / 1; 
-                    return Math.round(val); 
-                })
-            });
-        });
-
-        return result;
-    }
-
-    function average(arr, field) {
-        const valid = arr.filter(x => x[field] != null);
-        if (valid.length === 0) return 0;
-        return valid.reduce((sum, x) => sum + x[field], 0) / valid.length;
-    }
 
        function renderRoomOccupancyGroupedBarChart(groupedData) {
         Highcharts.chart('highchartBar', {

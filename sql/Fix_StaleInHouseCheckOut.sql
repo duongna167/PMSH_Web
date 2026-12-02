@@ -31,11 +31,16 @@ SET XACT_ABORT ON;
 
 DECLARE @Apply          bit          = 0;      -- 0: xem trước, 1: ghi vào DB
 DECLARE @ConfirmationNo nvarchar(50) = NULL;   -- NULL: tất cả booking đủ điều kiện
+/* 0: chỉ booking "sạch" (số dư 0, không giao dịch/deposit).
+   1: check out TẤT CẢ booking đã quá ngày đi, kể cả booking có số dư/giao dịch/deposit.
+      Ở chế độ 1: KHÔNG sửa số dư, KHÔNG đóng folio còn số dư (folio còn nợ/dư vẫn mở để kế toán xử lý sau);
+      chỉ đóng folio có số dư = 0. Sao lưu vào bảng Bak_StaleCO_20261202_Full_*. */
+DECLARE @IncludeWithBalance bit = 0;
 DECLARE @UserID         int          = (SELECT TOP 1 ID FROM dbo.Users WHERE LoginName = N'ones');
 DECLARE @UserName       nvarchar(50) = N'ones';
 
 DECLARE @BusDate date = (SELECT TOP 1 BusinessDate FROM dbo.BusinessDate);
-SELECT @BusDate AS BusinessDate, @Apply AS Apply;
+SELECT @BusDate AS BusinessDate, @Apply AS Apply, @IncludeWithBalance AS IncludeWithBalance;
 
 /* Booking đang ở nhưng không có dòng giá của ngày nghiệp vụ (cùng điều kiện cảnh báo Night Audit) */
 IF OBJECT_ID('tempdb..#nr') IS NOT NULL DROP TABLE #nr;
@@ -69,8 +74,9 @@ SELECT ID, ConfirmationNo, RoomID, RoomNo, LastName, Status, MainGuest, ArrivalD
 INTO #elig
 FROM #chk
 WHERE IsOverdue = 1 AND RoomID > 0
-  AND BalanceVND = 0 AND BalanceUSD = 0
-  AND HasPostings = 0 AND HasDeposit = 0 AND HasAdvanceBill = 0 AND FolioHasBalance = 0;
+  AND (@IncludeWithBalance = 1
+       OR (BalanceVND = 0 AND BalanceUSD = 0
+           AND HasPostings = 0 AND HasDeposit = 0 AND HasAdvanceBill = 0 AND FolioHasBalance = 0));
 
 /* ---------- XEM TRƯỚC ---------- */
 SELECT N'SE CHECK OUT' AS KetQua, ConfirmationNo, RoomNo, LastName, Status, MainGuest,
@@ -105,9 +111,9 @@ BEGIN
     BEGIN
         PRINT N'Không có booking nào đủ điều kiện.';
     END
-    ELSE IF OBJECT_ID('dbo.Bak_StaleCO_20261202_Reservation') IS NOT NULL
+    ELSE IF OBJECT_ID('dbo.' + CASE WHEN @IncludeWithBalance = 1 THEN N'Bak_StaleCO_20261202_Full_Reservation' ELSE N'Bak_StaleCO_20261202_Reservation' END) IS NOT NULL
     BEGIN
-        RAISERROR(N'Bảng sao lưu Bak_StaleCO_20261202_* đã tồn tại (đã chạy rồi). Đổi tên hoặc xóa chúng trước khi chạy lại.', 16, 1);
+        RAISERROR(N'Bảng sao lưu của chế độ này đã tồn tại (đã chạy rồi). Đổi tên hoặc xóa chúng trước khi chạy lại.', 16, 1);
     END
     ELSE
     BEGIN
@@ -124,24 +130,37 @@ BEGIN
                             AND r.ID NOT IN (SELECT ID FROM #elig));
 
         /* Sao lưu trước khi sửa */
-        SELECT * INTO dbo.Bak_StaleCO_20261202_Reservation FROM dbo.Reservation WHERE ID IN (SELECT ID FROM #elig);
-        SELECT * INTO dbo.Bak_StaleCO_20261202_Folio       FROM dbo.Folio       WHERE ReservationID IN (SELECT ID FROM #elig);
-        SELECT * INTO dbo.Bak_StaleCO_20261202_Room        FROM dbo.Room        WHERE ID IN (SELECT RoomID FROM #rooms);
+        IF @IncludeWithBalance = 1
+        BEGIN
+            SELECT * INTO dbo.Bak_StaleCO_20261202_Full_Reservation FROM dbo.Reservation WHERE ID IN (SELECT ID FROM #elig);
+            SELECT * INTO dbo.Bak_StaleCO_20261202_Full_Folio       FROM dbo.Folio       WHERE ReservationID IN (SELECT ID FROM #elig);
+            SELECT * INTO dbo.Bak_StaleCO_20261202_Full_Room        FROM dbo.Room        WHERE ID IN (SELECT RoomID FROM #rooms);
+        END
+        ELSE
+        BEGIN
+            SELECT * INTO dbo.Bak_StaleCO_20261202_Reservation FROM dbo.Reservation WHERE ID IN (SELECT ID FROM #elig);
+            SELECT * INTO dbo.Bak_StaleCO_20261202_Folio       FROM dbo.Folio       WHERE ReservationID IN (SELECT ID FROM #elig);
+            SELECT * INTO dbo.Bak_StaleCO_20261202_Room        FROM dbo.Room        WHERE ID IN (SELECT RoomID FROM #rooms);
+        END
 
         /* Check out: giữ nguyên ngày đi thật */
         UPDATE r
            SET r.Status = 2,
                r.CheckOutDate = r.DepartureDate,
-               r.BalanceVND = 0, r.BalanceUSD = 0,
+               r.BalanceVND = CASE WHEN @IncludeWithBalance = 1 THEN r.BalanceVND ELSE 0 END,   -- chế độ 1: giữ nguyên số dư
+               r.BalanceUSD = CASE WHEN @IncludeWithBalance = 1 THEN r.BalanceUSD ELSE 0 END,
                r.UserUpdateID = @UserID, r.UpdateDate = GETDATE()
         FROM dbo.Reservation r
         WHERE r.ID IN (SELECT ID FROM #elig) AND r.Status IN (1, 6);
         DECLARE @nRsv int = @@ROWCOUNT;
 
+        /* Chỉ đóng folio có số dư = 0; folio còn nợ/dư vẫn mở để kế toán xử lý */
         UPDATE f
            SET f.Status = 1, f.UserUpdateID = @UserID, f.UpdateDate = GETDATE()
         FROM dbo.Folio f
-        WHERE f.ReservationID IN (SELECT ID FROM #elig) AND f.Status = 0;
+        WHERE f.ReservationID IN (SELECT ID FROM #elig) AND f.Status = 0
+          AND ISNULL(dbo.getBalanceOfFolio(f.ID, 'VND'), 0) = 0
+          AND ISNULL(dbo.getBalanceOfFolio(f.ID, 'USD'), 0) = 0;
         DECLARE @nFolio int = @@ROWCOUNT;
 
         INSERT INTO dbo.ActivityLog (TableName, ObjectID, UserID, UserName, ChangeDate, [Change], OldValue, NewValue, Description)

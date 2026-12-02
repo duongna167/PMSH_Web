@@ -40,40 +40,46 @@
         margin-right: .5rem !important;
     }
 
-    .chart-filter-box {
-        overflow-x: hidden;
-        display: grid;
-        grid-template-columns: auto auto auto auto auto 1fr;
-        column-gap: 8px;
-        row-gap: 8px;
-        align-items: center;
+    .rbc-box {
+        overflow-x: auto;
+        padding: 8px;
+        border: 1px solid #ced4da;
+        border-radius: 6px;
     }
 
-    .chart-filter-box > .fw-bold {
-        margin: 0;
-        white-space: nowrap;
-    }
-
-    .chart-filter-box > .revby-lbl {
-        margin: 0;
-        white-space: nowrap;
-        justify-self: end;
-    }
-
-    .chart-filter-box > .revby-search {
+    .rbc-row {
         display: flex;
-        flex-wrap: wrap;
+        flex-wrap: nowrap;
         align-items: center;
-        gap: 8px 16px;
-        min-width: 0;
-        margin: 0;
+        gap: 8px 12px;
+        min-height: 28px;
     }
 
-    .sticky-header select {
+    .rbc-row + .rbc-row {
+        margin-top: 8px;
+    }
+
+    .rbc-row > label,
+    .rbc-row .rbc-lbl {
+        margin: 0;
+        white-space: nowrap;
+        flex-shrink: 0;
+    }
+
+    .rbc-box [data-date-input] {
+        width: 140px;
+        min-width: 140px;
+        max-width: 140px;
+        flex-shrink: 0;
+    }
+
+    .rbc-box select {
         width: auto !important;
         min-width: 108px;
+        max-width: 220px;
         padding-right: 28px !important;
         white-space: nowrap;
+        flex-shrink: 0;
     }
 
 
@@ -83,48 +89,54 @@
     <div class="mb-1">
         <button  id="btnPrint" class="mui-button mui-button-new">View</button>
     </div>
-    <div class="chart-filter-box mb-1" style="border: 1px solid #ced4da; border-radius: 6px; padding: 8px;">
-        <label class="fw-bold">Date Range:</label>
-        <label class="revby-lbl">From:</label>
-        <input type="date" id="fromDate" class="form-control form-control-sm w-auto" />
-        <label class="revby-lbl">To:</label>
-        <input type="date" id="toDate" class="form-control form-control-sm w-auto" />
-        <span></span>
-
-        <label class="fw-bold">Filter:</label>
-        <label class="revby-lbl">Room Type:</label>
-        <select id="roomType" class="form-control form-control-sm report-dd">
-            <option value="">--All--</option>
-            @foreach (var rt in rtList)
-            {
-                if (rt == rtList[0])
+    <div class="rbc-box mb-1">
+        <div class="rbc-row">
+            <label class="fw-bold">Date Range:</label>
+            <label class="rbc-lbl">From:</label>
+            <div data-date-input business-date data-format="DD/MM/YYYY" data-name="fromDate">
+                <input type="text" class="date-ui form-control form-control-sm" placeholder="dd/mm/yyyy" autocomplete="off" />
+            </div>
+            <label class="rbc-lbl">To:</label>
+            <div data-date-input business-date data-format="DD/MM/YYYY" data-name="toDate">
+                <input type="text" class="date-ui form-control form-control-sm" placeholder="dd/mm/yyyy" autocomplete="off" />
+            </div>
+        </div>
+        <div class="rbc-row">
+            <label class="fw-bold">Filter:</label>
+            <label class="rbc-lbl">Room Type:</label>
+            <select id="roomType" class="form-control form-control-sm report-dd">
+                <option value="">--All--</option>
+                @foreach (var rt in rtList)
                 {
-                    <option value="@rt.Code" selected>@rt.Code</option>
+                    if (rt == rtList[0])
+                    {
+                        <option value="@rt.Code" selected>@rt.Code</option>
+                    }
+                    else
+                    {
+                        <option value="@rt.Code">@rt.Code</option>
+                    }
                 }
-                else
+            </select>
+            <label class="rbc-lbl">Zone:</label>
+            <select id="zone" class="form-control form-control-sm report-dd">
+                <option value="">--All--</option>
+                @foreach (var item in zoneList)
                 {
-                    <option value="@rt.Code">@rt.Code</option>
+                    if (item == zoneList[0])
+                    {
+                        <option value="@item.Code" selected>@item.Code</option>
+                    }
+                    else
+                    {
+                        <option value="@item.Code">@item.Code</option>
+                    }
                 }
-            }
-        </select>
-        <label class="revby-lbl">Zone:</label>
-        <select id="zone" class="form-control form-control-sm report-dd">
-            <option value="">--All--</option>
-            @foreach (var item in zoneList)
-            {
-                if (item == zoneList[0])
-                {
-                    <option value="@item.Code" selected>@item.Code</option>
-                }
-                else
-                {
-                    <option value="@item.Code">@item.Code</option>
-                }
-            }
-        </select>
-        <div class="revby-search">
-            <label class="fw-bold mb-0">Search Criteria:</label>
-            <label class="mb-0">Reservation:</label>
+            </select>
+        </div>
+        <div class="rbc-row">
+            <label class="fw-bold">Search Criteria:</label>
+            <label class="rbc-lbl">Reservation:</label>
             <select id="reservation" class="form-control form-control-sm w-auto">
                 <option value="0">All Reservation</option>
                 <option value="1">Reservation with Block</option>
@@ -135,7 +147,7 @@
                 <option value="6">Reservation with Menber</option>
                 <option value="7">Reservation with VIP</option>
             </select>
-            <label class="mb-0">Sort Order:</label>
+            <label class="rbc-lbl">Sort Order:</label>
             <select id="sortOrder" class="form-control form-control-sm w-auto">
                 <option value="1">Folio No</option>
                 <option value="0">Alphabetical</option>
@@ -165,27 +177,10 @@
     }
 
     $(document).ready(function () {
-      getBusinessDate();
+        if (typeof window.initDateInputs === 'function') {
+            window.initDateInputs(document.getElementById('reportContainer') || document);
+        }
     });
-    function getBusinessDate() {
-        return $.ajax({
-            url: '/Reservation/GetBusinessDate',
-            type: 'get',
-            dataType: 'json',
-            crossDomain: false,
-            headers: { "X-CSRF-TOKEN-HEADERNAME": jQuery("input[name='__RequestVerificationToken']").val() },
-            success: function (result) {
-                const fromDateStr = result.split('T')[0];
-                $('#fromDate').val(fromDateStr);
-                $('#toDate').val(fromDateStr);
-            },
-            error: function (xhr, statusText, err) {
-                if (xhr.status == 401) {
-                    sessionTimeout();
-                }
-            }
-        });
-    }
 
     function initializeTomSelects() {
         const selectors = ["#roomType","#zone"];
@@ -218,8 +213,8 @@
             url: '/Report/ReveunueByData',
             type: 'GET',
             data: {
-                fromDate: $("#fromDate").val(),
-                toDate: $("#toDate").val(),
+                fromDate: (window.rptChartReadDate && window.rptChartReadDate('fromDate')) || $('#fromDate').val(),
+                toDate: (window.rptChartReadDate && window.rptChartReadDate('toDate')) || $('#toDate').val(),
                 reservation: $("#reservation").val(),
                 roomType: ($("#roomType").val() || ""),
                 zone: ($("#zone").val() || ""),

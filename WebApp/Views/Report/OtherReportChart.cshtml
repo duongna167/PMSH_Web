@@ -402,7 +402,7 @@
         padding-left: 0;
     }
 </style>
-<div id="loadingSpinner" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%, -50%); z-index:1000;">
+<div id="chartPageSpinner" class="rpt-chart-spinner" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%, -50%); z-index:1000;">
     <i class="fa-solid fa-spinner fa-spin"></i>
 </div>
 <div class="content_wrapper row report-page">
@@ -1280,14 +1280,65 @@
     }
 
     var reportMenuScrollY = 0;
+    var reportLoadXhr = null;
+
     function pinReportMenuScroll() {
         var menu = document.querySelector('.report-menu-body');
         if (menu) menu.scrollTop = reportMenuScrollY;
         if (window.scrollY || window.scrollX) window.scrollTo(0, 0);
     }
 
+    function hideChartSpinners() {
+        window._rptChartSeq = (window._rptChartSeq || 0) + 1;
+        $('.rpt-chart-spinner, #loadingSpinner, #chartPageSpinner').hide();
+        if (window._rptChartDataXhr && window._rptChartDataXhr.readyState !== 4) {
+            window._rptChartDataXhr.abort();
+        }
+        window._rptChartDataXhr = null;
+    }
+
+    window.rptChartReadDate = function (name) {
+        var iso = ($('input[type=hidden][name="' + name + '"]').val() || '').trim();
+        if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso;
+        var text = ($('[data-date-input][data-name="' + name + '"] .date-ui').val() || '').trim();
+        var m = text.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})$/);
+        if (!m) return '';
+        var year = parseInt(m[3], 10);
+        if (year < 100) year += 2000;
+        return year + '-' + String(m[2]).padStart(2, '0') + '-' + String(m[1]).padStart(2, '0');
+    };
+
+    window.rptChartRequest = function (options) {
+        if (window._rptChartDataXhr && window._rptChartDataXhr.readyState !== 4) {
+            window._rptChartDataXhr.abort();
+        }
+        var seq = (window._rptChartSeq = (window._rptChartSeq || 0) + 1);
+        var $spin = $('#reportContainer .rpt-chart-spinner');
+        if ($spin.length) $spin.show();
+        else $('#chartPageSpinner').show();
+        var userComplete = options.complete;
+        var userError = options.error;
+        options.complete = function (xhr, status) {
+            if (window._rptChartSeq === seq) {
+                $('.rpt-chart-spinner, #loadingSpinner, #chartPageSpinner').hide();
+                window._rptChartDataXhr = null;
+            }
+            if (typeof userComplete === 'function') userComplete(xhr, status);
+        };
+        options.error = function (xhr, status, err) {
+            if (status === 'abort') return;
+            if (typeof userError === 'function') userError(xhr, status, err);
+        };
+        window._rptChartDataXhr = $.ajax(options);
+        return window._rptChartDataXhr;
+    };
+
      function loadReport(reportName, title) {
-         $.ajax({
+         if (reportLoadXhr && reportLoadXhr.readyState !== 4) {
+             reportLoadXhr.abort();
+         }
+         hideChartSpinners();
+         reportLoadXhr = $.ajax({
              url: '/Report/LoadReport',
              type: 'GET',
              data: { reportName: reportName, title: title },
@@ -1298,6 +1349,7 @@
                  } else if (typeof window.closeAllDatepickers === 'function') {
                      window.closeAllDatepickers(null);
                  }
+                 hideChartSpinners();
                  $('#reportContainer').html(result);
 
                  // Thực thi script nếu có
@@ -1305,6 +1357,14 @@
                      if (this.src) return;
                      $.globalEval(this.text || this.textContent || this.innerHTML || '');
                  });
+                if (typeof window.initDateInputs === 'function') {
+                    window.initDateInputs(document.getElementById('reportContainer'));
+                }
+                if (typeof window.reloadBusinessDate === 'function') {
+                    Promise.resolve(window.businessDateReady || null).then(function () {
+                        window.reloadBusinessDate();
+                    });
+                }
                 layoutReportFilters(document.getElementById('reportContainer'));
                 pinReportMenuScroll();
                 requestAnimationFrame(function () {
@@ -1316,7 +1376,9 @@
                     pinReportMenuScroll();
                 }, 50);
              },
-             error: function () {
+             error: function (xhr, status) {
+                 if (status === 'abort') return;
+                 hideChartSpinners();
                  alert('Lỗi khi tải báo cáo!');
              }
          });
