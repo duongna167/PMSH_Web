@@ -1,4 +1,4 @@
-@using DevExpress.XtraReports.UI
+﻿@using DevExpress.XtraReports.UI
 @*
     For more information on enabling MVC for empty projects, visit https://go.microsoft.com/fwlink/?LinkID=397860
 *@
@@ -165,6 +165,44 @@
         align-items: center;
     }
 
+    #ttsr_addModal .ttsr-add-form,
+    #ttsr_chgModal .ttsr-chg-form {
+        display: grid;
+        grid-template-columns: 90px 1fr;
+        column-gap: 10px;
+        row-gap: 8px;
+        align-items: center;
+    }
+
+    #ttsr_addModal .ttsr-add-form > label {
+        margin: 0;
+        text-align: right;
+    }
+
+    #ttsr_addModal .ttsr-add-title {
+        background: #404040;
+        color: #fff;
+        padding: 6px 10px;
+        font-weight: 600;
+    }
+
+    #ttsr_chgModal fieldset {
+        border: 1px solid #ccc;
+        border-radius: 4px;
+        padding: 8px 12px 12px;
+        margin-bottom: 10px;
+    }
+
+    #ttsr_chgModal legend {
+        float: none;
+        width: auto;
+        font-size: 14px;
+        font-weight: 600;
+        color: maroon;
+        padding: 0 6px;
+        margin: 0;
+    }
+
     #ttsr_moveModal .ttsr-move-grid > label {
         margin: 0;
         text-align: right;
@@ -191,11 +229,11 @@
                     <div class="ttsr-toolbar">
                         <button id="ttsr_btnPrint" class="mui-button mui-button-new" type="button">View</button>
                         <button id="ttsr_btnCheckAll" class="mui-button mui-button-advance" type="button">Check All</button>
-                        <button id="ttsr_btnChange" class="mui-button mui-button-edit" type="button" disabled
-                                title="Chưa triển khai: cần tài liệu WinForms của nút Change">Change</button>
+                        <button id="ttsr_btnChange" class="mui-button mui-button-edit" type="button"
+                                title="Change Room Status / Time In - Out">Change</button>
                         <button id="ttsr_btnMove" class="mui-button mui-button-option" type="button">Move</button>
-                        <button id="ttsr_btnAdd" class="mui-button mui-button-new" type="button" disabled
-                                title="Chưa triển khai: cần tài liệu WinForms của nút Add">Add</button>
+                        <button id="ttsr_btnAdd" class="mui-button mui-button-new" type="button"
+                                title="Add Item to Tasksheet">Add</button>
                         <button id="ttsr_btnResv" class="mui-button mui-button-search" type="button">Resv</button>
                         <button id="ttsr_btnDetail" class="mui-button mui-button-card" type="button">Detail</button>
                         <button id="ttsr_btnDailytasksheet" class="mui-button mui-button-profile" type="button">Daily</button>
@@ -295,6 +333,105 @@
                     <label>Task Sheet</label>
                     <select id="ttsr_moveTarget" class="form-select form-select-sm"></select>
                 </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- =========================
+     ADD: thêm facility vào tasksheet (frmTurndownFacilityCode)
+     ========================= -->
+<div class="modal fade" id="ttsr_addModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title">Adding Facility Code to Tasksheet</h6>
+            </div>
+            <div class="modal-body">
+                <div class="d-flex gap-2 mb-3">
+                    <button id="ttsr_addOk" class="mui-button mui-button-new" type="button" style="flex:0 0 110px;">OK</button>
+                    <button class="mui-button mui-button-edit" type="button" data-bs-dismiss="modal" style="flex:0 0 110px;">Close</button>
+                </div>
+                <div class="row g-3">
+                    <div class="col-lg-6">
+                        <div class="ttsr-add-title mb-2">Information</div>
+                        <div class="ttsr-add-form mb-2">
+                            <label>Task sheet</label>
+                            <input type="text" id="ttsr_addTasksheet" class="form-control form-control-sm" readonly />
+                            <label>Facility</label>
+                            <div class="d-flex gap-2">
+                                <input type="text" id="ttsr_addFacCode" class="form-control form-control-sm" style="max-width:90px;" readonly />
+                                <input type="text" id="ttsr_addFacDesc" class="form-control form-control-sm" readonly />
+                            </div>
+                            <label>Quantity</label>
+                            <input type="number" id="ttsr_addQty" class="form-control form-control-sm" style="max-width:90px;" min="1" value="1" />
+                            <label>Description</label>
+                            <input type="text" id="ttsr_addDesc" class="form-control form-control-sm" />
+                        </div>
+                        <div class="mb-2">
+                            <a href="#" id="ttsr_addFacLink" class="me-4">Add Facility</a>
+                            <a href="#" id="ttsr_addClearLink" class="text-danger">Clear Posted</a>
+                        </div>
+                        <div class="ttsr-add-title mb-2">Facility Detail</div>
+                        <div id="ttsr_addDetailGrid" style="height:230px;"></div>
+                    </div>
+                    <div class="col-lg-6">
+                        <div class="ttsr-add-title mb-2">Facility Category</div>
+                        <input type="text" id="ttsr_addCatSearch" class="form-control form-control-sm mb-1" placeholder="Search category (Enter)" />
+                        <div id="ttsr_addCatGrid" style="height:170px;"></div>
+                        <div class="ttsr-add-title my-2">Facility Code (double click to select)</div>
+                        <input type="text" id="ttsr_addCodeSearch" class="form-control form-control-sm mb-1" placeholder="Search facility (Enter)" />
+                        <div id="ttsr_addCodeGrid" style="height:210px;"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- =========================
+     CHANGE: đổi Room Status / Time In - Out (frmTurndownChangeStatus)
+     ========================= -->
+<div class="modal fade" id="ttsr_chgModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" style="max-width:520px;">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title">Quick Change Room Status</h6>
+            </div>
+            <div class="modal-body">
+                <div class="d-flex gap-2 mb-3">
+                    <button id="ttsr_chgOk" class="mui-button mui-button-new" type="button" style="flex:0 0 110px;">OK</button>
+                    <button class="mui-button mui-button-edit" type="button" data-bs-dismiss="modal" style="flex:0 0 110px;">Close</button>
+                </div>
+                <fieldset>
+                    <legend><label class="mb-0"><input type="checkbox" id="ttsr_chgStatusChk" checked /> Change Room Status</label></legend>
+                    <div class="ttsr-chg-form">
+                        <label class="mb-0 text-end">Room List</label>
+                        <input type="text" id="ttsr_chgRooms" class="form-control form-control-sm" readonly />
+                        <label class="mb-0 text-end">Change Status to</label>
+                        <select id="ttsr_chgStatus" class="form-select form-select-sm">
+                            <option value="1">Clean Non - Checked</option>
+                            <option value="2">Dirty</option>
+                            <option value="3">Pickup</option>
+                            <option value="4">Clean</option>
+                        </select>
+                    </div>
+                </fieldset>
+                <fieldset>
+                    <legend><label class="mb-0"><input type="checkbox" id="ttsr_chgTimeChk" /> Change Time In - Out</label></legend>
+                    <div class="ttsr-chg-form">
+                        <label class="mb-0 text-end">Time In</label>
+                        <div class="d-flex align-items-center gap-2">
+                            <input type="time" id="ttsr_chgTimeIn" class="form-control form-control-sm" style="max-width:130px;" disabled />
+                            <input type="checkbox" id="ttsr_chgTimeInChk" disabled />
+                        </div>
+                        <label class="mb-0 text-end">Time Out</label>
+                        <div class="d-flex align-items-center gap-2">
+                            <input type="time" id="ttsr_chgTimeOut" class="form-control form-control-sm" style="max-width:130px;" disabled />
+                            <input type="checkbox" id="ttsr_chgTimeOutChk" disabled />
+                        </div>
+                    </div>
+                </fieldset>
             </div>
         </div>
     </div>
@@ -681,16 +818,9 @@
             });
 
             $(document).off("click", "#ttsr_btnDailytasksheet").on("click", "#ttsr_btnDailytasksheet", function () {
-                $("#ttsr_loadingSpinner").css("display", "flex");
-                const modalEl = document.getElementById("ttsr_modal");
-                const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
-
-                modal.hide(); // đóng modal trước
-
-                // chờ bootstrap remove backdrop xong rồi mới open
-                $(modalEl).one("hidden.bs.modal", function () {
-                    window.openRoomAttendentDailyWorksheet();
-                });
+                // Daily Worksheet đang mở ở lớp dưới thì quay lại nó; chưa mở thì mở chồng lên để Close còn quay về đây
+                if ($('#radw_modal.show').length) $('#ttsr_modal').modal('hide');
+                else window.openRoomAttendentDailyWorksheet();
             });
 
             $(document).off("click", "#ttsr_btnExportExcel").on("click", "#ttsr_btnExportExcel", function () {
@@ -933,6 +1063,212 @@
                         if (xhr && xhr.status === 401) { sessionTimeout(); return; }
                         showToast("Error", (xhr.responseJSON && xhr.responseJSON.error) ? xhr.responseJSON.error : "Cannot move rooms.", false);
                     });
+            });
+
+            // ===== Dòng đang làm việc: các dòng tick, nếu không có thì dòng đang đứng (giống CountItem của WinForms) =====
+            self.getTargetRows = function () {
+                if (self.selectedRows.length) return self.selectedRows;
+                return self.focusedRow ? [self.focusedRow] : [];
+            };
+            const ttsrCsrf = function () { return { "X-CSRF-TOKEN-HEADERNAME": jQuery("input[name='__RequestVerificationToken']").val() }; };
+            const ttsrErr = function (xhr, fallback) {
+                if (xhr && xhr.status === 401) { sessionTimeout(); return; }
+                showToast("Error", (xhr && xhr.responseJSON && (xhr.responseJSON.error || xhr.responseJSON.message)) || fallback, false);
+            };
+
+            // ===== Add: thêm facility vào tasksheet (frmTurndownFacilityCode) =====
+            self.addRows = [];
+            self.addItems = [];
+            self.addFacId = 0;
+            self.addCatId = 0;
+            self.addDetailRow = null;
+
+            self.renderAddDetail = function () {
+                if (self.gridAddDetail) { self.gridAddDetail.dispose(); self.gridAddDetail = null; }
+                $("#ttsr_addDetailGrid").empty();
+                self.gridAddDetail = $("#ttsr_addDetailGrid").dxDataGrid({
+                    dataSource: self.addItems, keyExpr: "facilityID", showBorders: true, noDataText: "No data",
+                    selection: { mode: "single" }, columnAutoWidth: true,
+                    columns: [
+                        { dataField: "facilityID", caption: "ID", width: 50 },
+                        { dataField: "code", caption: "Code", width: 70 },
+                        { dataField: "description", caption: "Name" },
+                        { dataField: "quantity", caption: "Qty", width: 60, alignment: "center" },
+                        { dataField: "tDescription", caption: "Description" }
+                    ],
+                    onSelectionChanged: function (e) { self.addDetailRow = (e.selectedRowsData || [])[0] || null; }
+                }).dxDataGrid("instance");
+            };
+            self.loadAddCodes = function () {
+                $.get("/HouseKeeping/TurndownFacilityCodes", { categoryId: self.addCatId || 0, name: $("#ttsr_addCodeSearch").val() })
+                    .done(function (data) {
+                        self.addFacId = 0; $("#ttsr_addFacCode").val(""); $("#ttsr_addFacDesc").val("");
+                        $("#ttsr_addCodeGrid").dxDataGrid("instance").option("dataSource", Array.isArray(data) ? data : []);
+                    })
+                    .fail(function (xhr) { ttsrErr(xhr, "Cannot load facility codes."); });
+            };
+            self.loadAddCategories = function () {
+                $.get("/HouseKeeping/TurndownFacilityCategories", { name: $("#ttsr_addCatSearch").val() })
+                    .done(function (data) {
+                        const grid = $("#ttsr_addCatGrid").dxDataGrid("instance");
+                        grid.option("dataSource", Array.isArray(data) ? data : []);
+                        if (Array.isArray(data) && data.length) {
+                            self.addCatId = data[0].facilityCategoryID;
+                            grid.option("focusedRowKey", self.addCatId);
+                            self.loadAddCodes();
+                        }
+                    })
+                    .fail(function (xhr) { ttsrErr(xhr, "Cannot load facility categories."); });
+            };
+
+            $(document).off("click", "#ttsr_btnAdd").on("click", "#ttsr_btnAdd", function () {
+                const rows = self.getTargetRows();
+                if (!rows.length) { showToast("Warning", "Please select a row first!", false); return; }
+                self.addRows = rows;
+                self.addItems = [];
+                self.addFacId = 0;
+                self.addDetailRow = null;
+                $("#ttsr_addTasksheet").val("T." + rows.map(r => r.tasksheetDetailID).join(",") + " - R." + rows.map(r => r.roomNo).join(","));
+                $("#ttsr_addFacCode,#ttsr_addFacDesc,#ttsr_addDesc,#ttsr_addCatSearch,#ttsr_addCodeSearch").val("");
+                $("#ttsr_addQty").val(1);
+                const modalEl = document.getElementById("ttsr_addModal");
+                $(modalEl).off("shown.bs.modal.ttsradd").one("shown.bs.modal.ttsradd", function () {
+                    self.renderAddDetail();
+                    $("#ttsr_addCatGrid").dxDataGrid({
+                        dataSource: [], keyExpr: "facilityCategoryID", showBorders: true, noDataText: "No data",
+                        focusedRowEnabled: true, columnAutoWidth: true,
+                        columns: [
+                            { dataField: "facilityCategoryID", caption: "ID", width: 50 },
+                            { dataField: "code", caption: "Code", width: 70 },
+                            { dataField: "name", caption: "Name" }
+                        ],
+                        onRowClick: function (e) {
+                            if (e.rowType === "data") { self.addCatId = e.data.facilityCategoryID; self.loadAddCodes(); }
+                        }
+                    });
+                    $("#ttsr_addCodeGrid").dxDataGrid({
+                        dataSource: [], keyExpr: "facilityID", showBorders: true, noDataText: "No data",
+                        columnAutoWidth: true,
+                        columns: [
+                            { dataField: "facilityID", caption: "ID", width: 50 },
+                            { dataField: "code", caption: "Code", width: 70 },
+                            { dataField: "description", caption: "Name" }
+                        ],
+                        onRowDblClick: function (e) {
+                            self.addFacId = e.data.facilityID;
+                            $("#ttsr_addFacCode").val(e.data.code || "");
+                            $("#ttsr_addFacDesc").val(e.data.description || "");
+                        }
+                    });
+                    self.loadAddCategories();
+                });
+                bootstrap.Modal.getOrCreateInstance(modalEl, { backdrop: "static" }).show();
+            });
+
+            $(document).off("keydown", "#ttsr_addCatSearch").on("keydown", "#ttsr_addCatSearch", function (e) { if (e.key === "Enter") self.loadAddCategories(); });
+            $(document).off("keydown", "#ttsr_addCodeSearch").on("keydown", "#ttsr_addCodeSearch", function (e) { if (e.key === "Enter") self.loadAddCodes(); });
+
+            // Add Facility: đưa vào lưới Facility Detail (trùng facility thì cộng dồn số lượng)
+            $(document).off("click", "#ttsr_addFacLink").on("click", "#ttsr_addFacLink", function (e) {
+                e.preventDefault();
+                const qty = parseInt($("#ttsr_addQty").val(), 10) || 0;
+                if (!$("#ttsr_addFacCode").val().trim() || !self.addFacId) { showToast("Warning", "Facility code can not be blank.", false); return; }
+                if (qty <= 0) { showToast("Warning", "Quantity is greater than 0.", false); return; }
+                const desc = $("#ttsr_addDesc").val().trim();
+                const exist = self.addItems.find(x => x.facilityID === self.addFacId);
+                if (exist) { exist.quantity += qty; exist.tDescription = desc; }
+                else self.addItems.push({ facilityID: self.addFacId, code: $("#ttsr_addFacCode").val(), description: $("#ttsr_addFacDesc").val(), quantity: qty, tDescription: desc });
+                self.renderAddDetail();
+                self.addFacId = 0;
+                $("#ttsr_addFacCode,#ttsr_addFacDesc,#ttsr_addDesc").val("");
+                $("#ttsr_addQty").val(1);
+            });
+            $(document).off("click", "#ttsr_addClearLink").on("click", "#ttsr_addClearLink", function (e) {
+                e.preventDefault();
+                if (!self.addDetailRow) return;
+                self.addItems = self.addItems.filter(x => x.facilityID !== self.addDetailRow.facilityID);
+                self.addDetailRow = null;
+                self.renderAddDetail();
+            });
+            $(document).off("click", "#ttsr_addOk").on("click", "#ttsr_addOk", function () {
+                if (!self.addItems.length) { showToast("Warning", "Please add facility to grid Facility Detail.", false); return; }
+                $.ajax({
+                    url: "/HouseKeeping/TurndownAddFacility", type: "POST", headers: ttsrCsrf(),
+                    data: {
+                        tasksheetDetailIds: self.addRows.map(r => r.tasksheetDetailID).join(","),
+                        facilityIds: self.addItems.map(x => x.facilityID).join(","),
+                        quantities: self.addItems.map(x => x.quantity).join(",")
+                    }
+                }).done(function (res) {
+                    if (res && res.success) {
+                        showToast("Success", res.message, true);
+                        bootstrap.Modal.getOrCreateInstance(document.getElementById("ttsr_addModal")).hide();
+                    } else showToast("Error", (res && res.message) || "Cannot add facility.", false);
+                }).fail(function (xhr) { ttsrErr(xhr, "Cannot add facility."); });
+            });
+
+            // ===== Change: đổi Room Status / Time In - Out (frmTurndownChangeStatus) =====
+            self.chgRows = [];
+            const ttsrChgSync = function () {
+                const on = $("#ttsr_chgTimeChk").prop("checked");
+                $("#ttsr_chgTimeInChk,#ttsr_chgTimeOutChk").prop("disabled", !on);
+                if (!on) $("#ttsr_chgTimeInChk,#ttsr_chgTimeOutChk").prop("checked", false);
+                $("#ttsr_chgTimeIn").prop("disabled", !($("#ttsr_chgTimeInChk").prop("checked")));
+                $("#ttsr_chgTimeOut").prop("disabled", !($("#ttsr_chgTimeOutChk").prop("checked")));
+                $("#ttsr_chgStatus").prop("disabled", !$("#ttsr_chgStatusChk").prop("checked"));
+            };
+            $(document).off("click", "#ttsr_btnChange").on("click", "#ttsr_btnChange", function () {
+                const rows = self.getTargetRows();
+                if (!rows.length) { showToast("Warning", "Please select a row first!", false); return; }
+                self.chgRows = rows;
+                const now = new Date();
+                const hhmm = String(now.getHours()).padStart(2, "0") + ":" + String(now.getMinutes()).padStart(2, "0");
+                $("#ttsr_chgRooms").val(rows.map(r => r.roomNo).join(","));
+                $("#ttsr_chgStatusChk").prop("checked", true);
+                $("#ttsr_chgStatus").val("1");
+                $("#ttsr_chgTimeChk,#ttsr_chgTimeInChk,#ttsr_chgTimeOutChk").prop("checked", false);
+                $("#ttsr_chgTimeIn,#ttsr_chgTimeOut").val(hhmm);
+                ttsrChgSync();
+                bootstrap.Modal.getOrCreateInstance(document.getElementById("ttsr_chgModal"), { backdrop: "static" }).show();
+            });
+            $(document).off("change", "#ttsr_chgStatusChk,#ttsr_chgTimeInChk,#ttsr_chgTimeOutChk").on("change", "#ttsr_chgStatusChk,#ttsr_chgTimeInChk,#ttsr_chgTimeOutChk", ttsrChgSync);
+            $(document).off("change", "#ttsr_chgTimeChk").on("change", "#ttsr_chgTimeChk", function () {
+                ttsrChgSync();
+                if (!this.checked) return;
+                // WinForms hỏi có muốn đổi Room Status không khi bật Change Time In - Out
+                Swal.fire({
+                    title: "Do you want to change Room Status?", icon: "question", showCancelButton: true,
+                    confirmButtonText: "Yes", cancelButtonText: "No", target: document.getElementById("ttsr_chgModal")
+                }).then(function (r) {
+                    $("#ttsr_chgStatusChk").prop("checked", !!r.isConfirmed);
+                    ttsrChgSync();
+                });
+            });
+            $(document).off("click", "#ttsr_chgOk").on("click", "#ttsr_chgOk", function () {
+                const changeStatus = $("#ttsr_chgStatusChk").prop("checked");
+                const changeTime = $("#ttsr_chgTimeChk").prop("checked");
+                if (!changeStatus && !changeTime) { showToast("Warning", "Nothing to change.", false); return; }
+                $.ajax({
+                    url: "/HouseKeeping/TurndownChangeStatus", type: "POST", headers: ttsrCsrf(),
+                    data: {
+                        roomNos: self.chgRows.map(r => r.roomNo).join(","),
+                        roomIds: self.chgRows.map(r => r.roomID).join(","),
+                        oldStatuses: self.chgRows.map(r => r.hkstatusID_color || "").join("|"),
+                        changeStatus: changeStatus,
+                        hkStatusId: parseInt($("#ttsr_chgStatus").val(), 10),
+                        changeTime: changeTime,
+                        changeTimeIn: changeTime && $("#ttsr_chgTimeInChk").prop("checked"),
+                        timeIn: $("#ttsr_chgTimeIn").val(),
+                        changeTimeOut: changeTime && $("#ttsr_chgTimeOutChk").prop("checked"),
+                        timeOut: $("#ttsr_chgTimeOut").val()
+                    }
+                }).done(function (res) {
+                    if (res && res.success) {
+                        showToast("Success", res.message, true);
+                        bootstrap.Modal.getOrCreateInstance(document.getElementById("ttsr_chgModal")).hide();
+                        $("#ttsr_btnPrint").trigger("click");
+                    } else showToast("Error", (res && res.message) || "Cannot change.", false);
+                }).fail(function (xhr) { ttsrErr(xhr, "Cannot change."); });
             });
         },
 

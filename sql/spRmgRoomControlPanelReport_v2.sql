@@ -1,4 +1,4 @@
-/*
+﻿/*
     spRmgRoomControlPanelReport_v2
     Bản tối ưu của spRmgRoomControlPanelReport (Room Control Panel). Procedure cũ giữ nguyên.
 
@@ -10,6 +10,11 @@
       - Đọc đặt phòng một lần vào bảng tạm rồi tính các dòng từ đó.
       - Không ghép @ZoneCode vào câu lệnh SQL (hết SQL injection).
       - Gom theo ngày thật. Bản cũ gom theo chuỗi ngày+tháng+năm nên 1/11 và 11/1 bị cộng chung.
+
+    Cập nhật 01/12/2026:
+      - Ngày không có phát sinh hiện 0 thay vì để trống.
+      - Available Rooms luôn có số (trước đây trống khi ngày đó không có dòng giá).
+      - Cột ngày lấy theo khoảng From - To, không phụ thuộc bảng RoomInventory.
 
     Chạy thử:
       EXEC dbo.spRmgRoomControlPanelReport_v2 '2025-10-30', '2025-11-14', N'A2';
@@ -26,12 +31,17 @@ GO
 --             2. Đọc đặt phòng vào bảng tạm một lần rồi tính các dòng thống kê
 --             3. Không ghép @ZoneCode vào câu lệnh SQL (chặn SQL injection)
 --             4. Sửa lỗi gom ngày: 1/11 và 11/1 không còn bị cộng chung
+-- Người sửa : Việt Anh
+-- Ngày sửa  : 01/12/2026
+-- Nội dung  : 1. Ô không có dữ liệu trả về 0 thay vì NULL (màn hình không còn ô trống)
+--             2. Available Rooms = phòng thực - Out of Order - phòng có khách (0 nếu không có khách)
+--             3. Cột ngày sinh theo khoảng From - To (trước lấy từ RoomInventory)
 -- =============================================
 CREATE PROCEDURE dbo.spRmgRoomControlPanelReport_v2
 (
     @FromDate datetime,
     @ToDate   datetime,
-    @ZoneCode nvarchar(50)
+    @ZoneCode nvarchar(max)
 )
 AS
 BEGIN
@@ -39,7 +49,7 @@ BEGIN
 
     DECLARE @From datetime = CAST(CAST(@FromDate AS date) AS datetime);
     DECLARE @End  datetime = DATEADD(DAY, 1, CAST(CAST(@ToDate AS date) AS datetime));
-    DECLARE @Zones nvarchar(120) = N',' + REPLACE(REPLACE(@ZoneCode, N'''', N''), N' ', N'') + N',';
+    DECLARE @Zones nvarchar(max) = N',' + REPLACE(REPLACE(@ZoneCode, N'''', N''), N' ', N'') + N',';
 
     -- Loại phòng thuộc zone đã chọn
     SELECT ID, ISNULL(CASE WHEN IsPseudo <> 1 THEN 1 ELSE 0 END, 0) AS IsReal
@@ -47,11 +57,11 @@ BEGIN
     FROM dbo.RoomType
     WHERE CHARINDEX(N',' + REPLACE(ZoneCode, N' ', N'') + N',', @Zones) > 0;
 
-    -- Ngày trên cột (lấy theo RoomInventory như bản cũ)
-    SELECT DISTINCT CAST(CAST([Date] AS date) AS datetime) AS d
+    -- Ngày trên cột: mọi ngày trong khoảng đã chọn
+    SELECT TOP (CASE WHEN @End > @From THEN DATEDIFF(DAY, @From, @End) ELSE 0 END)
+           DATEADD(DAY, ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) - 1, @From) AS d
     INTO #Days
-    FROM dbo.RoomInventory
-    WHERE [Date] >= @From AND [Date] < @End;
+    FROM sys.all_objects a CROSS JOIN sys.all_objects b;
 
     DECLARE @Rooms int =
         (SELECT COUNT(a.ID) FROM dbo.Room a WITH (NOLOCK)
@@ -84,7 +94,7 @@ BEGIN
 
     -- Khách đến / đi: đọc bảng Reservation một lần
     SELECT a.ArrivalDate, a.DepartureDate, a.NoOfRoom,
-           a.NoOfAdult + a.NoOfChild + a.NoOfChild1 + a.NoOfChild2 AS Persons
+           ISNULL(a.NoOfAdult, 0) + ISNULL(a.NoOfChild, 0) + ISNULL(a.NoOfChild1, 0) + ISNULL(a.NoOfChild2, 0) AS Persons
     INTO #Resv
     FROM dbo.Reservation a WITH (NOLOCK)
     JOIN #RoomType t ON t.ID = a.RoomTypeID
@@ -136,7 +146,8 @@ BEGIN
     GROUP BY k.d;
 
     -- 16 dòng thống kê
-    SELECT v.Statisticname, v.[Index], k.d AS [Date], CAST(v.Value AS decimal(18, 1)) AS Value
+    -- Ngày không có phát sinh: ghi 0, không để NULL
+    SELECT v.Statisticname, v.[Index], k.d AS [Date], CAST(ISNULL(v.Value, 0) AS decimal(18, 1)) AS Value
     INTO #Result
     FROM #Days k
     JOIN #Blocked x ON x.d = k.d
@@ -156,7 +167,7 @@ BEGIN
         ('Childen In House',       9, r.Children),
         ('Max Occupancy %',       10, CAST(CAST(r.Occupied AS decimal(18, 1)) * 100 / NULLIF(CAST(@Rooms AS decimal(18, 1)), 0) AS decimal(18, 1))),
         ('Min Occupancy %',       11, ISNULL(CAST(CAST(h.Rooms AS decimal(18, 1)) * 100 / NULLIF(CAST(@Rooms AS decimal(18, 1)), 0) AS decimal(18, 1)), 0)),
-        ('Available Rooms',       12, @Rooms - x.OOO - r.Occupied),
+        ('Available Rooms',       12, @Rooms - x.OOO - ISNULL(r.Occupied, 0)),
         ('Out of Order',          13, x.OOO),
         ('Out of Service',        14, x.OOS),
         ('Departure Persons',     15, p.Persons),

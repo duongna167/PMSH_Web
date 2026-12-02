@@ -119,6 +119,8 @@ const ToastUI = (function () {
         const rawTitle = String(title ?? "").trim();
         if (!settings.keepSuccess && (isSuccess === true || /^success$/i.test(rawTitle))) return;
         if (!message) return;
+        // Yêu cầu bị chặn do đang chạy Night Audit: chỉ giữ cảnh báo vàng, bỏ thông báo lỗi đỏ của màn gọi
+        if (Date.now() - (window.pmshNightAuditBlockedAt || 0) < 1500 && !/^warning$/i.test(rawTitle)) return;
 
         if ($('.pmsh-msg-center').length === 0) {
             $('body').append('<div class="pmsh-msg-center"></div>');
@@ -173,7 +175,9 @@ const ToastUI = (function () {
         bsToast.show();
 
         // Đồng bộ thời gian Progress Bar và đóng Toast
-        const duration = settings.duration || 2000;
+        // Vàng cộng thêm 4s, đỏ cộng thêm 6s vào thời gian gốc của nơi gọi (mặc định 2s); loại khác giữ nguyên
+        const extraDurations = { "toast-warning": 4000, "toast-danger": 6000 };
+        const duration = (settings.duration || 2000) + (extraDurations[typeClass] || 0);
 
         setTimeout(() => {
             $progress.css({

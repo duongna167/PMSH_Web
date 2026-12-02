@@ -2630,7 +2630,7 @@ namespace BaseBusiness.util
         /// <param name="ReservationID">ID của Reservation</param>
         /// <param name="err">Thông tin lỗi nếu có phát sinh.</param>
         /// <returns>Boolean</returns>
-        public static bool TranferDeposit(ProcessTransactions pt, string _ConfirmationNo, int _ReservationID, int _ProfileID, string _AccountName, ref string _err)
+        public static bool TranferDeposit(ProcessTransactions pt, string _ConfirmationNo, int _ReservationID, int _ProfileID, string _AccountName, ref string _err, int _UserID = 0)
         {
             #region Kiểm tra điều kiện - Nếu không có khoản Deposit nào thì không tranfer ( return).
             //ArrayList arr = pt.FindByAttribute("DepositPayment", "ReservationID", _ReservationID.ToString());
@@ -2675,6 +2675,19 @@ namespace BaseBusiness.util
                 string _CurrencyLocal = TextUtils.GetMasterCurrency();
                 decimal _Am1 = 0, _Am2 = 0; string _Trans = "";
 
+                #region Người thực hiện và ca đang mở của họ (web không dùng được Global như WinForms)
+                int _ActUserID = _UserID > 0 ? _UserID : Global.UserID;
+                string _ActUserName = Global.UserName;
+                int _ActShiftID = Global.ShiftID;
+                if (_UserID > 0)
+                {
+                    DataTable dtUser = TextUtils.Select("SELECT LoginName FROM Users WITH (NOLOCK) WHERE ID = " + _UserID);
+                    _ActUserName = dtUser.Rows.Count > 0 ? dtUser.Rows[0][0].ToString() ?? "" : "";
+                    DataTable dtShift = TextUtils.Select("SELECT TOP 1 ID FROM Shift WITH (NOLOCK) WHERE Status = 0 AND UserID = " + _UserID + " ORDER BY ID DESC");
+                    _ActShiftID = dtShift.Rows.Count > 0 ? Convert.ToInt32(dtShift.Rows[0][0]) : 0;
+                }
+                #endregion
+
                 for (int i = 0; i < dtDeposit.Rows.Count; i++)
                 {
                     //Transfer to Folio Master 
@@ -2683,7 +2696,7 @@ namespace BaseBusiness.util
                         if (_MasterFolioID == 0)
                             _MasterFolioID = ReservationBO.CreateFolioNoRouting(int.Parse(dtRsv.Rows[0][0].ToString()), -1, pt);
 
-                        GenerateTransDeposit(pt, _MasterFolioID, _SysDate, _BusDate, Global.UserID, Global.UserName, "", Global.ShiftID, 0, "",
+                        GenerateTransDeposit(pt, _MasterFolioID, _SysDate, _BusDate, _ActUserID, _ActUserName, "", _ActShiftID, 0, "",
                             _ConfirmationNo, _ReservationID, _ProfileID, _AccountName, -1, dtDeposit.Rows[i]["TransactionCode"].ToString(), "",
                             dtDeposit.Rows[i]["Reference"].ToString(), dtDeposit.Rows[i]["Supplement"].ToString(),
                             -1 * decimal.Parse(dtDeposit.Rows[i]["Amount"].ToString()), 1, dtDeposit.Rows[i]["CurrencyID"].ToString(), _CurrencyLocal,
@@ -2692,7 +2705,16 @@ namespace BaseBusiness.util
                     //Transfer to Folio Guest
                     else
                     {
-                        GenerateTransDeposit(pt, _FolioID, _SysDate, _BusDate, Global.UserID, Global.UserName, "", Global.ShiftID, 0, "",
+                        // Chưa có folio thì tạo, nếu không khoản deposit bị đánh dấu đã chuyển mà không được post
+                        if (_FolioID == 0)
+                        {
+                            bool _IsMasterRsv = _IsMaster && int.Parse(dtRsv.Rows[0][0].ToString()) == _ReservationID;
+                            if (_IsMasterRsv && _MasterFolioID == 0)
+                                _MasterFolioID = ReservationBO.CreateFolioNoRouting(_ReservationID, -1, pt);
+                            _FolioID = _IsMasterRsv ? _MasterFolioID : ReservationBO.CreateFolioNoRouting(_ReservationID, 1, pt);
+                        }
+
+                        GenerateTransDeposit(pt, _FolioID, _SysDate, _BusDate, _ActUserID, _ActUserName, "", _ActShiftID, 0, "",
                             _ConfirmationNo, _ReservationID, _ProfileID, _AccountName, 1, dtDeposit.Rows[i]["TransactionCode"].ToString(), "",
                             dtDeposit.Rows[i]["Reference"].ToString(), dtDeposit.Rows[i]["Supplement"].ToString(),
                             (-1 * Convert.ToDecimal(dtDeposit.Rows[i]["Amount"].ToString())), 1, dtDeposit.Rows[i]["CurrencyID"].ToString(), _CurrencyLocal,

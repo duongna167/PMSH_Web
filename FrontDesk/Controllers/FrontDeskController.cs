@@ -388,7 +388,7 @@ namespace FrontDesk.Controllers
             ViewBag.RoomClassList = listroclass;
             List<BusinessDateModel> businessDateModel = PropertyUtils.ConvertToList<BusinessDateModel>(BusinessDateBO.Instance.FindAll());
             ViewBag.BusinessDate = businessDateModel[0].BusinessDate;
-            return View();
+            return PartialView(); // mở dạng popup (openOnHome)
         }
 
         [HttpGet]

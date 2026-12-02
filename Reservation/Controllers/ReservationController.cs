@@ -1148,9 +1148,11 @@ namespace Reservation.Controllers
         /// - Tạo mới: insert đủ các đêm. Có rate code không cho sửa giá (IsModify = 0) → giá từng ngày theo rate code.
         /// - Sửa: xoá các ngày nằm ngoài khoảng mới, thêm các ngày còn thiếu, cập nhật các ngày đang có.
         ///   Giá các ngày đang có chỉ ghi đè khi overwriteRate = true (giữ giá từng ngày đã sửa ở Multiple Rate Code).
+        /// - keepBefore (ngày nghiệp vụ): các đêm trước ngày này đã qua Night Audit → giữ nguyên, không xoá/sửa/thêm.
         /// </summary>
-        private void SyncReservationRates(ReservationModel m, int reservationID, int userID, string defaultTranCode, bool isNew, bool overwriteRate)
+        private void SyncReservationRates(ReservationModel m, int reservationID, int userID, string defaultTranCode, bool isNew, bool overwriteRate, DateTime? keepBefore = null)
         {
+            DateTime lockedBefore = keepBefore?.Date ?? DateTime.MinValue;
             DateTime arr = m.ArrivalDate.Date, dep = m.DepartureDate.Date;
             int nights = (dep - arr).Days;
             if (nights <= 0) nights = 1;
@@ -1220,6 +1222,8 @@ namespace Reservation.Controllers
                 {
                     DateTime d = Convert.ToDateTime(row["RateDate"]).Date;
                     int id = Convert.ToInt32(row["ID"]);
+                    // Đêm đã qua (trước ngày nghiệp vụ) → giữ nguyên
+                    if (d < lockedBefore) continue;
                     // Ngoài khoảng ngày ở, hoặc trùng ngày (dư) → xoá
                     if (d < arr || d >= arr.AddDays(nights) || existing.ContainsKey(d))
                         ReservationRateBO.Instance.Delete(id);
@@ -1231,6 +1235,7 @@ namespace Reservation.Controllers
             for (int i = 0; i < nights; i++)
             {
                 DateTime d = arr.AddDays(i);
+                if (d < lockedBefore) continue; // đêm đã qua: không sửa, không thêm
                 if (existing.TryGetValue(d, out int id))
                 {
                     var r = ReservationRateBO.Instance.FindByPrimaryKey(id) as ReservationRateModel;
@@ -2181,6 +2186,8 @@ namespace Reservation.Controllers
                     #endregion
 
                     #region edit reservation rate (WinForm: đồng bộ mỗi đêm 1 dòng theo Arrival/Departure)
+                    // Master (ReservationNo = 0) không tính tiền phòng nên không cần dòng giá
+                    if (reservationModel.ReservationNo != "0")
                     {
                         // Giá chỉ ghi đè các ngày khi người dùng đổi giá / rate code / số người trên form;
                         // nếu không thì giữ giá từng ngày đã sửa ở Multiple Rate Code.
@@ -2194,7 +2201,8 @@ namespace Reservation.Controllers
                             || oldReservationData.NoOfChild != reservationModel.NoOfChild
                             || oldReservationData.NoOfChild1 != reservationModel.NoOfChild1
                             || oldReservationData.NoOfChild2 != reservationModel.NoOfChild2;
-                        SyncReservationRates(reservationModel, reservationModel.ID, int.Parse(F(req.UserId)), configSystems?.KeyValue ?? "", false, rateChanged);
+                        // Chỉ cập nhật các đêm từ ngày nghiệp vụ trở đi; các đêm đã qua Night Audit giữ nguyên
+                        SyncReservationRates(reservationModel, reservationModel.ID, int.Parse(F(req.UserId)), configSystems?.KeyValue ?? "", false, rateChanged, businessDate);
                     }
                     #endregion
 
@@ -3409,7 +3417,27 @@ namespace Reservation.Controllers
                 TextUtils.FillValues(activityLog, oldData, reservation);
                 ActivityLogBO.Instance.Insert(activityLog);
 
-                pt.CommitTransaction();
+                #region chuyển deposit vào billing (giống check-in đoàn và WinForms)
+                try
+                {
+                    string depositError = "";
+                    CasheringUtils.TranferDeposit(pt, reservation.ConfirmationNo, reservation.ID,
+                        reservation.ProfileIndividualId, reservation.LastName, ref depositError, userID);
+
+                    // Booking công ty / đại lý: folio tổng (master) và deposit đóng trên master
+                    if (reservation.MainGuest && (reservation.ProfileAgentId > 0 || reservation.ProfileCompanyId > 0))
+                        CheckInUtil.CheckInMasterFolio(reservation.ConfirmationNo, pt, userID);
+
+                    pt.CommitTransaction();
+                }
+                catch (Exception ex)
+                {
+                    // Khách đã check-in rồi, chỉ phần chuyển deposit bị hủy: phải báo rõ để xử lý
+                    pt.RollBack();
+                    return Json(new { code = 1, msg = "Checked in, but the deposit was NOT transferred to billing: " + ex.Message });
+                }
+                #endregion
+
                 return Json(new { code = 0, msg = $"Check-in success! Room: {room?.RoomNo}" });
             }
             catch (Exception ex)
@@ -4930,7 +4958,12 @@ namespace Reservation.Controllers
                         reservationModel.Lunch = false;
                         reservationModel.FixedMeal = false;
                         reservationModel.VoucherId = "";
-                        ReservationBO.Instance.Insert(reservationModel);
+                        int newRsvId = (int)ReservationBO.Instance.Insert(reservationModel);
+                        #endregion
+
+                        #region lưu reservation rate: mỗi đêm một dòng giá
+                        string rateTransCode = PropertyUtils.ConvertToList<ConfigSystemModel>(ConfigSystemBO.Instance.FindByAttribute("KeyName", "RoomChargeVND")).FirstOrDefault()?.KeyValue ?? "";
+                        NightlyRateSync.Create(reservationModel, newRsvId, rateTransCode, reservationModel.UserInsertId);
                         #endregion
 
                         #region tạo folio detail

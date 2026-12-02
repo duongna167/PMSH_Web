@@ -1,0 +1,284 @@
+@* Billing > Settlement (WinForms: frmCshSettlementOption, BillingUtils, frmAdvanceBill) *@
+<div class="modal fade" id="modalSettlement" data-bs-backdrop="static" tabindex="-1" aria-labelledby="modalSettlementLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" style="max-width: 420px;">
+        <div class="modal-content" style="border: 1px solid #bcbcbc">
+            <div class="modal-header bg-light py-2">
+                <h5 class="modal-title fw-bold" id="modalSettlementLabel">Settlement</h5>
+            </div>
+
+            <div class="modal-body">
+                <div class="py-2 d-flex gap-2">
+                    <button type="button" id="btnSettlementPost" class="mui-button mui-button-search" onclick="runSettlement();">OK</button>
+                    <button type="button" class="mui-button mui-button-clear" data-bs-dismiss="modal">Close</button>
+                </div>
+
+                <div class="d-flex flex-column gap-1 mb-3">
+                    <label class="d-flex align-items-center gap-2">
+                        <input type="radio" name="settlementMode" value="interim" checked> Interim Bill
+                    </label>
+                    <label class="d-flex align-items-center gap-2">
+                        <input type="radio" name="settlementMode" value="early"> Early Departure
+                    </label>
+                    <label class="d-flex align-items-center gap-2">
+                        <input type="radio" name="settlementMode" value="advance"> Advance Bill
+                    </label>
+                </div>
+
+                <div id="advanceBillPanel" class="bg-light p-3 rounded border d-none">
+                    <div class="fw-semibold mb-2">Are you sure to post Advance Bill?</div>
+
+                    <label class="d-flex align-items-center gap-2 mb-2">
+                        <input type="radio" name="advanceBillRange" value="all" checked> Post All
+                    </label>
+                    <div class="d-flex align-items-center gap-2 mb-2">
+                        <label class="d-flex align-items-center gap-2 mb-0 text-nowrap">
+                            <input type="radio" name="advanceBillRange" value="toDate"> Post to date
+                        </label>
+                        <div data-date-input data-format="DD/MM/YYYY" data-name="settlementToDate" style="width: 150px;">
+                            <input type="text" class="date-ui form-control form-control-sm">
+                        </div>
+                    </div>
+                    <div id="advanceBillInfo" class="small text-muted"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    var advanceBillReservationId = 0;
+    var settlementBusy = false;
+
+    function openModalSettlement() {
+        if (idReservation == 0) {
+            showToast('Warning', 'Please choose booking', false);
+            return;
+        }
+        if (Number(reservationStatus) !== 1) {
+            showToast('Warning', 'Settlement is only available for a checked-in booking.', false);
+            return;
+        }
+        advanceBillReservationId = idReservation;
+
+        if (typeof window.initDateInputs === 'function') {
+            window.initDateInputs('#modalSettlement');
+        }
+        $('input[name="settlementMode"][value="interim"]').prop('checked', true);
+        onSettlementModeChanged();
+        $('#modalSettlement').modal('show');
+    }
+
+    function selectedSettlementMode() {
+        return $('input[name="settlementMode"]:checked').val();
+    }
+
+    function onSettlementModeChanged() {
+        const advance = selectedSettlementMode() === 'advance';
+        $('#advanceBillPanel').toggleClass('d-none', !advance);
+        $('#btnSettlementPost').text(advance ? 'Post' : 'OK').prop('disabled', false);
+        if (advance) {
+            $('input[name="advanceBillRange"][value="all"]').prop('checked', true);
+            toggleAdvanceBillDate();
+            loadAdvanceBillInfo();
+        }
+    }
+
+    function runSettlement() {
+        if (settlementBusy) return;
+        const mode = selectedSettlementMode();
+        if (mode === 'advance') {
+            postAdvanceBill();
+            return;
+        }
+        settlementBusy = true;
+        const rsvId = advanceBillReservationId;
+        // Chờ popup đóng hẳn rồi mới mở popup kế tiếp
+        $('#modalSettlement').one('hidden.bs.modal', async function () {
+            let completed = false;
+            try {
+                completed = mode === 'interim' ? await runInterimBill(rsvId) : await runEarlyDeparture(rsvId);
+            } catch (e) {
+                showToast('Error', (e && e.message) || 'Settlement failed. Please check the folio.', false);
+                getFolioNo();
+            } finally {
+                settlementBusy = false;
+            }
+            // Đóng / bấm No / lỗi giữa chừng: quay lại popup Settlement, giữ nguyên lựa chọn
+            if (!completed) $('#modalSettlement').modal('show');
+        }).modal('hide');
+    }
+
+    function settlementDialog(options) {
+        // target = modal Billing để Bootstrap không giành focus của hộp thoại
+        return Swal.fire(Object.assign({
+            target: document.getElementById('modalBilling'),
+            title: 'Message',
+            icon: 'question',
+            showCancelButton: true,
+            allowOutsideClick: false
+        }, options));
+    }
+
+    async function settlementConfirm(text) {
+        const result = await settlementDialog({ text: text, confirmButtonText: 'Yes', cancelButtonText: 'No' });
+        return result.isConfirmed;
+    }
+
+    async function getSettlementInfo(rsvId, mode, sharerChoice) {
+        const data = await $.get('/Settlement/Info', { reservationID: rsvId, mode: mode, sharerChoice: sharerChoice || 0 });
+        if (!data.success) throw new Error(data.message);
+        return data;
+    }
+
+    /** Thanh toán lần lượt các folio còn số dư (BillingUtils.ProcessFolioBalance). false = dừng giữa chừng. */
+    async function payFolios(folios) {
+        let paid = 0;
+        for (const folio of folios) {
+            const label = folio.folioNo < 0 ? 'M' + (-folio.folioNo) : folio.folioNo;
+            if (Number(folio.balanceUSD) !== 0) {
+                showToast('Warning', 'Folio ' + label + ' has a USD balance. Please settle it manually.', false);
+                return false;
+            }
+            if (paid > 0 && !await settlementConfirm('Do you want with folio [' + label + '] - ' + folio.accountName + ' ?')) {
+                return false;
+            }
+            if (!await openModalPaymentSettlement(folio)) return false;
+            paid++;
+        }
+        return true;
+    }
+
+    async function runInterimBill(rsvId) {
+        const info = await getSettlementInfo(rsvId, 'interim');
+        if (info.folios.length === 0) {
+            showToast('Warning', 'There is no balance to settle.', false);
+            return false;
+        }
+        const completed = await payFolios(info.folios);
+        getFolioNo();
+        return completed;
+    }
+
+    /** Trả về true khi đã check out xong; false = người dùng dừng hoặc không thành công. */
+    async function runEarlyDeparture(rsvId) {
+        if (!await settlementConfirm('Today not equal departure date, do you want to check out guest ?')) return false;
+
+        let sharerChoice = 0;
+        let info = await getSettlementInfo(rsvId, 'early', sharerChoice);
+        if (info.askSharer) {
+            // WinForms frmCshOptionMG: trả cả phòng, hoặc chỉ main guest đi và chuyển vai trò cho khách ở lại
+            const options = { '-1': 'Check out the whole room' };
+            info.sharers.forEach(s => options[s.id] = 'Transfer main guest to ' + s.name);
+            const picked = await settlementDialog({
+                title: 'This room has sharers',
+                input: 'radio',
+                inputOptions: options,
+                inputValue: '-1',
+                confirmButtonText: 'OK',
+                cancelButtonText: 'Close'
+            });
+            if (!picked.isConfirmed) return false;
+            sharerChoice = Number(picked.value);
+            info = await getSettlementInfo(rsvId, 'early', sharerChoice);
+        }
+
+        if (!await payFolios(info.folios)) {
+            getFolioNo();
+            return false;
+        }
+
+        const result = await $.post('/Settlement/EarlyDeparture', { reservationID: rsvId, sharerChoice: sharerChoice });
+        if (!result.success) {
+            showToast('Error', result.message, false);
+            getFolioNo();
+            return false;
+        }
+        showToast('Success', result.message, true);
+        reservationStatus = 2;
+        statusID = 2;
+        closeModalBilling();
+        if (typeof window.updateSingleCheckoutButtonState === 'function') window.updateSingleCheckoutButtonState(2);
+        if (typeof searchReservation === 'function') searchReservation();
+        return true;
+    }
+
+    function toggleAdvanceBillDate() {
+        const toDate = $('input[name="advanceBillRange"]:checked').val() === 'toDate';
+        $('#modalSettlement [data-date-input] input').prop('disabled', !toDate);
+    }
+
+    function formatAdvanceBillDate(iso) {
+        return iso ? iso.split('-').reverse().join('/') : '';
+    }
+
+    function loadAdvanceBillInfo() {
+        $('#advanceBillInfo').removeClass('text-danger').text('Loading...');
+        $('#btnSettlementPost').prop('disabled', true);
+        $.ajax({
+            url: '/NightAudit/AdvanceBillInfo',
+            type: 'GET',
+            data: { reservationID: advanceBillReservationId },
+            success: function (data) {
+                if (!data.success) {
+                    $('#advanceBillInfo').addClass('text-danger').text(data.message);
+                    return;
+                }
+                const posted = data.advancedTo ? 'Already posted up to ' + formatAdvanceBillDate(data.advancedTo) + '. ' : '';
+                if (data.nights <= 0) {
+                    $('#advanceBillInfo').addClass('text-danger').text(posted + 'There is no night left to post.');
+                    return;
+                }
+                $('#advanceBillInfo').text(posted + 'Remaining: ' + data.nights + ' night(s), '
+                    + formatAdvanceBillDate(data.fromDate) + ' - ' + formatAdvanceBillDate(data.lastNight) + '.');
+                UI.setHiddenDate('settlementToDate', data.lastNight);
+                $('#btnSettlementPost').prop('disabled', false);
+            },
+            error: function (xhr) {
+                if (xhr.status == 401) sessionTimeout();
+                else $('#advanceBillInfo').addClass('text-danger').text('Unable to load Advance Bill information.');
+            }
+        });
+    }
+
+    function postAdvanceBill() {
+        if (settlementBusy) return;
+
+        const toDateMode = $('input[name="advanceBillRange"]:checked').val() === 'toDate';
+        const toDate = $('input[type="hidden"][name="settlementToDate"]').val();
+        if (toDateMode && !toDate) {
+            showToast('Warning', 'Please select a date.', false);
+            return;
+        }
+
+        settlementBusy = true;
+        $('#btnSettlementPost').prop('disabled', true);
+        $.ajax({
+            url: '/NightAudit/PostAdvanceBill',
+            type: 'POST',
+            data: { reservationID: advanceBillReservationId, toDate: toDateMode ? toDate : '' },
+            success: function (data) {
+                if (data.success) {
+                    $('#modalSettlement').modal('hide');
+                    showToast('Success', data.message, true);
+                } else {
+                    showToast('Error', data.message, false);
+                    loadAdvanceBillInfo();
+                }
+                // Lỗi giữa chừng vẫn có thể đã đăng được vài đêm nên luôn tải lại folio
+                getFolioNo();
+            },
+            error: function (xhr) {
+                if (xhr.status == 401) sessionTimeout();
+                else showToast('Error', 'Advance Bill failed. Please check the folio before posting again.', false);
+                loadAdvanceBillInfo();
+                getFolioNo();
+            },
+            complete: function () {
+                settlementBusy = false;
+            }
+        });
+    }
+
+    $(document).on('change', 'input[name="advanceBillRange"]', toggleAdvanceBillDate);
+    $(document).on('change', 'input[name="settlementMode"]', onSettlementModeChanged);
+</script>

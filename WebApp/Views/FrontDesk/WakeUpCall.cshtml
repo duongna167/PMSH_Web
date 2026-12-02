@@ -160,7 +160,7 @@
                             type="button">
                         View
                     </button>
-                    <button id="close" class="mui-button mui-button-new" onclick="window.location.href='/Home/Index'">Close</button>
+                    <button type="button" class="mui-button mui-button-new" data-bs-dismiss="modal">Close</button>
 
                 </div>
                 <div class="wake-container">
@@ -506,7 +506,7 @@
 
 
 
-<div class="modal fade" id="popupLogGrid" tabindex="-1" aria-hidden="true">
+<div class="modal fade" id="wuc_popupLogGrid" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-xl">
         <div class="modal-content">
 
@@ -597,7 +597,7 @@
 
 
                 <!-- Grid -->
-                <div id="logGridContainer" class="gridContainer mt-2"></div>
+                <div id="wuc_logGridContainer" class="gridContainer mt-2"></div>
 
             </div>
 
@@ -708,7 +708,7 @@
 </div>
 
 
-    <div id="loadingSpinner"
+    <div id="wuc_loadingSpinner"
         style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%, -50%); z-index:1000;">
         <i class="fa-solid fa-spinner fa-spin"></i>
     </div>
@@ -717,7 +717,10 @@
         $(document).ready(function () {
             initializeTomSelects();
             getBusinessDate();
-          $("#popupWakeUpCall").modal('show');
+          // Handler gắn ở document vẫn còn sau khi đóng popup, nên gỡ khi đóng
+          $('#popupWakeUpCall').one('hidden.bs.modal', function () {
+              $(document).off('.wuc');
+          });
 
             $("#viewWakeupcall").hide();
             function toggleSection() {
@@ -848,7 +851,7 @@
             });
         }
 
-        function formatDate(date) {
+        function wucFormatDate(date) {
             let year = date.getFullYear();
             let month = (date.getMonth() + 1).toString().padStart(2, '0'); // Ð?m b?o có 2 ch? s?
             let day = date.getDate().toString().padStart(2, '0'); // Ð?m b?o có 2 ch? s?
@@ -880,12 +883,12 @@
             }
         }
 
-        $(document).off("click", "#btnSetwakeup").on("click", "#btnSetwakeup", function () {
+        $(document).off("click.wuc", "#btnSetwakeup").on("click.wuc", "#btnSetwakeup", function () {
 
             let checkedRadio = $("input[name='call']:checked");
             let callType = checkedRadio.val();   // "date" hoặc "daily"
 
-            $("#loadingSpinner").show();
+            $("#wuc_loadingSpinner").show();
 
             let requestData = {
                 callType: callType,
@@ -911,16 +914,16 @@
                     } else {
                         showToast('Error', result.message, false);    // false: thất bại
                     }
-                    $("#loadingSpinner").hide();
+                    $("#wuc_loadingSpinner").hide();
                 },
                 error: function () {
                     alert("Không th? t?i báo cáo.");
-                    $("#loadingSpinner").hide();
+                    $("#wuc_loadingSpinner").hide();
                 }
             });
         });
 
-        $(document).off("click", "#btnCancelwakeup").on("click", "#btnCancelwakeup", function () {
+        $(document).off("click.wuc", "#btnCancelwakeup").on("click.wuc", "#btnCancelwakeup", function () {
             let checkedRadio = $("input[name='call']:checked");
             let callType = checkedRadio.val();   // "date" hoặc "daily"
 
@@ -934,7 +937,7 @@
                 return; // Nếu chọn Cancel thì thoát
             }
 
-            $("#loadingSpinner").show();
+            $("#wuc_loadingSpinner").show();
 
             let requestData = {
                 callType: callType,
@@ -961,20 +964,20 @@
                     } else {
                         showToast('Error', result.message, false);    // false: thất bại
                     }
-                    $("#loadingSpinner").hide();
+                    $("#wuc_loadingSpinner").hide();
                 },
                 error: function () {
                     alert("Không th? t?i báo cáo.");
-                    $("#loadingSpinner").hide();
+                    $("#wuc_loadingSpinner").hide();
                 }
             });
         });
 
-        $(document).off("click", "#btnViewwakeup").on("click", "#btnViewwakeup", function () {
+        $(document).off("click.wuc", "#btnViewwakeup").on("click.wuc", "#btnViewwakeup", function () {
 
 
 
-            $("#loadingSpinner").show();
+            $("#wuc_loadingSpinner").show();
 
             $.ajax({
                 url: '/FrontDesk/ViewWakeUpCall',
@@ -995,23 +998,23 @@
                 success: function (result) {
                     initializeViewWakeUpCallGrid(result);
                     $("#popupviewGrid").modal('show');
-                    $("#loadingSpinner").hide();
+                    $("#wuc_loadingSpinner").hide();
                 },
                 error: function () {
                     alert("Không th? t?i báo cáo.");
-                    $("#loadingSpinner").hide();
+                    $("#wuc_loadingSpinner").hide();
                 }
             });
         });
 
         $('#btnClosePopup').click(function () {
-            $('#popupLogGrid').modal('hide');
+            $('#wuc_popupLogGrid').modal('hide');
 
         $('#popupcancleGrid').modal('hide');
            $('#popupviewGrid').modal('hide');
         });
 
-        $(document).off("click", "#listRoom, #btnSearch").on("click", "#listRoom, #btnSearch", function () {
+        $(document).off("click.wuc", "#listRoom, #btnSearch").on("click.wuc", "#listRoom, #btnSearch", function () {
             $.ajax({
                 url: '/FrontDesk/WakeUpCallFindRoom',
                 type: 'GET',
@@ -1028,7 +1031,7 @@
                     console.log(result);
                     if (result !== null && result !== undefined && result.length > 0) {
                         initializeWakeUpCallFindRoomGrid(result);
-                        $("#popupLogGrid").modal('show');
+                        $("#wuc_popupLogGrid").modal('show');
                       
                     
                     } else {
@@ -1043,7 +1046,7 @@
             });
         });
 
-        $(document).off("click", "#cancleRoom").on("click", "#cancleRoom", function () {
+        $(document).off("click.wuc", "#cancleRoom").on("click.wuc", "#cancleRoom", function () {
        
 
             let checkedRadio = $("input[name='call']:checked");
@@ -1079,12 +1082,12 @@
             });
         });
 
-        let selectedRowsData = []; // lưu danh sách các dòng được chọn
-        let logGrid;
-        let isAllSelected = false;
+        var selectedRowsData = []; // lưu danh sách các dòng được chọn
+        var logGrid;
+        var isAllSelected = false;
         function initializeWakeUpCallFindRoomGrid(data) {
             const columnWidth = 120;
-            logGrid = $("#logGridContainer").dxDataGrid({
+            logGrid = $("#wuc_logGridContainer").dxDataGrid({
                 dataSource: data,
                 allowColumnResizing: true,
                 columnAutoWidth: true,
@@ -1135,7 +1138,7 @@
                     }
                 }
             });
-            logGrid = $("#logGridContainer").dxDataGrid("instance");
+            logGrid = $("#wuc_logGridContainer").dxDataGrid("instance");
         }
 
         function initializeViewWakeUpCallGrid(data) {
@@ -1311,7 +1314,7 @@
         }
 
 
-        $(document).off("click", "#btnCheckAll,#btnCheckAllcalcel").on("click", "#btnCheckAll,#btnCheckAllcalcel", function () {
+        $(document).off("click.wuc", "#btnCheckAll,#btnCheckAllcalcel").on("click.wuc", "#btnCheckAll,#btnCheckAllcalcel", function () {
             if (!logGrid) return;
 
             if (!isAllSelected) {
@@ -1329,13 +1332,13 @@
             }
         });
 
-        $(document).on("click", "#btnCheckone", function () {
+        $(document).off("click.wuc", "#btnCheckone").on("click.wuc", "#btnCheckone", function () {
             if (logGrid) {
                 let visibleRows = logGrid.getVisibleRows().map(r => r.key);
                 logGrid.selectRows(visibleRows, true); // ✅ chọn tất cả dòng đang hiển thị (theo filter/paging)
             }
         });
-        $(document).off("click", "#btnOke").on("click", "#btnOke", function () {
+        $(document).off("click.wuc", "#btnOke").on("click.wuc", "#btnOke", function () {
             if (selectedRowsData.length === 0) {
                 alert("Vui lòng chọn ít nhất 1 phòng!");
                 return;
@@ -1349,7 +1352,7 @@
 
             $("#roomnoCancel").val(rooms.join(", "));
 
-            $('#popupLogGrid').modal('hide');
+            $('#wuc_popupLogGrid').modal('hide');
         $('#popupcancleGrid').modal('hide');
             
         });

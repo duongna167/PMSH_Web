@@ -118,6 +118,7 @@
 
 
     <script asp-append-version="true" src="~/js/toast.js"></script>
+    <script asp-append-version="true" src="~/js/core/night-audit-lock.js"></script>
     <link href="~/css/pages/reservation.css" rel="stylesheet" asp-append-version="true" />
 
     <script src="~/js/input_date.js" asp-append-version="true"></script>
@@ -296,7 +297,7 @@
                                 <a href="javascript:void(0);" onclick="openFDKRoomAssignment()" data-action="resv_ReservationAsignRoom">Room Assignment</a>
                                 <div class="menu-sep" role="separator"></div>
                                 <a href="javascript:void(0);" onclick="openFDKAccountManagement()">Account Management</a>
-                                <a asp-area="" asp-controller="FrontDesk" asp-action="WakeUpCall" data-action="fo_WakeUpCall">Wake Up Calls</a>
+                                <a href="javascript:void(0);" onclick="openOnHome('wakeUpCall')" data-action="fo_WakeUpCall">Wake Up Calls</a>
                                 <a href="javascript:void(0);" onclick="openFDKTlpB()" data-action="fo_TelephoneBook">Telephone Book</a>
                                 @*  <a asp-area="" asp-controller="Home" asp-action="">Hotel door lock</a>
                                 <a asp-area="" asp-controller="Home" asp-action="">Guest card</a>
@@ -323,7 +324,7 @@
                             <a class="nav-link" href="#">ROOM MANAGEMENT</a>
                             <div class="dropdown-menu-custom">
                                 <a href="javascript:void(0);" onclick="openRoomAvailability()" data-action="rmg_RoomAvailibility">Room Availability</a>
-                                <a asp-area="" asp-controller="HouseKeeping" asp-action="HouseStatus" data-action="rmg_HouseStatus">House Status</a>
+                                <a href="javascript:void(0);" onclick="openOnHome('houseStatus')" data-action="rmg_HouseStatus">House Status</a>
 
                                 <a href="javascript:void(0);" onclick="openRoomControlPanel()" data-action="rmg_RoomControlPanel">Room Control Panel</a>
                                 <a href="javascript:void(0);" onclick="openRoomFacilityForecast()" data-action="rmg_RoomFacilityForecast">Room Facility</a>
@@ -348,7 +349,7 @@
                         <li class="nav-item">
                             <a class="nav-link" href="#">HOUSE KEEPING</a>
                             <div class="dropdown-menu-custom">
-                                <a asp-area="" asp-controller="HouseKeeping" asp-action="TaskAssignment" data-action="hkp_TaskAssignment">Task Assignment</a>
+                                <a href="javascript:void(0);" onclick="openOnHome('taskAssignment')" data-action="hkp_TaskAssignment">Task Assignment</a>
                                 <a href="javascript:void(0);" onclick="openRoomAttendentDailyWorksheet()" data-action="hkp_RoomAttendentDailyWorksheet">Room Attendant Daily Worksheet</a>
                                 <a href="javascript:void(0);" onclick="openTaskSheetStatus()" data-action="hkp_TaskSheetStatus">Task Sheet Status</a>
                                 <a href="javascript:void(0);" class="dropdown-item" data-action="hkp_UpdateRoomStatus">Update Room Status</a>
@@ -1905,13 +1906,29 @@
       }
 
 
-     // function openTaskAssignment() {
-       //   ModalManager.load(
-         //     "/HouseKeeping/TaskAssignment",
-           //   "radw_modal",
-             // "openModalRADW"
-         // );
-    //  }
+      // Các màn mở popup trên Home. Đang ở trang khác thì về Home trước, vì các màn này dùng
+      // id chung (gridContainer, zone...) dễ trùng với trang đang mở
+      const popupsOnHome = {
+          taskAssignment: ["/HouseKeeping/TaskAssignment", "taskSheetModal", "openModalTaskAssignment"],
+          houseStatus: ["/HouseKeeping/HouseStatus", "houseStatusModal", "openModalHouseStatus"],
+          wakeUpCall: ["/FrontDesk/WakeUpCall", "popupWakeUpCall"]
+      };
+
+      function openOnHome(name) {
+          if (!/^\/(home(\/index)?)?\/?$/i.test(window.location.pathname)) {
+              window.location.href = "/Home/Index?open=" + name;
+              return;
+          }
+          const [url, modalId, callback] = popupsOnHome[name];
+          ModalManager.load(url, modalId, callback);
+      }
+
+      $(function () {
+          const name = new URLSearchParams(window.location.search).get("open");
+          if (!Object.prototype.hasOwnProperty.call(popupsOnHome, name)) return;
+          window.history.replaceState(null, "", window.location.pathname);
+          openOnHome(name);
+      });
 
       function openTurndownTasksheet() {
           ModalManager.load(

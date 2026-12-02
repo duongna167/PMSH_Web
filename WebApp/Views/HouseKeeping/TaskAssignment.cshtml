@@ -12,9 +12,28 @@
 }
 
 <style>
-    #taskcodenew + .ts-wrapper {
-        width: 150px !important;
+    /* Popup Task Sheet Details: giữ chiều ngang, chiều cao theo tỉ lệ 3:2 (không quá màn hình) */
+    #popupNewGridNew .modal-content { aspect-ratio: 3 / 2; max-height: 90vh; }
+    #popupNewGridNew .modal-body { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow: auto; }
+    #popupNewGridNew .ta-detail-grid { flex: 1 1 0; min-height: 200px; }
+    /* Nhãn một dòng; ô chọn rộng cố định nên không co lại khi mở danh sách */
+    #popupNewGridNew .ta-detail-form label { white-space: nowrap; }
+    #popupNewGridNew .ta-detail-select { flex: 0 0 auto; }
+    #popupNewGridNew .ta-detail-select .ts-wrapper { width: 100%; }
+
+    /* Popup Adding Room: cột 1-3 là nhãn, cột 2-4 là ô nhập rộng bằng nhau */
+    #popupNewGridAddRoom .ta-addroom-form {
+        display: grid;
+        grid-template-columns: max-content minmax(0, 1fr) max-content minmax(0, 1.4fr);
+        gap: 10px 12px;
+        align-items: center;
     }
+    #popupNewGridAddRoom .ta-addroom-form label { margin: 0; white-space: nowrap; }
+    #popupNewGridAddRoom .ta-addroom-form > *,
+    #popupNewGridAddRoom .ta-addroom-form .ts-wrapper { min-width: 0; width: 100%; }
+    #popupNewGridAddRoom .ta-addroom-form > label { width: auto; }
+    #popupNewGridAddRoom .ta-addroom-form .form-control { width: 100%; height: 28px; min-height: 28px; font-size: 14px; }
+    #popupNewGridAddRoom .ta-addroom-form .ellipsis-icon { flex: 0 0 auto; width: 16px; }
 
     /* Task Sheet cao bằng hai ô chọn bên cạnh */
     #tasksheetnew {
@@ -237,7 +256,7 @@
                         <button id="btnAddUsertasksheet" class="mui-button mui-button-profile" type="button">Add User</button>
                         <button id="btnDeletetasksheet" class="mui-button mui-button-delete" type="button">Delete</button>
                         <button id="btnExportExcel" class="mui-button mui-button-new" type="button">Excel</button>
-                        <button class="mui-button mui-button-option" type="button" onclick="location.href='@Url.Action("Index","Home")'"> Close </button>
+                        <button class="mui-button mui-button-option" type="button" data-bs-dismiss="modal"> Close </button>
                     </div>
 
                     <!-- FILTER AREA (lưới: 3 hàng như bản WinForms) -->
@@ -415,7 +434,7 @@
 
                 <!-- FORM -->
                 <div class="container-fluid mb-2">
-                    <div class="d-flex align-items-center flex-wrap gap-3">
+                    <div class="ta-detail-form d-flex align-items-center flex-wrap gap-3">
 
                         <div class="d-flex align-items-center">
                             <label class="me-2 mb-0">Task Sheet:</label>
@@ -429,6 +448,7 @@
 
                         <div id="taskcodenewshow" class="d-flex align-items-center">
                             <label class="me-2 mb-0">Task Code:</label>
+                            <div class="ta-detail-select" style="width:300px">
                             <select id="taskcodenew"
                                     name="taskcodenew"
                                     class="tomselect-custom">
@@ -437,12 +457,13 @@
                                     <option value="@item.ID">@item.Description</option>
                                 }
                             </select>
+                            </div>
                         </div>
 
                         <div id="attendantshow" class="d-flex align-items-center">
                             <label class="me-2 mb-0">Attendant ID:</label>
                             <!-- Cùng kiểu ô chọn với Task Code (không dùng danh sách mặc định của trình duyệt) -->
-                            <div style="width:180px">
+                            <div class="ta-detail-select" style="width:220px">
                                 <select id="attendantnew"
                                         name="attendantnew"
                                         class="tomselect-custom">
@@ -459,8 +480,10 @@
                 </div>
 
                 <!-- GRID -->
-                <div id="logGridNewContainer" class="gridContainer mt-2">
-                    <!-- Grid render here -->
+                <div class="ta-detail-grid mt-2">
+                    <div id="logGridNewContainer" class="gridContainer">
+                        <!-- Grid render here -->
+                    </div>
                 </div>
 
             </div>
@@ -498,60 +521,42 @@
                     </button>
                 </div>
 
-                <!-- Form content -->
-                <div class="container mb-2">
-                    <div class="d-flex align-items-center flex-wrap mb-2">
-
-                        <div class="d-flex align-items-center me-3 mb-2">
-                            <label class="me-2 mb-0">Task Date:</label>
-                            <div class="clearable" style="width:140px;" data-date-input data-format="DD/MM/YYYY" data-name="taskdate" business-date>
-                                <input type="text" class="date-ui form-control" autocomplete="off" />
-                            </div>
-                        </div>
-
-                        <div class="d-flex align-items-center me-3 mb-2">
-                            <label class="me-2 mb-0">Task Sheet:</label>
-                            <input type="text" id="tasksheetroom" name="tasksheetroom"
-                                   class="form-control form-control-sm w-auto" disabled />
-                        </div>
-
-                        <div class="d-flex align-items-center me-3 mb-2">
-                            <label class="me-2 mb-0">Room:</label>
-                            <input type="text" id="roomturndown" name="roomturndown"
-                                   class="form-control form-control-sm w-auto" />
-                            <input type="hidden" id="roomturndownHidden" name="roomturndownHidden" />
-                            <i id="detailturndowwn"
-                               class="fas fa-ellipsis-h ellipsis-icon ms-2"
-                               style="cursor:pointer;"></i>
-                        </div>
-
-                        <div class="d-flex align-items-center me-3 mb-2">
-                            <label class="me-2 mb-0">Task Code:</label>
-                            <select id="taskcodenewroom"
-                                    name="taskcodenewroom"
-                                    class="tomselect-custom">
-                                <option value=""></option>
-                                @foreach (var item in listhkpFT)
-                                {
-                                    <option value="@item.ID">@item.Description</option>
-                                }
-                            </select>
-                        </div>
-
-                        <div class="d-flex align-items-center me-3 mb-2">
-                            <label class="me-2 mb-0">Max. Credits:</label>
-                            <input type="text" id="maxcredit" name="maxcredit"
-                                   class="form-control form-control-sm w-auto"
-                                   value="0" />
-                        </div>
-
-                        <div class="d-flex align-items-center me-3 mb-2">
-                            <label class="me-2 mb-0">Description:</label>
-                            <input type="text" id="descriptiontc" name="descriptiontc"
-                                   class="form-control form-control-sm w-auto" />
-                        </div>
-
+                <!-- Form content: hai cột, nhãn và ô nhập thẳng hàng -->
+                <div class="ta-addroom-form mb-2">
+                    <label>Task Date:</label>
+                    <div class="clearable" data-date-input data-format="DD/MM/YYYY" data-name="taskdate" business-date>
+                        <input type="text" class="date-ui form-control" autocomplete="off" />
                     </div>
+                    <label>Task Sheet:</label>
+                    <input type="text" id="tasksheetroom" name="tasksheetroom"
+                           class="form-control form-control-sm" disabled />
+
+                    <label>Room:</label>
+                    <div class="d-flex align-items-center gap-2">
+                        <input type="text" id="roomturndown" name="roomturndown"
+                               class="form-control form-control-sm" />
+                        <input type="hidden" id="roomturndownHidden" name="roomturndownHidden" />
+                        <i id="detailturndowwn" class="fas fa-ellipsis-h ellipsis-icon" style="cursor:pointer;"></i>
+                    </div>
+                    <label>Task Code:</label>
+                    <div class="ta-addroom-select">
+                        <select id="taskcodenewroom"
+                                name="taskcodenewroom"
+                                class="tomselect-custom">
+                            <option value=""></option>
+                            @foreach (var item in listhkpFT)
+                            {
+                                <option value="@item.ID">@item.Description</option>
+                            }
+                        </select>
+                    </div>
+
+                    <label>Max. Credits:</label>
+                    <input type="text" id="maxcredit" name="maxcredit"
+                           class="form-control form-control-sm" value="0" />
+                    <label>Description:</label>
+                    <input type="text" id="descriptiontc" name="descriptiontc"
+                           class="form-control form-control-sm" />
                 </div>
 
                 <!-- Grid container -->
@@ -1550,25 +1555,25 @@
 
 
 <script>
-    function formatDate(date) {
+    // Màn này được nạp lại mỗi lần mở popup: biến cấp trên cùng phải khai báo bằng var
+    // (let/const sẽ báo "already declared" ở lần mở thứ hai)
+    function taFormatDate(date) {
         let year = date.getFullYear();
         let month = (date.getMonth() + 1).toString().padStart(2, '0');
         let day = date.getDate().toString().padStart(2, '0');
         return `${year}-${month}-${day}`;
     }
 
-    let parsedBusinessDate = null;
+    var parsedBusinessDate = null;
 
     $(document).ready(function () {
         initDateInputs();
-        getBusinessDate();
         initTomSelect(".tomselect-custom");
-        $('#taskSheetModal').modal('show');
     });
-    $(document).on('hidden.bs.modal', '.modal', function () {
-        $('.modal-backdrop').remove();
-        $('body').removeClass('modal-open');
-    });
+    // ModalManager gọi khi popup đã hiện: lúc đó lưới mới có đúng kích thước
+    window.openModalTaskAssignment = function () {
+        getBusinessDate();
+    };
     function getBusinessDate() {
         return $.ajax({
             url: '/Reservation/GetBusinessDate',
@@ -1636,6 +1641,11 @@
         $("#popupAuTo").modal("hide");
     });
 
+    // Lưới vẽ lúc popup chưa hiện xong: tính lại kích thước khi đã hiện
+    $("#popupNewGridNew").off("shown.bs.modal.taDetail").on("shown.bs.modal.taDetail", function () {
+        $("#logGridNewContainer").data("dxDataGrid")?.updateDimensions();
+    });
+
     $("#btnAddtasksheet").on("click", function () {
         $('#popupNewGridNew').modal("show");
         $("#taskcodenewshow").show();
@@ -1655,7 +1665,8 @@
 
          $("#btnSavetasksheet").show();
         $("#logGridNewContainer").dxDataGrid({
-            dataSource: null // or []
+            dataSource: null, // or []
+            height: "100%"
         });
     });
 
@@ -1686,8 +1697,8 @@
             showToast('Warning', 'Please select at least one row.', false);
             return;
         }
+        // Không đóng Task Sheet Details: popup chọn nhân viên nằm chồng lên, đóng thì quay lại nó
         $("#popupNewGridAddUser").modal("show");
-        $("#popupNewGridNew").modal("hide");
         ViewTaskAddUserGrid();
     });
 
@@ -1695,11 +1706,11 @@
         $("#popupNewGridAddUser").modal("hide");
     });
 
-    $(document).on("click", "#btnClosePopupFG", function () {
+    $(document).off("click.ta", "#btnClosePopupFG").on("click.ta", "#btnClosePopupFG", function () {
         $("#popupFullScreen").hide();
     });
 
-    $(document).on("click", "#btnDailytasksheet", function () {
+    $(document).off("click.ta", "#btnDailytasksheet").on("click.ta", "#btnDailytasksheet", function () {
         const tasksheetnew = $("#tasksheetnew").val();
         openRoomAttendentDailyWorksheet(true, tasksheetnew);
         // const tasksheetnew = $("#tasksheetnew").val();
@@ -1828,7 +1839,7 @@
                 $("#loadingSpinner").hide();
             },
             error: function () {
-                alert("Không thể tải báo cáo.");
+                showToast('Error', 'Failed to complete the task sheet.', false);
                 $("#loadingSpinner").hide();
             }
         });
@@ -1891,7 +1902,7 @@
                $("#loadingSpinner").hide();
            },
            error: function () {
-               alert("Không thể tải báo cáo.");
+               showToast('Error', 'Failed to generate task sheets automatically.', false);
                $("#loadingSpinner").hide();
            }
        });
@@ -1940,7 +1951,7 @@
                $("#loadingSpinner").hide();
            },
            error: function () {
-               alert("Không thể tải báo cáo.");
+               showToast('Error', 'Failed to complete the room.', false);
                $("#loadingSpinner").hide();
            }
        });
@@ -1967,7 +1978,7 @@
                $("#btnPrint").trigger("click");
            },
            error: function () {
-               alert("Không th? t?i báo cáo.");
+               showToast('Error', 'Failed to save the attendants.', false);
                $("#loadingSpinner").hide();
            }
        });
@@ -2041,7 +2052,7 @@
                  $("#loadingSpinner").hide();
              },
              error: function () {
-                 alert("Không th? t?i báo cáo.");
+                 showToast('Error', 'Failed to load Turndown data.', false);
                  $("#loadingSpinner").hide();
              }
          });
@@ -2157,11 +2168,11 @@
                     }
                     $("#loadingSpinner").hide();
                 } else {
-                    alert("Lỗi từ server: " + res.message);
+                    showToast('Error', 'Server error: ' + $('<div>').text(res.message || '').html(), false);
                 }
             },
             error: function () {
-                alert("Không th? t?i báo cáo.");
+                showToast('Error', 'Failed to add the room to the task sheet.', false);
                 $("#loadingSpinner").hide();
             }
         });
@@ -2182,7 +2193,7 @@
                 initializeTaskDetailGrid(result)
             },
             error: function () {
-                alert("Không th? t?i báo cáo.");
+                showToast('Error', 'Failed to load task sheet details.', false);
             }
         });
     }
@@ -2200,7 +2211,7 @@
                 initializeTaskAddUserGrid(result)
             },
             error: function () {
-                alert("Không th? t?i báo cáo.");
+                showToast('Error', 'Failed to load the employee list.', false);
             }
         });
     }
@@ -2252,7 +2263,7 @@
         $("#logGridNewContainer").dxDataGrid({
             dataSource: data,
             allowColumnResizing: true,
-            height: 500,
+            height: "100%",
             columnAutoWidth: true,
             columns: [
                 { dataField: "room", caption: "Room", width: columnWidth-10 },
@@ -2338,7 +2349,7 @@
             data: {
                 taskcodenew: ($("#taskcodenew").val() || "").replaceAll("'", "''"),
                 attendantnew: $("#attendantnew").val(),
-                businessDate:formatDate(parsedBusinessDate),
+                businessDate:taFormatDate(parsedBusinessDate),
                 userName :userName
             },
             traditional: true,
@@ -2357,7 +2368,7 @@
                 $("#loadingSpinner").hide();
             },
             error: function () {
-                alert("Không th? t?i báo cáo.");
+                showToast('Error', 'Failed to save the task sheet.', false);
                 $("#loadingSpinner").hide();
             }
         });
@@ -2403,13 +2414,13 @@
                 $("#loadingSpinner").hide();
             },
             error: function () {
-                alert("Không th? t?i báo cáo.");
+                showToast('Error', 'Failed to load the report.', false);
                 $("#loadingSpinner").hide();
             }
         });
     }
     
-    let allTaskSheets = [];
+    var allTaskSheets = [];
     
     function ExpandedTaskSheet() {
         // Hiển thị spinner
@@ -2492,7 +2503,7 @@
                     console.log("🔹 TaskSheet gốc:", sourceTaskSheetNo, sourceTaskSheetData);
                     console.log("🔹 Các dòng đã chọn:", taskDetailIDs);
                     console.log("🔹 TaskSheet đích:", targetTaskSheetNo, targetTaskSheetData);
-                    if (confirm(`Bạn có chắc muốn chuyển ${selectedRows.length} phòng từ TaskSheet ${sourceTaskSheetNo} sang TaskSheet ${targetTaskSheetNo}?`)) {
+                    if (confirm(`Are you sure you want to move ${selectedRows.length} room(s) from Task Sheet ${sourceTaskSheetNo} to Task Sheet ${targetTaskSheetNo}?`)) {
                         $.ajax({
                             url: '/HouseKeeping/MoveTaskSheetDetails',
                             type: 'POST',
@@ -2506,7 +2517,7 @@
                                 ExpandedTaskSheet(); // reload lại lưới
                             },
                             error: function (xhr) {
-                                alert("Lỗi khi cập nhật: " + xhr.responseText);
+                                showToast('Error', 'Failed to move rooms. Error code: ' + xhr.status, false);
                             }
                         });
                     }
@@ -2686,7 +2697,7 @@
             },
             error: function (xhr, status, error) {
                 console.error("Lỗi AJAX:", status, error, xhr.responseText);
-                alert(`Không thể tải báo cáo. Mã lỗi: ${xhr.status}. Vui lòng thử lại sau.`);
+                showToast('Error', 'Failed to load task sheets. Error code: ' + xhr.status + '. Please try again.', false);
                 $("#loadingSpinner").hide();
             }
         });
@@ -2708,12 +2719,13 @@
                 ExpandedTaskSheet(); // reload lại lưới
             },
             error: function (xhr) {
-                alert("Lỗi khi tạo TaskSheet mới: " + xhr.responseText);
+                showToast('Error', 'Failed to create a new task sheet. Error code: ' + xhr.status, false);
             }
         });
     }
      
-    $(document).off("click", "#btnPrint").on("click", "#btnPrint", function () {
+    // Giới hạn trong popup này: handler gắn ở document vẫn còn sau khi đóng popup
+    $(document).off("click.ta", "#taskSheetModal #btnPrint").on("click.ta", "#taskSheetModal #btnPrint", function () {
             
         $("#loadingSpinner").show();
         $.ajax({
@@ -2736,7 +2748,7 @@
                 $("#loadingSpinner").hide();
             },
             error: function () {
-                alert("Không th? t?i báo cáo.");
+                showToast('Error', 'Failed to load task sheets.', false);
                 $("#loadingSpinner").hide();
             }
         });
@@ -3079,9 +3091,9 @@
         });
     }
      
-    let selectedRowDataTS = null;
-    let selectedRowDataAU = null;
-    let selectedRowDatadetail = null;
+    var selectedRowDataTS = null;
+    var selectedRowDataAU = null;
+    var selectedRowDatadetail = null;
      
     function initializeTaskSheetStatusGrid(data) {
         $("#gridContainer").dxDataGrid({
@@ -3134,7 +3146,7 @@
         var selectedReport = 'Task Assignment';
         
         if (!selectedReport) {
-            alert("Vui lòng ch?n báo cáo tru?c khi xu?t Excel.");
+            showToast('Warning', 'Please select a report before exporting to Excel.', false);
             return;
         }
         const workbook = new ExcelJS.Workbook();const companyName = localStorage.getItem("CompanyName") || "Tên công ty chưa xác định";
@@ -3185,7 +3197,7 @@
         const grid = $("#logGridReportContainer").dxDataGrid("instance");
         var selectedReport = 'RoomAttendantDailyWorkSheet';
         if (!selectedReport) {
-            alert("Vui lòng ch?n báo cáo tru?c khi xu?t Excel.");
+            showToast('Warning', 'Please select a report before exporting to Excel.', false);
             return;
         }
         const workbook = new ExcelJS.Workbook();const companyName = localStorage.getItem("CompanyName") || "Tên công ty chưa xác định";
@@ -3235,7 +3247,7 @@
     $("#btnExportpopExcel").click(function () {
 
         if (!allTaskSheets || allTaskSheets.length === 0) {
-            alert("Không có dữ liệu để xuất.");
+            showToast('Warning', 'There is no data to export.', false);
             return;
         }
 
@@ -3326,7 +3338,7 @@
         const grid = $("#logGridReportContainer2").dxDataGrid("instance");
         var selectedReport = 'R/A Evening Worksheet';
         if (!selectedReport) {
-            alert("Vui lòng ch?n báo cáo tru?c khi xu?t Excel.");
+            showToast('Warning', 'Please select a report before exporting to Excel.', false);
             return;
         }
         const workbook = new ExcelJS.Workbook();const companyName = localStorage.getItem("CompanyName") || "Tên công ty chưa xác định";
@@ -3377,7 +3389,7 @@
         const grid = $("#logGridReportContainer3").dxDataGrid("instance");
         var selectedReport = 'Supervisor Hoor Checklist';
         if (!selectedReport) {
-            alert("Vui lòng ch?n báo cáo tru?c khi xu?t Excel.");
+            showToast('Warning', 'Please select a report before exporting to Excel.', false);
             return;
         }
         const workbook = new ExcelJS.Workbook();const companyName = localStorage.getItem("CompanyName") || "Tên công ty chưa xác định";

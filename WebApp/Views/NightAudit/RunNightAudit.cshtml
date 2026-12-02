@@ -363,7 +363,17 @@
     function setStatus(id, status) {
         $('#' + id).empty();
         $('#' + id).text(status);
-        $('#' + id).addClass(status === 'Success' ? 'status-success' : 'status-fail');
+        // Bỏ màu của lần chạy trước, nếu không ô từng Fail sẽ vẫn đỏ dù lần này Success
+        $('#' + id).removeClass('status-success status-fail')
+            .addClass(status === 'Success' ? 'status-success' : 'status-fail');
+    }
+
+    // Xóa kết quả của lần chạy trước trước khi chạy lại
+    function resetSteps() {
+        for (let i = 1; i <= totalTasks; i++) {
+            $(`#timeBegin${i}, #timeEnd${i}, #process${i}, #status${i}`).text('...');
+            $(`#status${i}`).removeClass('status-success status-fail');
+        }
     }
 
     function getCurrentTime() {
@@ -387,14 +397,33 @@
     async function RunNightAudit() {
         if ($('#start').prop('disabled')) return;
         $('#start').prop('disabled', true);
+        // Cảnh báo phòng đang ở không có giá: chạy tiếp thì các phòng này không bị tính tiền phòng
+        let missing = [];
+        try {
+            const res = await $.getJSON('/NightAudit/MissingRoomRate');
+            if (res.success) missing = res.data;
+        } catch (e) {
+            console.log(e);
+        }
+        const rows = missing.slice(0, 50).map(x =>
+            $('<div>').text(`Room ${x.roomNo || '(none)'} - Conf ${x.confirmationNo} - ${x.guest}`).prop('outerHTML')).join('');
+        const more = missing.length > 50 ? `<div>... and ${missing.length - 50} more</div>` : '';
+
         const answer = await Swal.fire({
-            title: 'Confirm', text: 'Are you sure you want to Run Night Audit?', icon: 'question',
+            title: missing.length ? 'Warning' : 'Confirm',
+            html: missing.length
+                ? `<div>${missing.length} in-house room(s) have no rate for this business date and will NOT be charged:</div>`
+                  + `<div style="max-height:200px;overflow:auto;text-align:left;margin:8px 0">${rows}${more}</div>`
+                  + '<div>Do you still want to Run Night Audit?</div>'
+                : 'Are you sure you want to Run Night Audit?',
+            icon: missing.length ? 'warning' : 'question',
             showCancelButton: true, confirmButtonText: 'Yes', cancelButtonText: 'No'
         });
         if (!answer.isConfirmed) {
             $('#start').prop('disabled', false);
             return;
         }
+        resetSteps();
         showProgressOverlay();
         updateProgress(1, 'System Checking');
         const startTime1 = getCurrentTime();
