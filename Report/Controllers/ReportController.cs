@@ -341,21 +341,28 @@ namespace Report.Controllers
             try
             {
                 DataTable dataTable = _iReportService.GetBookingSourceData(fromDate, toDate);
+                decimal Num(DataRow r, string c) =>
+                    dataTable.Columns.Contains(c) && r[c] != DBNull.Value ? Convert.ToDecimal(r[c]) : 0m;
                 var result = (from d in dataTable.AsEnumerable()
                               select new
                               {
-                                  Source = !string.IsNullOrEmpty(d["Source"].ToString()) ? d["Source"] : "",
-                                  RNActual = !string.IsNullOrEmpty(d["RNActual"].ToString()) ? d["RNActual"] : "",
-                                  BUSMIXActual = !string.IsNullOrEmpty(d["BUSMIXActual"].ToString()) ? d["BUSMIXActual"] : "",
-                                  ADRActual = !string.IsNullOrEmpty(d["ADRActual"].ToString()) ? d["ADRActual"] : "",
-                                  REVForcast = !string.IsNullOrEmpty(d["REVForcast"].ToString()) ? d["REVForcast"] : "",
-                                  REVMIXForcast = !string.IsNullOrEmpty(d["REVMIXForcast"].ToString()) ? d["REVMIXForcast"] : "",
+                                  Source = d["Source"] == DBNull.Value ? "" : d["Source"].ToString(),
+                                  RNActual = Num(d, "RNActual"),
+                                  BUSMIXActual = Num(d, "BUSMIXActual"),
+                                  ADRActual = Num(d, "ADRActual"),
+                                  REVActual = Num(d, "REVActual"),
+                                  REVMIXActual = Num(d, "REVMIXActual"),
+                                  RNForcast = Num(d, "RNForcast"),
+                                  BUSMIXForcast = Num(d, "BUSMIXForcast"),
+                                  ADRForcast = Num(d, "ADRForcast"),
+                                  REVForcast = Num(d, "REVForcast"),
+                                  REVMIXForcast = Num(d, "REVMIXForcast"),
                               }).ToList();
                 return Json(result);
             }
             catch (Exception ex)
             {
-                return Json(ex.Message);
+                return StatusCode(500, ex.Message);
             }
             //report.DataSource = dataTable;
 
@@ -2421,17 +2428,16 @@ namespace Report.Controllers
                 var result = (from d in data.AsEnumerable()
                               select new
                               {
-
-                                  Status = !string.IsNullOrEmpty(d["Status"].ToString()) ? d["Status"] : "",
-                                  StatusName = !string.IsNullOrEmpty(d["StatusName"].ToString()) ? d["StatusName"] : "",
-                                  Total = !string.IsNullOrEmpty(d["Total"].ToString()) ? d["Total"] : "",
+                                  Status = d["Status"] == DBNull.Value ? 0 : Convert.ToInt32(d["Status"]),
+                                  StatusName = d["StatusName"] == DBNull.Value ? "" : d["StatusName"].ToString(),
+                                  Total = d["Total"] == DBNull.Value ? 0 : Convert.ToInt32(d["Total"]),
                               }).ToList();
 
                 return Json(result);
             }
             catch (Exception ex)
             {
-                return StatusCode(500, $"Error generating cancellation journal report: {ex.Message}");
+                return StatusCode(500, $"Error generating booking summary by status report: {ex.Message}");
             }
         }
 
@@ -4759,11 +4765,12 @@ namespace Report.Controllers
                 case "RevenueSummary":
                 case "OTAsMonthlyReport":
                 case "BlacklistReport":
-                case "BookingSource":
                 case "ReportNationalityStatistics":
                     BindLookups("roomClass", "dept");
                     break;
                 case "RevenueDetail":
+                case "BookingSource":
+                case "BookingSummaryByStatus":
                     break;
                 case "ReservationCancellation":
                     BindLookups("comment", "zone");

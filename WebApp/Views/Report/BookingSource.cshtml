@@ -1,44 +1,25 @@
-﻿@using DevExpress.XtraReports.UI
-@*
-    For more information on enabling MVC for empty projects, visit https://go.microsoft.com/fwlink/?LinkID=397860
+﻿@*
+    Booking Source report (10 - Sales & Reservation)
 *@
 @{
     ViewBag.Title = ViewBag.ReportHeader;
-    var roomClassList = ViewBag.RoomClassList;
-    var departmentList = ViewBag.DepartmentList;
-    var report = ViewBag.ReportName as XtraReport;
 }
 
-
 <style>
-    .filter_wrapper {
-    /*     background-color: #ececec; */
-        /*   margin: 0px 8px 14px 8px; */
-        padding: 18px 0px 0px 14px;
-        border-radius: 8px;
-    }
-
     .gridContainer {
         margin: 0px 8px;
     }
 
-    .button_wrapper {
-        display: flex;
-        column-gap: 12px;
-        margin: 0px 8px;
+    .sticky-header label,
+    .sticky-header .form-control-sm {
+        font-size: 14px;
+        line-height: 1.2;
     }
 
-        .button_wrapper .fa-solid {
-            margin-right: 5px;
-        }
-
-    .selected {
-        background-color: #4CAF50; /* Màu xanh */
-        color: white;
+    .sticky-header .form-control-sm {
+        padding: 2px 8px;
+        height: 28px;
     }
-
-
-
 </style>
 <div class="text-center" id="reportTitle" style="font-size: 20px"></div>
 <div class="sticky-header bg-white p-2 shadow-sm z-3">
@@ -46,24 +27,27 @@
         <!-- From Date -->
         <div class="d-flex align-items-center">
             <label class="me-2 mb-0">From Date:</label>
-            <input type="date" id="fromDate" name="fromDate" class="form-control form-control-sm w-auto" />
+            <div data-date-input data-format="DD/MM/YYYY" data-name="fromDate" style="min-width:140px;">
+                <input type="text" class="date-ui form-control form-control-sm" placeholder="dd/mm/yyyy" autocomplete="off" />
+            </div>
         </div>
 
         <!-- To Date -->
         <div class="d-flex align-items-center">
             <label class="me-2 mb-0">To Date:</label>
-            <input type="date" id="toDate" name="toDate" class="form-control form-control-sm w-auto" />
+            <div data-date-input data-format="DD/MM/YYYY" data-name="toDate" style="min-width:140px;">
+                <input type="text" class="date-ui form-control form-control-sm" placeholder="dd/mm/yyyy" autocomplete="off" />
+            </div>
         </div>
     </div>
     <div class="">
-        <button  id="btnPrint" class="mui-button mui-button-new">View</button>
-        <button  id="btnExportExcel" class="mui-button mui-button-new" type="button">  Excel</button>
-        <button  id="btnExportPdf" class="mui-button mui-button-new" type="button"> PDF</button>
+        <button id="btnPrint" class="mui-button mui-button-new">View</button>
+        <button id="btnExportExcel" class="mui-button mui-button-new" type="button">Excel</button>
+        <button id="btnExportPdf" class="mui-button mui-button-new" type="button">PDF</button>
     </div>
 </div>
 
 <div class="mui-card">
-@*     <div style="font-size: 20px;" class="mt-1" id="reportTitle"></div> *@
     <div id="gridWrapper" class="mt-2" style="max-height: 500px;">
         <div class="gridContainer mt-2" id="gridContainer"></div>
     </div>
@@ -72,169 +56,153 @@
     <i class="fa-solid fa-spinner fa-spin"></i>
 </div>
 <script>
-    function formatDate(date) {
-        let year = date.getFullYear();
-        let month = (date.getMonth() + 1).toString().padStart(2, '0'); // Đảm bảo có 2 chữ số
-        let day = date.getDate().toString().padStart(2, '0'); // Đảm bảo có 2 chữ số
-        return `${year}-${month}-${day}`;
-    }
+    (function () {
+        function toIso(d) {
+            return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+        }
+
+        // Mặc định: ngày đầu và cuối tháng của Business Date (fallback: tháng hiện tại)
+        function setDefaultMonthRange() {
+            let base = new Date();
+            const iso = window.dateSystem || (window.dateTimeSystem ? String(window.dateTimeSystem).split('T')[0] : null);
+            if (iso && /^\d{4}-\d{2}-\d{2}$/.test(iso)) {
+                const p = iso.split('-').map(Number);
+                base = new Date(p[0], p[1] - 1, p[2]);
+            }
+            UI.setHiddenDate("fromDate", toIso(new Date(base.getFullYear(), base.getMonth(), 1)));
+            UI.setHiddenDate("toDate", toIso(new Date(base.getFullYear(), base.getMonth() + 1, 0)));
+        }
+
+        window.bookingSourceSetDefaultRange = setDefaultMonthRange;
+    })();
 
     $(document).ready(function () {
-         document.getElementById("reportTitle").innerText = '@ViewBag.ReportTitle';
-        const today = new Date();
-        const firstDayOfMonth = new Date(today.getFullYear(), today.getMonth(), 1);
-        const lastDayOfMonth = new Date(today.getFullYear(), today.getMonth() + 1, 0);
-        document.getElementById('fromDate').value = formatDate(firstDayOfMonth);
-        document.getElementById('toDate').value = formatDate(lastDayOfMonth);
-
-
-
+        document.getElementById("reportTitle").innerText = '@ViewBag.ReportTitle';
+        if (typeof window.initDateInputs === "function") window.initDateInputs();
+        if (window.businessDateReady && typeof window.businessDateReady.then === "function") {
+            window.businessDateReady.then(window.bookingSourceSetDefaultRange, window.bookingSourceSetDefaultRange);
+        } else {
+            window.bookingSourceSetDefaultRange();
+        }
         initializeBookingSourceGrid([]);
     });
+
     $(document).off("click", "#btnPrint").on("click", "#btnPrint", function () {
+        const fromDate = $("#fromDate").val();
+        const toDate = $("#toDate").val();
+        if (!fromDate || !toDate) {
+            alert("Vui lòng chọn From Date và To Date.");
+            return;
+        }
+        if (fromDate > toDate) {
+            alert("From Date không được lớn hơn To Date.");
+            return;
+        }
         $("#loadingSpinner").show();
         $.ajax({
             url: '/Report/BookingSourceData',
             type: 'GET',
-            data: {
-                fromDate: $("#fromDate").val(),
-                toDate: $("#toDate").val(),
-            },
+            data: { fromDate: fromDate, toDate: toDate },
             traditional: true,
-              crossDomain: false,
-                headers: { "X-CSRF-TOKEN-HEADERNAME": jQuery("input[name='__RequestVerificationToken']").val() },
+            crossDomain: false,
+            headers: { "X-CSRF-TOKEN-HEADERNAME": jQuery("input[name='__RequestVerificationToken']").val() },
             success: function (result) {
-                // $("#reportViewerContainer").html(result);
-                // $("#loadingSpinner").hide();
-                     console.log(result);
-                initializeBookingSourceGrid(result);
-                    $("#loadingSpinner").hide();
+                initializeBookingSourceGrid(Array.isArray(result) ? result : []);
             },
-            error: function () {
+            error: function (xhr, status) {
+                if (status === "abort") return;
                 alert("Không thể tải báo cáo.");
+            },
+            complete: function () {
                 $("#loadingSpinner").hide();
             }
         });
     });
 
     function initializeBookingSourceGrid(data) {
-        const columnWidth = 180;
-        $("#gridContainer").dxDataGrid({
-    dataSource: data,         height: 500, allowColumnResizing: true,
+        const options = {
+            dataSource: data,
+            height: 500,
+            allowColumnResizing: true,
+            showBorders: true,
             columns: [
-               { dataField: "source", caption: "Source", width: "17%" },
-            { dataField: "rnActual", caption: "RNActual", width: "16%", dataType: "number", format: "#,##0" },
-            { dataField: "busmixActual", caption: "BUSMIXActual", width: "17%", dataType: "number", format: "#,##0" },
-            { dataField: "adrActual", caption: "ADRActual", width: "16%", dataType: "number", format: "#,##0" },
-            { dataField: "revForcast", caption: "REVForcast", width: "17%", dataType: "number", format: "#,##0" },
-            { dataField: "revmixForcast", caption: "REVMIXForcast", width: "17%", dataType: "number", format: "#,##0" }
+                { dataField: "source", caption: "Source", width: "17%" },
+                { dataField: "rnActual", caption: "RNActual", width: "16%", dataType: "number", format: "#,##0" },
+                { dataField: "busmixActual", caption: "BUSMIXActual", width: "17%", dataType: "number", format: "#,##0.00" },
+                { dataField: "adrActual", caption: "ADRActual", width: "16%", dataType: "number", format: "#,##0" },
+                { dataField: "revForcast", caption: "REVForcast", width: "17%", dataType: "number", format: "#,##0" },
+                { dataField: "revmixForcast", caption: "REVMIXForcast", width: "17%", dataType: "number", format: "#,##0.00" }
             ],
             paging: { pageSize: 25 },
-             scrolling:  {
-                   
-               useNative: false,
-               showScrollbar: "always"
-               },
             pager: {
                 visible: true,
                 allowedPageSizes: [25, 50, 'all'],
                 showPageSizeSelector: true,
                 showInfo: true,
-                showNavigationButtons: true,
+                showNavigationButtons: true
             },
-             filterRow: {
-                 visible: true,
-                 applyFilter: "auto"
-              },
-               headerFilter: {
-                  visible: true
-              },
-            selection: { mode: "multiple", showCheckBoxesMode: "none" },
-            showBorders: true,
-                 summary: {
+            filterRow: { visible: true, applyFilter: "auto" },
+            summary: {
                 totalItems: [
-                     {
-                        column: "marketCode",
-                        summaryType: "custom",
-                        displayFormat: "Total"
-                       },
-                        { column: "source", summaryType: "sum", displayFormat: "{0}", valueFormat: "#,##0" },
-                        { column: "busmixActual", summaryType: "sum", displayFormat: "{0}", valueFormat: "#,##0" },
-                        { column: "adrActual", summaryType: "sum", displayFormat: "{0}", valueFormat: "#,##0" },
-                        { column: "revForcast", summaryType: "sum", displayFormat: "{0}", valueFormat: "#,##0" },
-                        { column: "revmixForcast", summaryType: "sum", displayFormat: "{0}", valueFormat: "#,##0" },
+                    { column: "source", summaryType: "count", displayFormat: "Total" },
+                    { column: "rnActual", summaryType: "sum", displayFormat: "{0}", valueFormat: "#,##0" },
+                    { column: "busmixActual", summaryType: "sum", displayFormat: "{0}", valueFormat: "#,##0.00" },
+                    { column: "revForcast", summaryType: "sum", displayFormat: "{0}", valueFormat: "#,##0" },
+                    { column: "revmixForcast", summaryType: "sum", displayFormat: "{0}", valueFormat: "#,##0.00" }
                 ]
             }
-        });
+        };
+        if (typeof window.pmshBindDxReportGrid === "function") {
+            window.pmshBindDxReportGrid("#gridContainer", options);
+        } else {
+            $("#gridContainer").dxDataGrid(options);
+        }
     }
 
+    $(document).off("click", "#btnExportExcel").on("click", "#btnExportExcel", function () {
+        const grid = $("#gridContainer").dxDataGrid("instance");
+        const selectedReport = '@ViewBag.ReportTitle';
+        if (!grid) return;
 
-    $("#btnExportExcel").click(function () {
-               const grid = $("#gridContainer").dxDataGrid("instance"); var selectedReport2 = '@ViewBag.ReportTitle';
-        var selectedReport = '@ViewBag.ReportTitle';
-        if (!selectedReport) {
-            alert("Vui lòng chọn báo cáo trước khi xuất Excel.");
-            return;
-        }
-
-                     const workbook = new ExcelJS.Workbook();const companyName = localStorage.getItem("CompanyName") || "Tên công ty chưa xác định";
+        const workbook = new ExcelJS.Workbook();
+        const companyName = localStorage.getItem("CompanyName") || "Tên công ty chưa xác định";
         const worksheet = workbook.addWorksheet("Sheet 1");
 
-        // === Tạo header công ty (dòng 1) ===
-       worksheet.addRow([companyName]);
+        worksheet.addRow([companyName]);
         worksheet.mergeCells('A1:E1');
         worksheet.getRow(1).font = { bold: true };
         worksheet.getRow(1).alignment = { vertical: 'middle', horizontal: 'left' };
 
-        // === Dòng 2: Thời gian xuất (phải) ===
-        const now = new Date();
-        const exportDate = now.toLocaleString("vi-VN");
+        const exportDate = new Date().toLocaleString("vi-VN");
         worksheet.addRow(['', '', '', '', ' ' + exportDate]);
         worksheet.mergeCells('E2:H2');
         worksheet.getRow(2).alignment = { vertical: 'middle', horizontal: 'right' };
 
-        // === Dòng 3–4: Trống
         worksheet.addRow([]);
         worksheet.addRow([]);
 
-        // === Dòng 5: Tên báo cáo ở giữa ===
         const reportRow = worksheet.addRow(['', '', selectedReport]);
         worksheet.mergeCells('C5:F5');
         reportRow.font = { bold: true, size: 14 };
         reportRow.alignment = { vertical: 'middle', horizontal: 'center' };
 
-        // === Dòng 6: Trống trước khi xuất dữ liệu
         worksheet.addRow([]);
 
-        // === Export dữ liệu từ DevExtreme (bắt đầu từ dòng 7)
         DevExpress.excelExporter.exportDataGrid({
             component: grid,
             worksheet: worksheet,
             autoFilterEnabled: true,
-            topLeftCell: { row: 7, column: 1 } // dữ liệu bắt đầu từ dòng 7
+            topLeftCell: { row: 7, column: 1 }
         }).then(function () {
-            // Footer
-            const lastRow = worksheet.lastRow.number + 2;
-            worksheet.mergeCells(`A${lastRow}:F${lastRow}`);
-            worksheet.getCell(`A${lastRow}`).alignment = { horizontal: 'center' };
-            worksheet.getCell(`A${lastRow}`).font = { italic: true };
-
-            // Ghi file
-            let fileName = selectedReport + ".xlsx";
             workbook.xlsx.writeBuffer().then(function (buffer) {
-                saveAs(new Blob([buffer], { type: "application/octet-stream" }), fileName);
+                saveAs(new Blob([buffer], { type: "application/octet-stream" }), selectedReport + ".xlsx");
             });
         });
     });
 
-
-
-    // Nút xuất PDF
-       $("#btnExportPdf").click(function () {
-        const { jsPDF } = window.jspdf; // 👈 Bổ sung dòng này
-
+    $(document).off("click", "#btnExportPdf").on("click", "#btnExportPdf", function () {
+        const { jsPDF } = window.jspdf;
         const doc = new jsPDF();
-
         DevExpress.pdfExporter.exportDataGrid({
             jsPDFDocument: doc,
             component: $("#gridContainer").dxDataGrid("instance"),
@@ -243,7 +211,7 @@
                 margin: { top: 20 }
             }
         }).then(() => {
-            doc.save("BaoCao.pdf");
+            doc.save('@ViewBag.ReportTitle' + ".pdf");
         });
     });
 </script>
