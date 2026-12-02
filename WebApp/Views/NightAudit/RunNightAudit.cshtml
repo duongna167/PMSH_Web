@@ -405,18 +405,34 @@
         } catch (e) {
             console.log(e);
         }
-        const rows = missing.slice(0, 50).map(x =>
-            $('<div>').text(`Room ${x.roomNo || '(none)'} - Conf ${x.confirmationNo} - ${x.guest}`).prop('outerHTML')).join('');
-        const more = missing.length > 50 ? `<div>... and ${missing.length - 50} more</div>` : '';
+        // Tách 2 nhóm: thiếu giá (cần bổ sung giá) và quá ngày đi nhưng vẫn Checked In (cần check out / sửa ngày đi)
+        const noRate = missing.filter(x => !x.overdue);
+        const overdue = missing.filter(x => x.overdue);
+        // Gọn: mỗi nhóm một dòng tiêu đề, bấm mới xổ danh sách (mỗi phòng một dòng ngắn)
+        const section = (list, title) => {
+            if (!list.length) return '';
+            const rows = list.slice(0, 100).map(x => {
+                const text = `${x.roomNo || '(none)'} | Conf ${x.confirmationNo} | ${x.guest} | dep. ${x.departure}`;
+                return $('<div>').css({ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' })
+                    .attr('title', text).text(text).prop('outerHTML');
+            }).join('');
+            const more = list.length > 100 ? `<div>... and ${list.length - 100} more</div>` : '';
+            return `<details style="text-align:left;margin:6px 0;font-size:14px">`
+                 + `<summary style="cursor:pointer;font-weight:600">${title}</summary>`
+                 + `<div style="max-height:140px;overflow:auto;font-size:13px;margin-top:6px;padding-left:14px">${rows}${more}</div>`
+                 + `</details>`;
+        };
 
         const answer = await Swal.fire({
             title: missing.length ? 'Warning' : 'Confirm',
             html: missing.length
-                ? `<div>${missing.length} in-house room(s) have no rate for this business date and will NOT be charged:</div>`
-                  + `<div style="max-height:200px;overflow:auto;text-align:left;margin:8px 0">${rows}${more}</div>`
-                  + '<div>Do you still want to Run Night Audit?</div>'
+                ? '<div style="font-size:14px;margin-bottom:4px">These rooms will NOT be charged tonight (click to view):</div>'
+                  + section(noRate, `${noRate.length} room(s) have no rate for this business date`)
+                  + section(overdue, `${overdue.length} room(s) are past departure date but still checked in`)
+                  + '<div class="mt-3">Do you still want to Run Night Audit?</div>'
                 : 'Are you sure you want to Run Night Audit?',
             icon: missing.length ? 'warning' : 'question',
+            width: 480,
             showCancelButton: true, confirmButtonText: 'Yes', cancelButtonText: 'No'
         });
         if (!answer.isConfirmed) {

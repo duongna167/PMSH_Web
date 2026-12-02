@@ -413,7 +413,7 @@ namespace NightAudit.Controllers
             {
                 string day = TextUtils.GetBusinessDate().ToString("yyyy-MM-dd");
                 DataTable t = TextUtils.Select(
-                    "SELECT a.RoomNo, a.ConfirmationNo, a.LastName FROM Reservation a WITH (NOLOCK) " +
+                    "SELECT a.RoomNo, a.ConfirmationNo, a.LastName, a.ArrivalDate, a.DepartureDate FROM Reservation a WITH (NOLOCK) " +
                     "INNER JOIN RoomType b WITH (NOLOCK) ON b.ID = a.RoomTypeID " +
                     "WHERE a.Status IN (1,6) AND a.ReservationNo > 0 AND b.IsPseudo = 0 " +
                     $"AND NOT (DATEDIFF(day, '{day}', a.DepartureDate) = 0 AND DATEDIFF(day, '{day}', a.ArrivalDate) < 0) " +
@@ -425,7 +425,10 @@ namespace NightAudit.Controllers
                     {
                         roomNo = r["RoomNo"].ToString(),
                         confirmationNo = r["ConfirmationNo"].ToString(),
-                        guest = r["LastName"].ToString()
+                        guest = r["LastName"].ToString(),
+                        departure = Convert.ToDateTime(r["DepartureDate"]).ToString("dd/MM/yyyy"),
+                        // overdue: đã quá ngày đi nhưng vẫn Checked In (cần check out), khác với thiếu giá
+                        overdue = Convert.ToDateTime(r["DepartureDate"]).Date < TextUtils.GetBusinessDate().Date
                     })
                     .ToList();
                 return Json(new { success = true, data });
