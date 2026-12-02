@@ -27,6 +27,7 @@ namespace Report.Services.Interfaces
         DataTable ReveunueByData(DateTime fromDate, DateTime toDate, string reservation, string roomType, string zone, string viewBy, string sortOrder);
         DataTable DepartureExtendedReport(DateTime fromDate);
         DataTable RoomOccupancyReport(DateTime fromDate, DateTime toDate, string zone);
+        DataTable RoomOccupancyChartData(DateTime fromDate, DateTime toDate, string zone);
         DataTable ReservationCancellationsReport(DateTime fromDate, DateTime toDate, string commnet, string typeDate, string zone);
         DataTable ReservationStatisticsReport(DateTime fromDate,string zone);
         DataTable ReservationbyCompanyReport(DateTime fromDate, DateTime toDate, string roomClass, string roomType, string zone,int  searchCrip, int  sortOrder, string noOfRoom);
@@ -48,6 +49,7 @@ namespace Report.Services.Interfaces
         DataTable RoomDiscrepancy(int Sleep = 0, int Skip = 0, int Person = 0);
         DataTable DepositLedger(DateTime fromDate);
         DataTable RevenueReports(DateTime fromDate, int type);
+        DataTable RevenueReportChartData(DateTime fromDate, int type);
         DataTable BlacklistReporteData(DateTime fromDate, DateTime toDate);
         DataTable AlertsData(DateTime fromDate, DateTime toDate, string viewBy, string altercode);
         DataTable ArrivalsandCheckInTodayData(string roomClass, string roomtype, string paymethod, string vip, string viewBy, string pseudo, string chkviponly, int disRoomSharer, string nopost);

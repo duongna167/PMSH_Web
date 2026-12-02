@@ -668,6 +668,18 @@ namespace Report.Services.Implements
             return myTable;
         }
 
+        public DataTable RoomOccupancyChartData(DateTime fromDate, DateTime toDate, string zone)
+        {
+            SqlParameter[] param = new SqlParameter[]
+            {
+               new SqlParameter("@dtpFromDate", fromDate),
+               new SqlParameter("@dtpToDate", toDate),
+               new SqlParameter("@Zone", zone ?? ""),
+            };
+
+            return DataTableHelper.getTableData("spRptRoomOccupancyChart_Web", param);
+        }
+
         public DataTable ReservationCancellationsReport(DateTime fromDate, DateTime toDate, string commnet, string typeDate, string zone)
         {
             SqlParameter[] param = new SqlParameter[]
@@ -947,6 +959,17 @@ namespace Report.Services.Implements
             };
 
             return DataTableHelper.getTableData("spRptRevenue", param);
+        }
+
+        public DataTable RevenueReportChartData(DateTime fromDate, int type)
+        {
+            SqlParameter[] param = new SqlParameter[]
+            {
+                new SqlParameter("@dtpFromDate", fromDate),
+                new SqlParameter("@Type", type)
+            };
+
+            return DataTableHelper.getTableData("spRptRevenueChart_Web", param);
         }
         public DataTable PostingJournalInvoicing(DateTime fromDate, DateTime toDate)
         {
