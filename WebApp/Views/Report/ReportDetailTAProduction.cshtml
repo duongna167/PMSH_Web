@@ -74,9 +74,36 @@
         if (!m) return null;
         return new Date(+m[3], +m[2] - 1, +m[1]);
     }
+    function renderDetailTaGrid(rows, days) {
+        var cols = [
+            { dataField: "No", caption: "No.", width: 60 },
+            { dataField: "ProfileName", caption: "Profile Name", minWidth: 180 },
+            { dataField: "TotalAmount", caption: "Total", dataType: "number", format: "#,##0", alignment: "right", width: 90 }
+        ];
+        (days || []).forEach(function (dt, i) {
+            cols.push({
+                dataField: "Date" + (i + 1),
+                caption: ("0" + dt.getDate()).slice(-2) + "/" + ("0" + (dt.getMonth() + 1)).slice(-2) + "/" + dt.getFullYear(),
+                dataType: "number", format: "#,##0", alignment: "right", minWidth: 90
+            });
+        });
+        var sums = [{ column: "ProfileName", summaryType: "custom", displayFormat: " " }].concat(
+            ["TotalAmount"].concat((days || []).map((_, i) => "Date" + (i + 1))).map(function (c) {
+                return { column: c, summaryType: "sum", displayFormat: "{0}", valueFormat: "#,##0" };
+            })
+        );
+        pmshBindDxReportGrid("#gridContainer", {
+            dataSource: rows, height: Math.max(360, window.innerHeight - 360),
+            allowColumnResizing: true, loadPanel: { enabled: false }, headerFilter: { visible: false },
+            columns: cols, summary: { totalItems: sums },
+            paging: { enabled: false }, pager: { visible: false },
+            filterRow: { visible: true, applyFilter: "auto" }, selection: { mode: "single" }, showBorders: true
+        });
+    }
     $(document).ready(function () {
         document.getElementById("reportTitle").innerText = '@ViewBag.ReportTitle';
         if (typeof window.initDateInputs === "function") window.initDateInputs();
+        renderDetailTaGrid([], []);
     });
     $(document).off("click", "#btnPrint").on("click", "#btnPrint", function () {
         var from = parseDd($("#fromDate").val()); var to = parseDd($("#toDate").val());

@@ -881,8 +881,8 @@
       var trigger = $trigger[0];
       var hidden = true;
 
-      while (target !== document) {
-        if (target === trigger || target === element) {
+      while (target && target !== document) {
+        if (target === trigger || target === element || (this.$picker && this.$picker[0] === target)) {
           hidden = false;
           break;
         }

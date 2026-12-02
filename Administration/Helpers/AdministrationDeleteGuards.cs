@@ -223,6 +223,10 @@ namespace Administration.Helpers
             BlockRefCheckIfInvalidId(id)
             ?? Blocked("occupancy", "Room Type (default occupancy)", Count(RoomTypeBO.Instance.FindByAttribute("DefOccupancy", id)));
 
+        public static string GetDeleteRoomBlockReason(int id) =>
+            BlockRefCheckIfInvalidId(id)
+            ?? Blocked("room", "Reservation", ReservationCount("RoomID", id));
+
         public static string GetDeleteOwnerBlockReason(int id) =>
             BlockRefCheckIfInvalidId(id)
             ?? Blocked("owner", "Profile", ProfileCount("OwnerID", id));

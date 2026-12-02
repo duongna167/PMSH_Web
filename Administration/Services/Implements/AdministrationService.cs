@@ -620,5 +620,84 @@ namespace Administration.Services.Implements
             DataTable dt = DataTableHelper.getTableData("spSearchCancellationRule", parameters);
             return dt;
         }
+
+        public DataTable RoomSearch(string roomNo, string floor, string roomTypeId, string zoneId)
+        {
+            SqlParameter[] parameters = new SqlParameter[]
+            {
+                new SqlParameter("@RoomNo", roomNo ?? ""),
+                new SqlParameter("@Floor", floor ?? ""),
+                new SqlParameter("@RoomTypeID", roomTypeId ?? ""),
+                new SqlParameter("@ZoneID", zoneId ?? ""),
+                new SqlParameter("@RoomDirectionID", ""),
+            };
+
+            return DataTableHelper.getTableData("spRmgRoomSearch", parameters);
+        }
+
+        public void AdjustRoomInventory(int roomTypeId, int action)
+        {
+            if (roomTypeId <= 0) return;
+            SqlParameter[] parameters = new SqlParameter[]
+            {
+                new SqlParameter("@RoomTypeID", roomTypeId),
+                new SqlParameter("@Action", action),
+            };
+            DataTableHelper.ExecuteNonQuery("spAddRoomInventory", parameters);
+        }
+
+        public int UpdateReservationRoomType(int roomId, string roomNo, int roomTypeId, string roomTypeCode, bool includeCheckedOut)
+        {
+            var resSql = includeCheckedOut
+                ? @"UPDATE dbo.Reservation SET RoomTypeID = @RoomTypeID, RoomType = @RoomType, RTCID = @RoomTypeID
+                    WHERE RoomID = @RoomID AND RoomNo = @RoomNo"
+                : @"UPDATE dbo.Reservation SET RoomTypeID = @RoomTypeID, RoomType = @RoomType, RTCID = @RoomTypeID
+                    WHERE RoomID = @RoomID AND RoomNo = @RoomNo AND Status NOT IN (2)";
+            var rateSql = includeCheckedOut
+                ? @"UPDATE dbo.ReservationRate SET RoomTypeID = @RoomTypeID, RoomType = @RoomType, RTCID = @RoomTypeID
+                    WHERE RoomID = @RoomID AND RoomNo = @RoomNo"
+                : @"UPDATE dbo.ReservationRate SET RoomTypeID = @RoomTypeID, RoomType = @RoomType, RTCID = @RoomTypeID
+                    WHERE RoomID = @RoomID AND RoomNo = @RoomNo
+                      AND ReservationID IN (SELECT ID FROM dbo.Reservation WITH (NOLOCK) WHERE Status NOT IN (2))";
+
+            var p1 = new SqlParameter[]
+            {
+                new SqlParameter("@RoomTypeID", roomTypeId),
+                new SqlParameter("@RoomType", roomTypeCode ?? ""),
+                new SqlParameter("@RoomID", roomId),
+                new SqlParameter("@RoomNo", roomNo ?? ""),
+            };
+            var p2 = new SqlParameter[]
+            {
+                new SqlParameter("@RoomTypeID", roomTypeId),
+                new SqlParameter("@RoomType", roomTypeCode ?? ""),
+                new SqlParameter("@RoomID", roomId),
+                new SqlParameter("@RoomNo", roomNo ?? ""),
+            };
+            var n = DataTableHelper.ExecuteNonQueryText(resSql, p1);
+            n += DataTableHelper.ExecuteNonQueryText(rateSql, p2);
+            return n;
+        }
+
+        public int UpdateDefaultAllotmentQuantity(int roomTypeId, int qty, DateTime businessDate)
+        {
+            DataTable dtA = DataTableHelper.ExecuteQuery(
+                "SELECT TOP 1 ID FROM Allotment WITH (NOLOCK) WHERE IsDefault = 1");
+            if (dtA == null || dtA.Rows.Count == 0)
+                return -1;
+            var allId = Convert.ToInt32(dtA.Rows[0][0]);
+            var sql = @"UPDATE dbo.AllotmentDetail
+                        SET Quantity = Quantity + @Qty
+                        WHERE AllotmentID = @AllotmentID
+                          AND DATEDIFF(DAY, AllotmentDate, @BizDate) <= 0
+                          AND RoomTypeID = @RoomTypeID";
+            return DataTableHelper.ExecuteNonQueryText(sql, new SqlParameter[]
+            {
+                new SqlParameter("@Qty", qty),
+                new SqlParameter("@AllotmentID", allId),
+                new SqlParameter("@BizDate", businessDate.Date),
+                new SqlParameter("@RoomTypeID", roomTypeId),
+            });
+        }
     }
 }

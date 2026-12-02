@@ -23,8 +23,6 @@
     .nrp-grid select, .nrp-grid [data-date-input], .nrp-grid input.form-control-sm { width: 100%; min-width: 0; }
     .nrp-check { display: flex; flex-wrap: wrap; align-items: center; column-gap: 16px; row-gap: 8px; margin-top: 8px; }
     .nrp-check .form-check { margin: 0; display: flex; align-items: center; gap: 6px; }
-    #gridContainer .dx-datagrid-rowsview .dx-selection { background-color: #01579b !important; color: white !important; }
-    #gridContainer .dx-datagrid-rowsview .dx-selection * { color: white !important; }
 </style>
 
 <div class="text-center" id="reportTitle" style="font-size: 20px"></div>
@@ -96,14 +94,48 @@
     <i class="fa-solid fa-spinner fa-spin"></i>
 </div>
 <script>
+    const defaultGihColumns = [
+        { dataField: "RoomNo", caption: "RoomNo", minWidth: 90 },
+        { dataField: "Name", caption: "Name", minWidth: 160 },
+        { dataField: "VIP", caption: "VIP", minWidth: 80 },
+        { dataField: "BusinessBlock", caption: "BusinessBlock", minWidth: 110 },
+        { dataField: "ReservationHolder", caption: "ReservationHolder", minWidth: 180 },
+        { dataField: "ArrivalDate", caption: "ArrivalDate", minWidth: 100, dataType: "date", format: "dd/MM/yyyy" },
+        { dataField: "DepartureDate", caption: "DepartureDate", minWidth: 105, dataType: "date", format: "dd/MM/yyyy" },
+        { dataField: "ETD", caption: "ETD", minWidth: 80 },
+        { dataField: "RoomType", caption: "RoomType", minWidth: 90 },
+        { dataField: "NoOfRoom", caption: "NoOfRoom", minWidth: 85, dataType: "number", format: "#,##0.##" },
+        { dataField: "NoOfAdult", caption: "NoOfAdult", minWidth: 85, dataType: "number", format: "#,##0.##" },
+        { dataField: "NoOfChild", caption: "NoOfChild", minWidth: 85, dataType: "number", format: "#,##0.##" },
+        { dataField: "NoOfChild1", caption: "NoOfChild1", minWidth: 90, dataType: "number", format: "#,##0.##" },
+        { dataField: "NoOfChild2", caption: "NoOfChild2", minWidth: 90, dataType: "number", format: "#,##0.##" },
+        { dataField: "PaymentMethod", caption: "PaymentMethod", minWidth: 115 },
+        { dataField: "RateCode", caption: "RateCode", minWidth: 100 },
+        { dataField: "Rate", caption: "Rate", minWidth: 110, dataType: "number", format: "#,##0.##" },
+        { dataField: "CurrencyID", caption: "CurrencyID", minWidth: 90 },
+        { dataField: "RoomClassID", caption: "RoomClassID", minWidth: 95, dataType: "number", format: "#,##0.##" },
+        { dataField: "ShareRoomName", caption: "ShareRoomName", minWidth: 150 },
+        { dataField: "AccompanyName", caption: "AccompanyName", minWidth: 150 },
+        { dataField: "RoutingTransaction", caption: "RoutingTransaction", minWidth: 135 },
+        { dataField: "FixedCharge", caption: "FixedCharge", minWidth: 140 },
+        { dataField: "Packages", caption: "Packages", minWidth: 120 },
+        { dataField: "ItemInventory", caption: "ItemInventory", minWidth: 110 },
+        { dataField: "Comment", caption: "Comment", minWidth: 180 },
+        { dataField: "Specials", caption: "Specials", minWidth: 110 },
+        { dataField: "Balance", caption: "Balance", minWidth: 110, dataType: "number", format: "#,##0.##" },
+        { dataField: "BalanceVND", caption: "BalanceVND", minWidth: 120, dataType: "number", format: "#,##0.##" }
+    ];
+
     $(document).ready(function () {
         document.getElementById("reportTitle").innerText = '@ViewBag.ReportTitle';
         if (typeof window.initDateInputs === "function") window.initDateInputs();
+        bindAutoGrid([]);
     });
+
     function bindAutoGrid(data) {
         const rows = Array.isArray(data) ? data : [];
         const keys = rows.length ? Object.keys(rows[0]) : [];
-        const columns = keys.map(function (k) {
+        const columns = keys.length ? keys.map(function (k) {
             const sample = rows.find(r => r[k] !== null && r[k] !== "")?.[k];
             const col = { dataField: k, caption: k, minWidth: 90 };
             if (typeof sample === "number") {
@@ -114,20 +146,27 @@
                 col.format = "dd/MM/yyyy";
             }
             return col;
-        });
-        $("#gridContainer").dxDataGrid({
+        }) : defaultGihColumns;
+
+        const gridOpts = {
             dataSource: rows,
             height: 500,
+            loadPanel: { enabled: false },
             allowColumnResizing: true,
             columns: columns,
             paging: { pageSize: 25 },
-            scrolling: { mode: "standard", useNative: false, showScrollbar: "always" },
             pager: { visible: true, allowedPageSizes: [25, 50, "all"], showPageSizeSelector: true, showInfo: true, showNavigationButtons: true },
             filterRow: { visible: true, applyFilter: "auto" },
-            headerFilter: { visible: true },
+            headerFilter: { visible: false },
             showBorders: true
-        });
+        };
+        if (typeof window.pmshBindDxReportGrid === "function") {
+            window.pmshBindDxReportGrid("#gridContainer", gridOpts);
+        } else {
+            $("#gridContainer").dxDataGrid(gridOpts);
+        }
     }
+
     $(document).off("click", "#btnPrint").on("click", "#btnPrint", function () {
         $("#loadingSpinner").show();
         $.ajax({
@@ -138,12 +177,14 @@
             },
             traditional: true,
             success: function (result) {
-                if (typeof result === "string") { alert(result); $("#loadingSpinner").hide(); return; }
+                if (typeof result === "string") { alert(result); return; }
                 bindAutoGrid(result);
-                $("#loadingSpinner").hide();
             },
-            error: function () {
+            error: function (xhr, status) {
+                if (status === "abort") return;
                 alert("Không thể tải báo cáo.");
+            },
+            complete: function () {
                 $("#loadingSpinner").hide();
             }
         });

@@ -58,5 +58,9 @@ namespace Administration.Services.Interfaces
                 public DataTable RateCategory(string code, string name, int inactive);
                 public DataTable DepositRule(string code, string description);
                 public DataTable CancellationRule(string code, string description);
+                public DataTable RoomSearch(string roomNo, string floor, string roomTypeId, string zoneId);
+                public void AdjustRoomInventory(int roomTypeId, int action);
+                public int UpdateReservationRoomType(int roomId, string roomNo, int roomTypeId, string roomTypeCode, bool includeCheckedOut);
+                public int UpdateDefaultAllotmentQuantity(int roomTypeId, int qty, DateTime businessDate);
         }
 }

@@ -1,0 +1,650 @@
+@using System.Linq
+@using BaseBusiness.Model
+@{
+    var rmS_roomTypes = ViewBag.RoomTypeList as List<RoomTypeModel> ?? new List<RoomTypeModel>();
+    var rmS_floors = ViewBag.FloorList as List<FloorModel> ?? new List<FloorModel>();
+    var rmS_zones = ViewBag.ZoneList as List<ZoneModel> ?? new List<ZoneModel>();
+    var rmS_blocks = ViewBag.BlockList as List<BlockModel> ?? new List<BlockModel>();
+    var rmS_features = ViewBag.PreferenceGroupList as List<PreferenceGroupModel> ?? new List<PreferenceGroupModel>();
+    var rmS_floorPrefs = ViewBag.FloorPreferenceList as List<PreferenceModel> ?? new List<PreferenceModel>();
+    var rmS_smokePrefs = ViewBag.SmokingPreferenceList as List<PreferenceModel> ?? new List<PreferenceModel>();
+    var rmS_rooms = ViewBag.ConnectingRoomList as List<RoomModel> ?? new List<RoomModel>();
+}
+<style>
+    #rmS_mainModal .rmS-search-fields {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+        column-gap: 15px;
+        row-gap: 8px;
+        align-items: center;
+    }
+    #rmS_mainModal .rmS-search-row {
+        display: grid;
+        grid-template-columns: max-content minmax(0, 1fr);
+        column-gap: 6px;
+        align-items: center;
+        min-width: 0;
+    }
+    #rmS_mainModal .rmS-search-row > label {
+        margin: 0;
+        padding: 0;
+        white-space: nowrap;
+        line-height: 28px;
+    }
+    #rmS_itemModal .rmS-cols {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        column-gap: 28px;
+        align-items: start;
+    }
+    #rmS_itemModal .rmS-col {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        row-gap: 8px;
+        align-content: start;
+        min-width: 0;
+    }
+    #rmS_itemModal .pmsh-child-form {
+        --pmsh-label: 9.25rem;
+        display: block;
+        row-gap: 0;
+    }
+    #rmS_itemModal .pmsh-field {
+        grid-template-columns: var(--pmsh-label) minmax(0, 1fr);
+        column-gap: 6px;
+    }
+    #rmS_itemModal .pmsh-ctl-fill { width: 100%; max-width: 100%; }
+    #rmS_itemModal .rmS-floor-ctl {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-width: 0;
+    }
+    #rmS_itemModal .rmS-floor-ctl select { flex: 1; min-width: 0; }
+    #rmS_itemModal .rmS-smoking {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        white-space: nowrap;
+        margin: 0;
+        font-size: 14px;
+        line-height: 28px;
+    }
+    #rmS_itemModal .rmS-unit {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+    }
+    #rmS_itemModal .rmS-unit .pmsh-ctl { flex: 0 1 auto; }
+    #rmS_itemModal .rmS-unit-txt {
+        font-size: 14px;
+        line-height: 28px;
+        white-space: nowrap;
+        margin: 0;
+    }
+</style>
+
+<div class="modal fade" id="rmS_mainModal" tabindex="-1" aria-labelledby="rmS_mainModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-4by3 modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="rmS_mainModalLabel">Room Search</h5>
+            </div>
+            <div class="modal-body">
+                <div class="search-filter">
+                    <div>
+                        <button id="rmS_btnView" type="button" class="mui-button mui-button-search">Search</button>
+                        <button id="rmS_btnNew" type="button" class="mui-button mui-button-new">New</button>
+                        <button id="rmS_btnExportExcel" type="button" class="mui-button mui-button-export">Excel</button>
+                        <button type="button" class="mui-button mui-button-close" data-bs-dismiss="modal">Close</button>
+                    </div>
+                    <div class="rmS-search-fields mt-1">
+                        <div class="rmS-search-row">
+                            <label for="rmS_filterRoomNo">Room No</label>
+                            <input id="rmS_filterRoomNo" name="rmS_filterRoomNo" type="text" class="form-control form-control-sm" />
+                        </div>
+                        <div class="rmS-search-row">
+                            <label for="rmS_filterRoomType">Room Type</label>
+                            <select id="rmS_filterRoomType" name="rmS_filterRoomType" class="form-control form-control-sm" data-pmsh-select-down>
+                                <option value="">--All--</option>
+                                @foreach (var t in rmS_roomTypes.OrderBy(x => x.Code))
+                                {
+                                    <option value="@t.ID">@t.Code</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="rmS-search-row">
+                            <label for="rmS_filterFloor">Floor</label>
+                            <select id="rmS_filterFloor" name="rmS_filterFloor" class="form-control form-control-sm" data-pmsh-select-down>
+                                <option value="">--All--</option>
+                                @foreach (var f in rmS_floors.Where(x => !x.Inactive).OrderBy(x => x.Name))
+                                {
+                                    <option value="@f.Name">@f.Name</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="rmS-search-row">
+                            <label for="rmS_filterZone">Zone</label>
+                            <select id="rmS_filterZone" name="rmS_filterZone" class="form-control form-control-sm" data-pmsh-select-down>
+                                <option value="">--All--</option>
+                                @foreach (var z in rmS_zones.Where(x => !x.Inactive).OrderBy(x => x.Code))
+                                {
+                                    <option value="@z.ID">@z.Code</option>
+                                }
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="mui-card mt-1">
+                    <div id="rmS_gridContainer" class="gridContainer"></div>
+                </div>
+
+                <div id="rmS_loadingSpinner"
+                     style="position: absolute;top: 50%;left: 50%;transform: translate(-50%, -50%);
+                     z-index: 999;background: rgba(255, 255, 255, 0.55);backdrop-filter: blur(2px);width: 100%;
+                     height: 100%;display: none;align-items: center;justify-content: center;">
+                    <div class="spinner-border text-primary"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="rmS_itemModal" tabindex="-1" data-bs-backdrop="static" aria-labelledby="rmS_itemModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-child-4by3">
+        <div class="modal-content">
+            <div class="modal-header py-2">
+                <h5 class="modal-title" id="rmS_itemModalLabel">Room Add/Edit</h5>
+            </div>
+            <div class="modal-body">
+                <div class="search-filter">
+                    <button type="button" id="rmS_btnSave" class="mui-button mui-button-new">Save</button>
+                    <button type="button" class="mui-button mui-button-close" data-bs-dismiss="modal">Close</button>
+                </div>
+                <form id="rmS_formContainer">
+                    <input type="hidden" id="rmS_id" name="rmS_id" value="0" />
+                    <div class="pmsh-child-form mt-1 mb-2">
+                        <div class="rmS-cols">
+                            <div class="rmS-col">
+                                <div class="pmsh-field">
+                                    <label for="rmS_roomNo">Room No <span class="text-danger">*</span></label>
+                                    <div class="pmsh-ctl pmsh-ctl-md">
+                                        <input id="rmS_roomNo" name="roomNo" type="text" class="form-control form-control-sm" maxlength="10" />
+                                    </div>
+                                </div>
+                                <div class="pmsh-field">
+                                    <label for="rmS_roomTypeId">Room Type <span class="text-danger">*</span></label>
+                                    <div class="pmsh-ctl pmsh-ctl-md">
+                                        <select id="rmS_roomTypeId" name="roomTypeId" class="form-control form-control-sm" data-pmsh-select-down>
+                                            <option value="">Enter or select...</option>
+                                            @foreach (var t in rmS_roomTypes.OrderBy(x => x.Code))
+                                            {
+                                                <option value="@t.ID">@t.Code</option>
+                                            }
+                                        </select>
+                                    </div>
+                                </div>
+                                <div class="pmsh-field">
+                                    <label for="rmS_roomName">Room Name</label>
+                                    <div class="pmsh-ctl pmsh-ctl-fill">
+                                        <input id="rmS_roomName" name="roomName" type="text" class="form-control form-control-sm" maxlength="100" />
+                                    </div>
+                                </div>
+                                <div class="pmsh-field">
+                                    <label for="rmS_occupancyMax">Occupancy Max</label>
+                                    <div class="pmsh-ctl pmsh-ctl-sm">
+                                        <input id="rmS_occupancyMax" name="occupancyMax" type="number" class="form-control form-control-sm" min="0" />
+                                    </div>
+                                </div>
+                                <div class="pmsh-field">
+                                    <label for="rmS_floor">Floor</label>
+                                    <div class="rmS-floor-ctl">
+                                        <select id="rmS_floor" name="floor" class="form-control form-control-sm" data-pmsh-select-down>
+                                            <option value="">Enter or select...</option>
+                                            @foreach (var f in rmS_floors.Where(x => !x.Inactive).OrderBy(x => x.Name))
+                                            {
+                                                <option value="@f.Name">@f.Name</option>
+                                            }
+                                        </select>
+                                        <label class="rmS-smoking" for="rmS_smoking">
+                                            <input type="checkbox" id="rmS_smoking" name="smoking" class="m-0" />
+                                            Smoking
+                                        </label>
+                                    </div>
+                                </div>
+                                <div class="pmsh-field">
+                                    <label for="rmS_description">Description</label>
+                                    <div class="pmsh-ctl pmsh-ctl-fill">
+                                        <input id="rmS_description" name="description" type="text" class="form-control form-control-sm" maxlength="255" />
+                                    </div>
+                                </div>
+                                <div class="pmsh-field">
+                                    <label for="rmS_image">Image</label>
+                                    <div class="pmsh-ctl pmsh-ctl-fill">
+                                        <input id="rmS_image" name="image" type="text" class="form-control form-control-sm" maxlength="100" placeholder="Path" />
+                                    </div>
+                                </div>
+                                <div class="pmsh-field">
+                                    <label for="rmS_isBalcony">Balcony</label>
+                                    <div class="pmsh-ctl pmsh-ctl-sm">
+                                        <select id="rmS_isBalcony" name="isBalcony" class="form-control form-control-sm" data-pmsh-select-down>
+                                            <option value="0">No</option>
+                                            <option value="1">Yes</option>
+                                        </select>
+                                    </div>
+                                </div>
+                                <div class="pmsh-field">
+                                    <label for="rmS_zoneId">Zone</label>
+                                    <div class="pmsh-ctl pmsh-ctl-md">
+                                        <select id="rmS_zoneId" name="zoneId" class="form-control form-control-sm" data-pmsh-select-down>
+                                            <option value="0">Enter or select...</option>
+                                            @foreach (var z in rmS_zones.Where(x => !x.Inactive).OrderBy(x => x.Code))
+                                            {
+                                                <option value="@z.ID">@z.Code</option>
+                                            }
+                                        </select>
+                                    </div>
+                                </div>
+                                <div class="pmsh-field">
+                                    <label for="rmS_blockId">Block</label>
+                                    <div class="pmsh-ctl pmsh-ctl-md">
+                                        <select id="rmS_blockId" name="blockId" class="form-control form-control-sm" data-pmsh-select-down>
+                                            <option value="0">Enter or select...</option>
+                                            @foreach (var b in rmS_blocks.Where(x => !x.Inactive).OrderBy(x => x.Code))
+                                            {
+                                                <option value="@b.ID">@b.Code</option>
+                                            }
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="rmS-col">
+                                <div class="pmsh-field">
+                                    <label for="rmS_squareUnits">Square Units</label>
+                                    <div class="rmS-unit">
+                                        <div class="pmsh-ctl pmsh-ctl-sm">
+                                            <input id="rmS_squareUnits" name="squareUnits" type="text" class="form-control form-control-sm" maxlength="50" />
+                                        </div>
+                                        <span class="rmS-unit-txt">(m2)</span>
+                                    </div>
+                                </div>
+                                <div class="pmsh-field">
+                                    <label for="rmS_measurements">Measurement</label>
+                                    <div class="pmsh-ctl pmsh-ctl-md">
+                                        <input id="rmS_measurements" name="measurements" type="text" class="form-control form-control-sm" maxlength="100" />
+                                    </div>
+                                </div>
+                                <div class="pmsh-field">
+                                    <label for="rmS_feature">Feature</label>
+                                    <div class="pmsh-ctl pmsh-ctl-md">
+                                        <select id="rmS_feature" name="feature" class="form-control form-control-sm" data-pmsh-select-down>
+                                            <option value="0">Enter or select...</option>
+                                            @foreach (var g in rmS_features.Where(x => !x.Inactive).OrderBy(x => x.Code))
+                                            {
+                                                <option value="@g.ID">@g.Code</option>
+                                            }
+                                        </select>
+                                    </div>
+                                </div>
+                                <div class="pmsh-field">
+                                    <label for="rmS_phoneExtension">Phone Extension</label>
+                                    <div class="pmsh-ctl pmsh-ctl-sm">
+                                        <input id="rmS_phoneExtension" name="phoneExtension" type="number" class="form-control form-control-sm" min="0" />
+                                    </div>
+                                </div>
+                                <div class="pmsh-field">
+                                    <label for="rmS_connectingRoomId">Connecting Room</label>
+                                    <div class="pmsh-ctl pmsh-ctl-md">
+                                        <select id="rmS_connectingRoomId" name="connectingRoomId" class="form-control form-control-sm" data-pmsh-select-down>
+                                            <option value="0">Enter or select...</option>
+                                            @foreach (var r in rmS_rooms.OrderBy(x => x.RoomNo))
+                                            {
+                                                <option value="@r.ID">@r.RoomNo</option>
+                                            }
+                                        </select>
+                                    </div>
+                                </div>
+                                <div class="pmsh-field">
+                                    <label for="rmS_keyCode">Key Code</label>
+                                    <div class="pmsh-ctl pmsh-ctl-md">
+                                        <input id="rmS_keyCode" name="keyCode" type="text" class="form-control form-control-sm" maxlength="100" />
+                                    </div>
+                                </div>
+                                <div class="pmsh-field">
+                                    <label for="rmS_prfFloorId">Floor Preference</label>
+                                    <div class="pmsh-ctl pmsh-ctl-md">
+                                        <select id="rmS_prfFloorId" name="prfFloorId" class="form-control form-control-sm" data-pmsh-select-down>
+                                            <option value="0">Enter or select...</option>
+                                            @foreach (var p in rmS_floorPrefs.Where(x => !x.Inactive).OrderBy(x => x.Code))
+                                            {
+                                                <option value="@p.ID">@p.Code</option>
+                                            }
+                                        </select>
+                                    </div>
+                                </div>
+                                <div class="pmsh-field">
+                                    <label for="rmS_prfSmokingId">Smoking Preference</label>
+                                    <div class="pmsh-ctl pmsh-ctl-md">
+                                        <select id="rmS_prfSmokingId" name="prfSmokingId" class="form-control form-control-sm" data-pmsh-select-down>
+                                            <option value="0">Enter or select...</option>
+                                            @foreach (var p in rmS_smokePrefs.Where(x => !x.Inactive).OrderBy(x => x.Code))
+                                            {
+                                                <option value="@p.ID">@p.Code</option>
+                                            }
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    var rmS_Module = (() => {
+        let rmS_selectedRowData = null;
+
+        const rmS_selectors = {
+            mainModal: "#rmS_mainModal",
+            itemModal: "#rmS_itemModal",
+            form: "#rmS_formContainer",
+            grid: "#rmS_gridContainer",
+            loading: "#rmS_loadingSpinner",
+            filterRoomNo: "#rmS_filterRoomNo",
+            filterRoomType: "#rmS_filterRoomType",
+            filterFloor: "#rmS_filterFloor",
+            filterZone: "#rmS_filterZone",
+            btnView: "#rmS_btnView",
+            btnNew: "#rmS_btnNew",
+            btnExportExcel: "#rmS_btnExportExcel",
+            btnSave: "#rmS_btnSave",
+            modalLabel: "#rmS_itemModalLabel",
+            id: "#rmS_id",
+            roomNo: "#rmS_roomNo",
+            roomName: "#rmS_roomName",
+            floor: "#rmS_floor",
+            roomTypeId: "#rmS_roomTypeId",
+            zoneId: "#rmS_zoneId",
+            blockId: "#rmS_blockId",
+            connectingRoomId: "#rmS_connectingRoomId",
+            feature: "#rmS_feature",
+            isBalcony: "#rmS_isBalcony",
+            smoking: "#rmS_smoking",
+            phoneExtension: "#rmS_phoneExtension",
+            occupancyMax: "#rmS_occupancyMax",
+            squareUnits: "#rmS_squareUnits",
+            measurements: "#rmS_measurements",
+            keyCode: "#rmS_keyCode",
+            prfFloorId: "#rmS_prfFloorId",
+            prfSmokingId: "#rmS_prfSmokingId",
+            image: "#rmS_image",
+            description: "#rmS_description"
+        };
+
+        function rmS_init() {
+            rmS_bindEvents();
+            rmS_loadGrid([]);
+            rmS_loadData();
+        }
+
+        function rmS_bindEvents() {
+            $(rmS_selectors.itemModal).off("hidden.bs.modal").on("hidden.bs.modal", function () {
+                ValidationAdapter.clear(rmS_selectors.form);
+            });
+
+            $(document).off("click", rmS_selectors.btnView).on("click", rmS_selectors.btnView, rmS_loadData);
+            $(document).off("click", rmS_selectors.btnNew).on("click", rmS_selectors.btnNew, rmS_openAddModal);
+            $(document).off("click", rmS_selectors.btnSave).on("click", rmS_selectors.btnSave, rmS_save);
+            $(document).off("click", rmS_selectors.btnExportExcel).on("click", rmS_selectors.btnExportExcel, rmS_exportExcel);
+            $(rmS_selectors.filterRoomNo).off("keydown").on("keydown", function (e) {
+                if (e.key === "Enter") rmS_loadData();
+            });
+        }
+
+        function rmS_showLoading() { $(rmS_selectors.loading).show(); }
+        function rmS_hideLoading() { $(rmS_selectors.loading).hide(); }
+
+        function rmS_getSearchModel() {
+            return {
+                roomNo: $(rmS_selectors.filterRoomNo).val() || "",
+                floor: $(rmS_selectors.filterFloor).val() || "",
+                roomTypeId: $(rmS_selectors.filterRoomType).val() || "",
+                zoneId: $(rmS_selectors.filterZone).val() || ""
+            };
+        }
+
+        function rmS_loadData() {
+            rmS_showLoading();
+            $.ajax({
+                url: "/Administration/GetRoomSearch",
+                type: "GET",
+                cache: false,
+                data: rmS_getSearchModel(),
+                success: function (data) {
+                    rmS_loadGrid(Array.isArray(data) ? data : []);
+                    rmS_selectedRowData = null;
+                    rmS_hideLoading();
+                },
+                error: function () {
+                    showToast("Error", "Unable to load data", false);
+                    rmS_hideLoading();
+                }
+            });
+        }
+
+        function rmS_loadGrid(data) {
+            $(rmS_selectors.grid).dxDataGrid({
+                dataSource: data,
+                width: "100%",
+                allowColumnResizing: true,
+                columnResizingMode: "widget",
+                selection: { mode: "single" },
+                hoverStateEnabled: true,
+                columnAutoWidth: false,
+                columns: [
+                    { dataField: "id", caption: "ID", visible: false },
+                    { dataField: "no", caption: "No", width: 90 },
+                    { dataField: "name", caption: "Name", minWidth: 120 },
+                    { dataField: "type", caption: "Type", width: 90 },
+                    { dataField: "floor", caption: "Floor", width: 80 },
+                    { dataField: "zone", caption: "Zone", width: 80 }
+                ],
+                filterRow: { visible: true, applyFilter: "auto" },
+                paging: { pageSize: 20 },
+                pager: {
+                    visible: true,
+                    allowedPageSizes: [20, 50, "all"],
+                    showPageSizeSelector: true,
+                    showInfo: true,
+                    showNavigationButtons: true
+                },
+                scrolling: { mode: "standard", showScrollbar: "always" },
+                onSelectionChanged: function (e) {
+                    rmS_selectedRowData = e.selectedRowsData.length > 0 ? e.selectedRowsData[0] : null;
+                }
+            });
+        }
+
+        function rmS_openAddModal() {
+            FormModal.open(rmS_selectors.itemModal, rmS_selectors.form, {
+                onOpen: () => {
+                    $(rmS_selectors.id).val(0);
+                    $(rmS_selectors.modalLabel).text("New Room");
+                    $(rmS_selectors.roomNo).prop("readonly", false);
+                    $(rmS_selectors.zoneId).val("0");
+                    $(rmS_selectors.blockId).val("0");
+                    $(rmS_selectors.connectingRoomId).val("0");
+                    $(rmS_selectors.feature).val("0");
+                    $(rmS_selectors.prfFloorId).val("0");
+                    $(rmS_selectors.prfSmokingId).val("0");
+                    $(rmS_selectors.smoking).prop("checked", false);
+                    $(rmS_selectors.isBalcony).val("0");
+                }
+            });
+        }
+
+        function rmS_openEditModal() {
+            if (!rmS_selectedRowData) {
+                showToast("Warning", "Please select a row first!", true);
+                return;
+            }
+            const id = rmS_selectedRowData.id;
+            $.ajax({
+                url: "/Administration/GetRoom",
+                type: "GET",
+                data: { id: id },
+                success: function (res) {
+                    if (!res || !res.success || !res.data) {
+                        showToast("Error", (res && res.message) || "Room not found.", false);
+                        return;
+                    }
+                    FormModal.open(rmS_selectors.itemModal, rmS_selectors.form, {
+                        onOpen: () => {
+                            rmS_fillForm(res.data);
+                            $(rmS_selectors.modalLabel).text("Update Room");
+                            $(rmS_selectors.roomNo).prop("readonly", true);
+                        }
+                    });
+                },
+                error: function () {
+                    showToast("Error", "Unable to load room", false);
+                }
+            });
+        }
+
+        function rmS_fillForm(d) {
+            $(rmS_selectors.id).val(d.id);
+            $(rmS_selectors.roomNo).val(d.roomNo || "");
+            $(rmS_selectors.roomName).val(d.roomName || "");
+            $(rmS_selectors.floor).val(d.floor || "");
+            $(rmS_selectors.roomTypeId).val(d.roomTypeID || "");
+            $(rmS_selectors.zoneId).val(d.zoneID || 0);
+            $(rmS_selectors.blockId).val(d.blockID || 0);
+            $(rmS_selectors.connectingRoomId).val(d.connectingRoomID || 0);
+            $(rmS_selectors.feature).val(d.feature || 0);
+            $(rmS_selectors.isBalcony).val(d.isBalcony ? "1" : "0");
+            $(rmS_selectors.smoking).prop("checked", Number(d.smoking) === 1);
+            $(rmS_selectors.phoneExtension).val(d.phoneExtension || 0);
+            $(rmS_selectors.occupancyMax).val(d.occupancyMax || 0);
+            $(rmS_selectors.squareUnits).val(d.squareUnits || "");
+            $(rmS_selectors.measurements).val(d.measurements || "");
+            $(rmS_selectors.keyCode).val(d.keyCode || "");
+            $(rmS_selectors.prfFloorId).val(d.prfFloorID || 0);
+            $(rmS_selectors.prfSmokingId).val(d.prfSmokingID || 0);
+            $(rmS_selectors.image).val(d.image || "");
+            $(rmS_selectors.description).val(d.description || "");
+        }
+
+        function rmS_getSaveModel() {
+            return {
+                ID: parseInt($(rmS_selectors.id).val(), 10) || 0,
+                RoomNo: ($(rmS_selectors.roomNo).val() || "").trim(),
+                RoomName: ($(rmS_selectors.roomName).val() || "").trim(),
+                Floor: $(rmS_selectors.floor).val() || "",
+                RoomTypeID: parseInt($(rmS_selectors.roomTypeId).val(), 10) || 0,
+                ZoneID: parseInt($(rmS_selectors.zoneId).val(), 10) || 0,
+                BlockID: parseInt($(rmS_selectors.blockId).val(), 10) || 0,
+                ConnectingRoomID: parseInt($(rmS_selectors.connectingRoomId).val(), 10) || 0,
+                Feature: parseInt($(rmS_selectors.feature).val(), 10) || 0,
+                IsBalcony: $(rmS_selectors.isBalcony).val() === "1",
+                Smoking: $(rmS_selectors.smoking).prop("checked") ? 1 : 0,
+                PhoneExtension: parseInt($(rmS_selectors.phoneExtension).val(), 10) || 0,
+                OccupancyMax: parseInt($(rmS_selectors.occupancyMax).val(), 10) || 0,
+                SquareUnits: $(rmS_selectors.squareUnits).val() || "",
+                Measurements: $(rmS_selectors.measurements).val() || "",
+                KeyCode: $(rmS_selectors.keyCode).val() || "",
+                PrfFloorID: parseInt($(rmS_selectors.prfFloorId).val(), 10) || 0,
+                PrfSmokingID: parseInt($(rmS_selectors.prfSmokingId).val(), 10) || 0,
+                Image: $(rmS_selectors.image).val() || "",
+                Description: $(rmS_selectors.description).val() || ""
+            };
+        }
+
+        function rmS_save() {
+            $.ajax({
+                url: "/Administration/RoomSave",
+                type: "POST",
+                contentType: "application/json",
+                data: JSON.stringify(rmS_getSaveModel()),
+                success: function (res) {
+                    if (res.success) {
+                        FormModal.close(rmS_selectors.itemModal, rmS_selectors.form);
+                        showToast("Success", res.message || "Saved.", true);
+                        rmS_loadData();
+                    } else {
+                        ValidationAdapter.apply(res.errors || [], rmS_selectors.form);
+                        showToast("Warning", res.message || "Invalid data", false);
+                    }
+                },
+                error: function () {
+                    showToast("Error", "Save failed", false);
+                }
+            });
+        }
+
+        function rmS_delete() {
+            if (!rmS_selectedRowData || !rmS_selectedRowData.id) {
+                showToast("Warning", "Select 1 row, please!", true);
+                return;
+            }
+            if (!confirm("Are you sure you want to delete this record? This action cannot be undone.")) return;
+            $.ajax({
+                url: "/Administration/RoomDelete",
+                type: "POST",
+                data: { id: rmS_selectedRowData.id },
+                success: function (res) {
+                    if (res.success) {
+                        showToast("Success", res.message || "Delete Successfully!", true);
+                        rmS_loadData();
+                    } else {
+                        showToast("Error", res.message, false);
+                    }
+                },
+                error: function () {
+                    showToast("Error", "Delete failed!", false);
+                }
+            });
+        }
+
+        function rmS_exportExcel() {
+            const grid = $(rmS_selectors.grid).dxDataGrid("instance");
+            const workbook = new ExcelJS.Workbook();
+            const companyName = localStorage.getItem("CompanyName") || "";
+            const worksheet = workbook.addWorksheet("Sheet 1");
+            worksheet.addRow([companyName]);
+            worksheet.mergeCells("A1:E1");
+            worksheet.getRow(1).font = { bold: true };
+            const now = new Date();
+            worksheet.addRow(["", "", "", "", now.toLocaleString("vi-VN")]);
+            worksheet.addRow([]);
+            const title = worksheet.addRow(["Room Search"]);
+            worksheet.mergeCells("A4:E4");
+            title.font = { bold: true, size: 14 };
+            title.alignment = { horizontal: "center" };
+            worksheet.addRow([]);
+            DevExpress.excelExporter.exportDataGrid({
+                component: grid,
+                worksheet: worksheet,
+                autoFilterEnabled: true,
+                topLeftCell: { row: 6, column: 1 }
+            }).then(function () {
+                workbook.xlsx.writeBuffer().then(function (buffer) {
+                    saveAs(new Blob([buffer], { type: "application/octet-stream" }), "RoomSearch.xlsx");
+                });
+            });
+        }
+
+        return { init: rmS_init };
+    })();
+
+    window.openModalRoomSearch = function () {
+        if (typeof rmS_Module !== "undefined" && rmS_Module.init) {
+            rmS_Module.init();
+        }
+    };
+</script>

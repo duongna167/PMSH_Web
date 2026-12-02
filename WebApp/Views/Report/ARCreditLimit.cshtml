@@ -20,8 +20,6 @@
     .nrp-check { display: flex; flex-wrap: wrap; align-items: center; column-gap: 16px; row-gap: 8px; margin-top: 8px; }
     .nrp-check .form-check { margin: 0 !important; display: flex; align-items: center; gap: 6px; }
     .nrp-check .form-check-label { margin: 0; white-space: nowrap; }
-    #gridContainer .dx-datagrid-rowsview .dx-selection { background-color: #01579b !important; color: white !important; }
-    #gridContainer .dx-datagrid-rowsview .dx-selection * { color: white !important; }
 </style>
 <div class="text-center" id="reportTitle" style="font-size: 20px"></div>
 <div class="sticky-header bg-white p-2 shadow-sm z-3">
@@ -60,20 +58,30 @@
     <i class="fa-solid fa-spinner fa-spin"></i>
 </div>
 <script>
+    const defaultARCreditLimitCols = [
+        { dataField: "AccountNo", caption: "AccountNo", minWidth: 120 },
+        { dataField: "AccountName", caption: "AccountName", minWidth: 200 },
+        { dataField: "City", caption: "City", minWidth: 120 },
+        { dataField: "CreditLimit", caption: "CreditLimit", minWidth: 130, dataType: "number", format: "#,##0.##" },
+        { dataField: "Balance", caption: "Balance", minWidth: 130, dataType: "number", format: "#,##0.##" },
+        { dataField: "OverAmount", caption: "OverAmount", minWidth: 130, dataType: "number", format: "#,##0.##" },
+        { dataField: "CurrencyID", caption: "CurrencyID", minWidth: 95 }
+    ];
     $(document).ready(function () {
         document.getElementById("reportTitle").innerText = '@ViewBag.ReportTitle';
+        bindAutoGrid([]);
     });
     function bindAutoGrid(data) {
         const rows = Array.isArray(data) ? data : [];
         const keys = rows.length ? Object.keys(rows[0]) : [];
-        const columns = keys.map(function (k) {
+        const columns = keys.length ? keys.map(function (k) {
             const sample = rows.find(r => r[k] !== null && r[k] !== "")?.[k];
             const col = { dataField: k, caption: k, minWidth: 90 };
             if (typeof sample === "number") { col.dataType = "number"; col.format = "#,##0.##"; }
             return col;
-        });
-        $("#gridContainer").dxDataGrid({
-            dataSource: rows, height: 500, allowColumnResizing: true, columns: columns,
+        }) : defaultARCreditLimitCols;
+        $("#gridContainer").dxDataGrid({ selection: { mode: "single" },
+            dataSource: rows, height: 500, width: "100%", columnAutoWidth: false, allowColumnResizing: true, columns: columns,
             paging: { pageSize: 25 }, scrolling: { mode: "standard", useNative: false, showScrollbar: "always" },
             pager: { visible: true, allowedPageSizes: [25, 50, "all"], showPageSizeSelector: true, showInfo: true, showNavigationButtons: true },
             filterRow: { visible: true, applyFilter: "auto" }, headerFilter: { visible: true }, showBorders: true
@@ -85,10 +93,11 @@
             url: "/Report/ARCreditLimitData", type: "GET",
             data: { option1: $("#optZero").is(":checked") ? 1 : 0, option2: $("#optLimit").is(":checked") ? 1 : 0, sort: $("#sort").val() },
             success: function (result) {
-                if (typeof result === "string") { alert(result); $("#loadingSpinner").hide(); return; }
-                bindAutoGrid(result); $("#loadingSpinner").hide();
+                if (typeof result === "string") { alert(result); return; }
+                bindAutoGrid(result);
             },
-            error: function () { alert("Không thể tải báo cáo."); $("#loadingSpinner").hide(); }
+            error: function (xhr, status) { if (status === "abort") return; alert("Không thể tải báo cáo."); },
+            complete: function () { $("#loadingSpinner").hide(); }
         });
     });
     $(document).off("click", "#btnExportExcel").on("click", "#btnExportExcel", function () {

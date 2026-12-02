@@ -9,17 +9,6 @@
     .sticky-header label, .sticky-header .form-control-sm { font-size: 14px; line-height: 1.2; }
     .sticky-header .form-control-sm { padding: 2px 8px; height: 28px; }
     .sticky-header label { margin-bottom: 0; white-space: nowrap; }
-    .nrp-grid {
-        display: grid;
-        grid-template-columns: max-content minmax(140px, 1fr) max-content minmax(140px, 1fr) max-content minmax(140px, 1fr);
-        column-gap: 8px; row-gap: 8px; align-items: center; width: 100%;
-    }
-    .nrp-grid > label { margin: 0; }
-    .nrp-grid select, .nrp-grid [data-date-input], .nrp-grid input.form-control-sm { width: 100%; min-width: 0; }
-    .nrp-check { display: flex; flex-wrap: wrap; align-items: center; column-gap: 16px; row-gap: 8px; margin-top: 8px; }
-    .nrp-check .form-check { margin: 0; display: flex; align-items: center; gap: 6px; }
-    #gridContainer .dx-datagrid-rowsview .dx-selection { background-color: #01579b !important; color: white !important; }
-    #gridContainer .dx-datagrid-rowsview .dx-selection * { color: white !important; }
 </style>
 
 <div class="text-center" id="reportTitle" style="font-size: 20px"></div>
@@ -28,12 +17,6 @@
         <button id="btnPrint" class="mui-button mui-button-new">View</button>
         <button id="btnExportExcel" class="mui-button mui-button-new" type="button">Excel</button>
         <button id="btnExportPdf" class="mui-button mui-button-new" type="button">PDF</button>
-    </div>
-    <div class="mb-1" style="border: 1px solid #ced4da; border-radius: 6px; padding: 8px;">
-        <div class="nrp-grid">
-            <label></label><div></div>
-        </div>
-        
     </div>
 </div>
 <div class="mui-card">
@@ -48,10 +31,11 @@
     $(document).ready(function () {
         document.getElementById("reportTitle").innerText = '@ViewBag.ReportTitle';
         if (typeof window.initDateInputs === "function") window.initDateInputs();
+        bindAutoGrid([]);
     });
     function bindAutoGrid(data) {
         const rows = Array.isArray(data) ? data : [];
-        const keys = rows.length ? Object.keys(rows[0]) : [];
+        const keys = rows.length ? Object.keys(rows[0]) : ["Room No", "Name", "Arrival Date", "Departure Date", "Room Type", "Rate Code", "Adl", "Chl", "Comment"];
         const columns = keys.map(function (k) {
             const sample = rows.find(r => r[k] !== null && r[k] !== "")?.[k];
             const col = { dataField: k, caption: k, minWidth: 90 };
@@ -64,7 +48,7 @@
             }
             return col;
         });
-        $("#gridContainer").dxDataGrid({
+        $("#gridContainer").dxDataGrid({ selection: { mode: "single" },
             dataSource: rows,
             height: 500,
             allowColumnResizing: true,

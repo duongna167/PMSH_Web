@@ -123,6 +123,21 @@
             groupCode: n("GroupCode")
         };
     }
+    function renderConfGrid(rows, showRoomClass) {
+        pmshBindDxReportGrid("#gridContainer", {
+            dataSource: rows,
+            height: Math.max(360, window.innerHeight - 360),
+            allowColumnResizing: true, columnAutoWidth: false,
+            loadPanel: { enabled: false }, headerFilter: { visible: false },
+            grouping: { autoExpandAll: true, allowCollapsing: true, contextMenuEnabled: false },
+            groupPanel: { visible: false },
+            columns: confColumns(showRoomClass),
+            paging: { enabled: false }, pager: { visible: false },
+            scrolling: { mode: "standard", useNative: false, showScrollbar: "onHover", rowRenderingMode: "virtual", columnRenderingMode: "virtual" },
+            filterRow: { visible: true, applyFilter: "auto" },
+            selection: { mode: "single" }, showBorders: true, renderAsync: true
+        });
+    }
     function bindConfGrid(url, showRoomClass) {
         $("#loadingSpinner").show();
         $.ajax({
@@ -130,19 +145,7 @@
             data: { fromDate: $("#fromDate").val(), toDate: $("#toDate").val() },
             success: function (result) {
                 if (!Array.isArray(result)) { alert((result && result.error) ? result.error : "Không thể tải báo cáo."); $("#loadingSpinner").hide(); return; }
-                pmshBindDxReportGrid("#gridContainer", {
-                    dataSource: result.map(mapConfRow),
-                    height: Math.max(360, window.innerHeight - 360),
-                    allowColumnResizing: true, columnAutoWidth: false,
-                    loadPanel: { enabled: false }, headerFilter: { visible: false },
-                    grouping: { autoExpandAll: true, allowCollapsing: true, contextMenuEnabled: false },
-                    groupPanel: { visible: false },
-                    columns: confColumns(showRoomClass),
-                    paging: { enabled: false }, pager: { visible: false },
-                    scrolling: { mode: "standard", useNative: false, showScrollbar: "onHover", rowRenderingMode: "virtual", columnRenderingMode: "virtual" },
-                    filterRow: { visible: true, applyFilter: "auto" },
-                    selection: { mode: "none" }, showBorders: true, renderAsync: true
-                });
+                renderConfGrid(result.map(mapConfRow), showRoomClass);
                 $("#loadingSpinner").hide();
             },
             error: function () { alert("Không thể tải báo cáo."); $("#loadingSpinner").hide(); }
@@ -151,6 +154,7 @@
     $(document).ready(function () {
         document.getElementById("reportTitle").innerText = '@ViewBag.ReportTitle';
         if (typeof window.initDateInputs === "function") window.initDateInputs();
+        renderConfGrid([], false);
     });
     $(document).off("click", "#btnPrint").on("click", "#btnPrint", function () {
         bindConfGrid("/Report/GuestInHouseByConfirmationData", false);

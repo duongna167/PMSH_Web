@@ -9,17 +9,43 @@
     .sticky-header label, .sticky-header .form-control-sm { font-size: 14px; line-height: 1.2; }
     .sticky-header .form-control-sm { padding: 2px 8px; height: 28px; }
     .sticky-header label { margin-bottom: 0; white-space: nowrap; }
-    .nrp-grid {
-        display: grid;
-        grid-template-columns: max-content minmax(140px, 1fr) max-content minmax(140px, 1fr) max-content minmax(140px, 1fr);
-        column-gap: 8px; row-gap: 8px; align-items: center; width: 100%;
+    #reportContainer .pad-filters {
+        display: flex;
+        flex-wrap: nowrap;
+        align-items: center;
+        gap: 8px 14px;
+        justify-content: flex-start;
     }
-    .nrp-grid > label { margin: 0; }
-    .nrp-grid select, .nrp-grid [data-date-input], .nrp-grid input.form-control-sm { width: 100%; min-width: 0; }
-    .nrp-check { display: flex; flex-wrap: wrap; align-items: center; column-gap: 16px; row-gap: 8px; margin-top: 8px; }
-    .nrp-check .form-check { margin: 0; display: flex; align-items: center; gap: 6px; }
-    #gridContainer .dx-datagrid-rowsview .dx-selection { background-color: #01579b !important; color: white !important; }
-    #gridContainer .dx-datagrid-rowsview .dx-selection * { color: white !important; }
+
+    #reportContainer .pad-filters .pad-pair {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex: 0 0 auto;
+    }
+
+    #reportContainer .pad-filters label {
+        margin: 0 !important;
+        white-space: nowrap;
+    }
+
+    #reportContainer .pad-filters #profileType {
+        width: 140px !important;
+        min-width: 140px !important;
+        max-width: 140px;
+    }
+
+    #reportContainer .pad-filters #nameStart {
+        width: 220px;
+        min-width: 160px;
+    }
+
+    #reportContainer .pad-filters .form-check {
+        margin: 0 !important;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+    }
 </style>
 
 <div class="text-center" id="reportTitle" style="font-size: 20px"></div>
@@ -30,22 +56,27 @@
         <button id="btnExportPdf" class="mui-button mui-button-new" type="button">PDF</button>
     </div>
     <div class="mb-1" style="border: 1px solid #ced4da; border-radius: 6px; padding: 8px;">
-        <div class="nrp-grid">
-            <label>Profile Type:</label>
-            <select id="profileType" class="form-control form-control-sm">
-                <option value="">All</option>
-                <option value="INDIVIDUAL">Individual</option>
-                <option value="COMPANY">Company</option>
-                <option value="AGENT">Agent</option>
-                <option value="SOURCE">Source</option>
-                <option value="GROUP">Group</option>
-                <option value="CONTACT">Contact</option>
-            </select>
-            <label>Name start:</label>
-            <input type="text" id="nameStart" class="form-control form-control-sm" placeholder="" />
-        </div>
-        <div class="nrp-check">
-            <div class="form-check"><input class="form-check-input" type="checkbox" id="vipOnly" /><label class="form-check-label" for="vipOnly">VIP Only</label></div>
+        <div class="pad-filters">
+            <div class="pad-pair">
+                <label>Profile Type:</label>
+                <select id="profileType" class="form-control form-control-sm">
+                    <option value="">All</option>
+                    <option value="INDIVIDUAL">Individual</option>
+                    <option value="COMPANY">Company</option>
+                    <option value="AGENT">Agent</option>
+                    <option value="SOURCE">Source</option>
+                    <option value="GROUP">Group</option>
+                    <option value="CONTACT">Contact</option>
+                </select>
+            </div>
+            <div class="pad-pair">
+                <label>Name start:</label>
+                <input type="text" id="nameStart" class="form-control form-control-sm" />
+            </div>
+            <div class="form-check">
+                <input class="form-check-input" type="checkbox" id="vipOnly" />
+                <label class="form-check-label" for="vipOnly">VIP Only</label>
+            </div>
         </div>
     </div>
 </div>
@@ -58,57 +89,97 @@
     <i class="fa-solid fa-spinner fa-spin"></i>
 </div>
 <script>
-    $(document).ready(function () {
-        document.getElementById("reportTitle").innerText = '@ViewBag.ReportTitle';
-        if (typeof window.initDateInputs === "function") window.initDateInputs();
-    });
-    function bindAutoGrid(data) {
-        const rows = Array.isArray(data) ? data : [];
-        const keys = rows.length ? Object.keys(rows[0]) : [];
-        const columns = keys.map(function (k) {
-            const sample = rows.find(r => r[k] !== null && r[k] !== "")?.[k];
-            const col = { dataField: k, caption: k, minWidth: 90 };
-            if (typeof sample === "number") {
-                col.dataType = "number";
-                col.format = "#,##0.##";
-            } else if (sample && (k.toLowerCase().indexOf("date") >= 0 || /\d{4}-\d{2}-\d{2}/.test(String(sample)))) {
-                col.dataType = "date";
-                col.format = "dd/MM/yyyy";
-            }
-            return col;
-        });
-        $("#gridContainer").dxDataGrid({
-            dataSource: rows,
+    function padColumns() {
+        return [
+            { dataField: "Account", caption: "Account", minWidth: 160 },
+            { dataField: "City", caption: "City", minWidth: 90 },
+            { dataField: "Address", caption: "Address", minWidth: 180 },
+            { dataField: "HomeAddress", caption: "Home Address", minWidth: 160 },
+            { dataField: "Country", caption: "Country", minWidth: 80 },
+            { dataField: "ZipCode", caption: "Zip Code", minWidth: 80 },
+            { dataField: "VIP", caption: "VIP", minWidth: 64 },
+            { dataField: "Fax", caption: "Fax", minWidth: 100 },
+            { dataField: "Email", caption: "Email", minWidth: 140 },
+            { dataField: "Telephone", caption: "Telephone", minWidth: 110 },
+            { dataField: "HandPhone", caption: "Hand Phone", minWidth: 110 },
+            { dataField: "PostalCode", caption: "Postal Code", minWidth: 90 }
+        ];
+    }
+    function padFilters() {
+        return {
+            profileType: $("#profileType").val(),
+            nameStart: $("#nameStart").val(),
+            vipOnly: $("#vipOnly").is(":checked") ? "1" : "0"
+        };
+    }
+    function bindAddressGrid() {
+        const $host = $("#gridContainer");
+        try {
+            const inst = $host.dxDataGrid("instance");
+            if (inst) inst.dispose();
+        } catch (e) { /* chưa có grid */ }
+        $host.empty();
+        $host.dxDataGrid({ selection: { mode: "single" },
+            dataSource: new DevExpress.data.CustomStore({
+                load: function (loadOptions) {
+                    const d = $.Deferred();
+                    $("#loadingSpinner").show();
+                    $.ajax({
+                        url: "/Report/ProfileAddressData",
+                        type: "GET",
+                        data: Object.assign(padFilters(), {
+                            skip: loadOptions.skip || 0,
+                            take: loadOptions.take || 25
+                        }),
+                        success: function (result) {
+                            if (typeof result === "string" || !result || !Array.isArray(result.rows)) {
+                                alert(typeof result === "string" ? result : "Không thể tải báo cáo.");
+                                d.reject();
+                                return;
+                            }
+                            d.resolve(result.rows, { totalCount: result.total || 0 });
+                        },
+                        error: function () {
+                            alert("Không thể tải báo cáo.");
+                            d.reject();
+                        },
+                        complete: function () { $("#loadingSpinner").hide(); }
+                    });
+                    return d.promise();
+                }
+            }),
+            remoteOperations: { paging: true },
+            columns: padColumns(),
             height: 500,
             allowColumnResizing: true,
-            columns: columns,
+            columnAutoWidth: true,
+            noDataText: "No data",
             paging: { pageSize: 25 },
             scrolling: { mode: "standard", useNative: false, showScrollbar: "always" },
-            pager: { visible: true, allowedPageSizes: [25, 50, "all"], showPageSizeSelector: true, showInfo: true, showNavigationButtons: true },
+            pager: { visible: true, allowedPageSizes: [25, 50, 100], showPageSizeSelector: true, showInfo: true, showNavigationButtons: true },
             filterRow: { visible: true, applyFilter: "auto" },
-            headerFilter: { visible: true },
+            headerFilter: { visible: false },
             showBorders: true
         });
     }
-    $(document).off("click", "#btnPrint").on("click", "#btnPrint", function () {
-        $("#loadingSpinner").show();
-        $.ajax({
-            url: "/Report/ProfileAddressData",
-            type: "GET",
-            data: {
-                profileType: $("#profileType").val(), nameStart: $("#nameStart").val(), vipOnly: $("#vipOnly").is(":checked") ? "1" : "0"
-            },
-            traditional: true,
-            success: function (result) {
-                if (typeof result === "string") { alert(result); $("#loadingSpinner").hide(); return; }
-                bindAutoGrid(result);
-                $("#loadingSpinner").hide();
-            },
-            error: function () {
-                alert("Không thể tải báo cáo.");
-                $("#loadingSpinner").hide();
-            }
+    $(document).ready(function () {
+        document.getElementById("reportTitle").innerText = '@ViewBag.ReportTitle';
+        if (typeof window.initDateInputs === "function") window.initDateInputs();
+        $("#gridContainer").dxDataGrid({ selection: { mode: "single" },
+            dataSource: [],
+            columns: padColumns(),
+            height: 500,
+            allowColumnResizing: true,
+            columnAutoWidth: true,
+            noDataText: "No data",
+            paging: { pageSize: 25 },
+            pager: { visible: true, allowedPageSizes: [25, 50, 100], showPageSizeSelector: true, showInfo: true, showNavigationButtons: true },
+            filterRow: { visible: true, applyFilter: "auto" },
+            showBorders: true
         });
+    });
+    $(document).off("click", "#btnPrint").on("click", "#btnPrint", function () {
+        bindAddressGrid();
     });
 
     $(document).off("click", "#btnExportExcel").on("click", "#btnExportExcel", function () {

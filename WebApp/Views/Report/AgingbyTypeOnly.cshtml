@@ -25,8 +25,6 @@
     .aging-type-filters .ar-pair-main > label { min-width: 7.5rem; }
     .aging-type-filters select,
     .aging-type-filters [data-date-input] { width: 160px; min-width: 128px; max-width: 220px; }
-    #gridContainer .dx-datagrid-rowsview .dx-selection { background-color: #01579b !important; color: white !important; }
-    #gridContainer .dx-datagrid-rowsview .dx-selection * { color: white !important; }
 </style>
 <div class="text-center" id="reportTitle" style="font-size: 20px"></div>
 <div class="sticky-header bg-white p-2 shadow-sm z-3">
@@ -83,22 +81,35 @@
     <i class="fa-solid fa-spinner fa-spin"></i>
 </div>
 <script>
+    const defaultAgingByTypeCols = [
+        { dataField: "Account Name", caption: "Account Name", minWidth: 160 },
+        { dataField: "Account Number", caption: "Account Number", minWidth: 120 },
+        { dataField: "Credit Limit", caption: "Credit Limit", minWidth: 115, dataType: "number", format: "#,##0.##" },
+        { dataField: "ARCurrency", caption: "ARCurrency", minWidth: 95 },
+        { dataField: "Currency", caption: "Currency", minWidth: 85 },
+        { dataField: "Level1Amount", caption: "Up to 30", minWidth: 110, dataType: "number", format: "#,##0.##" },
+        { dataField: "Level2Amount", caption: "31 - 60", minWidth: 110, dataType: "number", format: "#,##0.##" },
+        { dataField: "Level3Amount", caption: "61 - 90", minWidth: 110, dataType: "number", format: "#,##0.##" },
+        { dataField: "Level4Amount", caption: "91 - 120", minWidth: 110, dataType: "number", format: "#,##0.##" },
+        { dataField: "Level5Amount", caption: "121 and Over", minWidth: 120, dataType: "number", format: "#,##0.##" }
+    ];
     $(document).ready(function () {
         document.getElementById("reportTitle").innerText = '@ViewBag.ReportTitle';
         if (typeof window.initDateInputs === "function") window.initDateInputs();
+        bindAutoGrid([]);
     });
     function bindAutoGrid(data) {
         const rows = Array.isArray(data) ? data : [];
         const keys = rows.length ? Object.keys(rows[0]) : [];
-        const columns = keys.map(function (k) {
+        const columns = keys.length ? keys.map(function (k) {
             const sample = rows.find(r => r[k] !== null && r[k] !== "")?.[k];
             const col = { dataField: k, caption: k, minWidth: 90 };
             if (typeof sample === "number") { col.dataType = "number"; col.format = "#,##0.##"; }
             else if (sample && (k.toLowerCase().indexOf("date") >= 0 || /\d{4}-\d{2}-\d{2}/.test(String(sample)))) { col.dataType = "date"; col.format = "dd/MM/yyyy"; }
             return col;
-        });
-        $("#gridContainer").dxDataGrid({
-            dataSource: rows, height: 500, allowColumnResizing: true, columns: columns,
+        }) : defaultAgingByTypeCols;
+        $("#gridContainer").dxDataGrid({ selection: { mode: "single" },
+            dataSource: rows, height: 500, width: "100%", columnAutoWidth: false, allowColumnResizing: true, columns: columns,
             paging: { pageSize: 25 }, scrolling: { mode: "standard", useNative: false, showScrollbar: "always" },
             pager: { visible: true, allowedPageSizes: [25, 50, "all"], showPageSizeSelector: true, showInfo: true, showNavigationButtons: true },
             filterRow: { visible: true, applyFilter: "auto" }, headerFilter: { visible: true }, showBorders: true
@@ -108,12 +119,13 @@
         $("#loadingSpinner").show();
         $.ajax({
             url: "/Report/AgingbyTypeOnlyData", type: "GET",
-            data: { date: $("#date").val(), accType: $("#accType").val(), sort: $("#sort").val() },
+            data: { date: $('[data-name="date"] input[type="hidden"]').val() || $("#date").val(), accType: $("#accType").val(), sort: $("#sort").val() },
             success: function (result) {
-                if (typeof result === "string") { alert(result); $("#loadingSpinner").hide(); return; }
-                bindAutoGrid(result); $("#loadingSpinner").hide();
+                if (typeof result === "string") { alert(result); return; }
+                bindAutoGrid(result);
             },
-            error: function () { alert("Không thể tải báo cáo."); $("#loadingSpinner").hide(); }
+            error: function (xhr, status) { if (status === "abort") return; alert("Không thể tải báo cáo."); },
+            complete: function () { $("#loadingSpinner").hide(); }
         });
     });
     $(document).off("click", "#btnExportExcel").on("click", "#btnExportExcel", function () {

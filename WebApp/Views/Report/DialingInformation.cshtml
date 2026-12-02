@@ -18,8 +18,6 @@
     .nrp-grid select, .nrp-grid [data-date-input], .nrp-grid input.form-control-sm { width: 100%; min-width: 0; }
     .nrp-check { display: flex; flex-wrap: wrap; align-items: center; column-gap: 16px; row-gap: 8px; margin-top: 8px; }
     .nrp-check .form-check { margin: 0; display: flex; align-items: center; gap: 6px; }
-    #gridContainer .dx-datagrid-rowsview .dx-selection { background-color: #01579b !important; color: white !important; }
-    #gridContainer .dx-datagrid-rowsview .dx-selection * { color: white !important; }
 </style>
 
 <div class="text-center" id="reportTitle" style="font-size: 20px"></div>
@@ -48,30 +46,54 @@
     <i class="fa-solid fa-spinner fa-spin"></i>
 </div>
 <script>
-    $(document).ready(function () {
-        document.getElementById("reportTitle").innerText = '@ViewBag.ReportTitle';
-        if (typeof window.initDateInputs === "function") window.initDateInputs();
-    });
+    function pickField(row, keys) {
+        for (var i = 0; i < keys.length; i++) {
+            var v = row[keys[i]];
+            if (v !== undefined && v !== null) return v;
+        }
+        return "";
+    }
+
     function bindAutoGrid(data) {
-        const rows = Array.isArray(data) ? data : [];
-        const keys = rows.length ? Object.keys(rows[0]) : [];
-        const columns = keys.map(function (k) {
-            const sample = rows.find(r => r[k] !== null && r[k] !== "")?.[k];
-            const col = { dataField: k, caption: k, minWidth: 90 };
-            if (typeof sample === "number") {
-                col.dataType = "number";
-                col.format = "#,##0.##";
-            } else if (sample && (k.toLowerCase().indexOf("date") >= 0 || /\d{4}-\d{2}-\d{2}/.test(String(sample)))) {
-                col.dataType = "date";
-                col.format = "dd/MM/yyyy";
-            }
-            return col;
+        const rawRows = Array.isArray(data) ? data : [];
+        const rows = rawRows.map(function (r) {
+            const amtRaw = pickField(r, ["Amount", "amount"]);
+            const durRaw = pickField(r, ["Duration", "duration"]);
+            return {
+                fromPhoneNo: pickField(r, ["From Phone No", "FromPhoneNo", "fromPhoneNo"]),
+                toPhoneNo: pickField(r, ["To Phone No", "ToPhoneNo", "toPhoneNo"]),
+                timeStart: pickField(r, ["Time Start", "TimeStart", "timeStart"]) || null,
+                timeEnd: pickField(r, ["Time End", "TimeEnd", "timeEnd"]) || null,
+                duration: durRaw === "" ? null : (Number(durRaw) || 0),
+                area: pickField(r, ["Area", "AreaName", "area"]),
+                amount: amtRaw === "" ? null : (Number(amtRaw) || 0),
+                currency: pickField(r, ["Currency", "currency"])
+            };
         });
-        $("#gridContainer").dxDataGrid({
+
+        $("#gridContainer").dxDataGrid({ selection: { mode: "single" },
             dataSource: rows,
             height: 500,
+            width: "100%",
+            columnAutoWidth: false,
             allowColumnResizing: true,
-            columns: columns,
+            columns: [
+                { dataField: "fromPhoneNo", caption: "From Phone No", width: "13%" },
+                { dataField: "toPhoneNo", caption: "To Phone No", width: "15%" },
+                { dataField: "timeStart", caption: "Time Start", dataType: "datetime", format: "dd/MM/yyyy HH:mm:ss", width: "16%" },
+                { dataField: "timeEnd", caption: "Time End", dataType: "datetime", format: "dd/MM/yyyy HH:mm:ss", width: "16%" },
+                { dataField: "duration", caption: "Duration (s)", dataType: "number", format: "#,##0", width: "10%" },
+                { dataField: "area", caption: "Area", width: "12%" },
+                { dataField: "amount", caption: "Amount", dataType: "number", format: "#,##0.00", width: "10%" },
+                { dataField: "currency", caption: "Currency", width: "8%" }
+            ],
+            summary: {
+                totalItems: [
+                    { column: "fromPhoneNo", summaryType: "custom", displayFormat: "Total" },
+                    { column: "duration", summaryType: "sum", displayFormat: "{0}", valueFormat: "#,##0" },
+                    { column: "amount", summaryType: "sum", displayFormat: "{0}", valueFormat: "#,##0.00" }
+                ]
+            },
             paging: { enabled: false },
             pager: { visible: false },
             scrolling: { mode: "standard", useNative: false, showScrollbar: "always" },
@@ -80,6 +102,12 @@
             showBorders: true
         });
     }
+
+    $(document).ready(function () {
+        document.getElementById("reportTitle").innerText = '@ViewBag.ReportTitle';
+        if (typeof window.initDateInputs === "function") window.initDateInputs();
+        bindAutoGrid([]);
+    });
     $(document).off("click", "#btnPrint").on("click", "#btnPrint", function () {
         $("#loadingSpinner").show();
         $.ajax({

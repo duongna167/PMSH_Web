@@ -87,6 +87,12 @@ namespace NightAudit.Controllers
             return PartialView();
         }
 
+        [RequireFunction("tool_RecanculateRoomRevenue")]
+        public IActionResult RecalculateRoomRevenue()
+        {
+            return PartialView();
+        }
+
         [HttpGet]
         [RequireFunction("tool_PostingRoom")]
         public IActionResult SearchPostingRoom()

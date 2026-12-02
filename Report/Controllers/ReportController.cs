@@ -1503,17 +1503,17 @@ namespace Report.Controllers
                 if (string.IsNullOrWhiteSpace(viewBy) || viewBy == "0") viewBy = "VND";
                 if (string.IsNullOrWhiteSpace(zone))
                     zone = JoinCsvCodes(
-                        PropertyUtils.ConvertToList<ZoneModel>(ZoneBO.Instance.FindAll())
+                        CachedLookup("rpt:zone:v2", () => PropertyUtils.ConvertToList<ZoneModel>(ZoneBO.Instance.FindAll()))
                             .Where(z => z != null && !z.Inactive && !string.IsNullOrWhiteSpace(z.Code))
                             .Select(z => z.Code), 30);
                 if (string.IsNullOrWhiteSpace(roomType))
                     roomType = JoinCsvCodes(
-                        PropertyUtils.ConvertToList<RoomTypeModel>(RoomTypeBO.Instance.FindAll())
+                        CachedLookup("rpt:roomType", () => PropertyUtils.ConvertToList<RoomTypeModel>(RoomTypeBO.Instance.FindAll()))
                             .Where(r => r != null && r.InActive == 0 && !string.IsNullOrWhiteSpace(r.Code))
                             .Select(r => r.Code), 8000);
                 if (string.IsNullOrWhiteSpace(market))
                     market = JoinCsvCodes(
-                        PropertyUtils.ConvertToList<MarketModel>(MarketBO.Instance.FindAll())
+                        CachedLookup("rpt:market", () => PropertyUtils.ConvertToList<MarketModel>(MarketBO.Instance.FindAll()))
                             .Where(m => m != null && !m.Inactive && !string.IsNullOrWhiteSpace(m.Code))
                             .Select(m => m.Code), 8000);
 
@@ -1685,26 +1685,10 @@ namespace Report.Controllers
                 static object? Num(DataRow d, string col) => d[col] == DBNull.Value ? 0 : d[col];
                 var finalResult = tables.SelectMany(dataTable => dataTable.AsEnumerable()).Select(d => new
                 {
-                    ProfileID = d["ProfileID"]?.ToString() ?? "",
                     GuestNo = d["GuestNo"]?.ToString() ?? "",
                     GuestName = d["GuestName"]?.ToString() ?? "",
-                    City = d["City"]?.ToString() ?? "",
-                    CurrencyID = d["CurrencyID"]?.ToString() ?? "",
-                    TotalTurnover = Num(d, "TotalTurnover"),
-                    RoomPackage = Num(d, "RoomPackage"),
                     RoomSales = Num(d, "RoomSales"),
-                    FBTurnover = Num(d, "FBTurnover"),
-                    EventTurnover = Num(d, "EventTurnover"),
-                    MicelliousTurnover = Num(d, "MicelliousTurnover"),
-                    TaxService = Num(d, "TaxService"),
-                    TotalAdult = Num(d, "TotalAdult"),
-                    TotalChild = Num(d, "TotalChild"),
-                    TotalChild1 = Num(d, "TotalChild1"),
-                    TotalChild2 = Num(d, "TotalChild2"),
-                    BedNightAC = Num(d, "BedNightAC"),
-                    BedNightAll = Num(d, "BedNightAll"),
                     RoomNight = Num(d, "RoomNight"),
-                    AmountAvg = Num(d, "AmountAvg"),
                     RsvPersonInCharge = d["RsvPersonInCharge"]?.ToString() ?? "",
                 }).ToList();
 
@@ -3974,9 +3958,13 @@ namespace Report.Controllers
         }
 
         [HttpGet]
-        public IActionResult ProfileAddressData(string profileType, string nameStart, string vipOnly)
+        public IActionResult ProfileAddressData(string profileType, string nameStart, string vipOnly, int skip = 0, int take = 25)
         {
-            try { return JsonTable(_iReportService.ProfileAddressData(profileType, nameStart, vipOnly)); }
+            try
+            {
+                var table = _iReportService.ProfileAddressData(profileType, nameStart, vipOnly, skip, take, out int total);
+                return Json(new { total, rows = TableRows(table) });
+            }
             catch (Exception ex) { return Json(ex.Message); }
         }
 
@@ -4465,13 +4453,13 @@ namespace Report.Controllers
                             row => new TransactionsModel { Code = SqlStr(row, "Code") });
                         break;
                     case "cashier":
-                        ViewBag.CashierUserList = CachedSqlLookup("rpt:hk:cashier",
-                            "SELECT CashierNo, UserName FROM CashierUser WITH (NOLOCK) ORDER BY CashierNo",
-                            row => new CashierUserModel { CashierNo = SqlStr(row, "CashierNo"), UserName = SqlStr(row, "UserName") });
+                        ViewBag.CashierUserList = CachedSqlLookup("rpt:hk:cashier:v2",
+                            "SELECT ID, CashierNo, UserName FROM CashierUser WITH (NOLOCK) ORDER BY CashierNo",
+                            row => new CashierUserModel { ID = SqlInt(row, "ID"), CashierNo = SqlStr(row, "CashierNo"), UserName = SqlStr(row, "UserName") });
                         break;
                     case "block":
-                        ViewBag.BusinessBlockList = CachedSqlLookup("rpt:hk:block",
-                            "SELECT Code FROM BusinessBlock WITH (NOLOCK) ORDER BY Code",
+                        ViewBag.BusinessBlockList = CachedSqlLookup("rpt:hk:block:v2",
+                            "SELECT DISTINCT Code FROM BusinessBlock WITH (NOLOCK) WHERE IsBB = 1 AND ISNULL(Code, '') <> '' ORDER BY Code",
                             row => new BusinessBlockModel { Code = SqlStr(row, "Code") });
                         break;
                     case "vip":
@@ -4647,7 +4635,7 @@ namespace Report.Controllers
                 case "IncurringDepositReturn":
                 case "IncurringDepositSummary":
                 case "IncurringDepositPaymentPlan":
-                    BindLookups("cashier", "zone");
+                    BindHk07Lookups("cashier", "zone");
                     break;
                 case "JournalByCashierAndArticle":
                     BindHk07Lookups("payTxn", "room", "article", "cashier", "roomClass");
@@ -4746,19 +4734,10 @@ namespace Report.Controllers
                         row => new ProfileModel { ID = SqlInt(row, "ID"), Account = SqlStr(row, "Account") });
                     break;
                 case "GuestInHousebyGroup":
-                    BindLookups("roomClass");
-                    ViewBag.BusinessBlockList = CachedSqlLookup("rpt:gih:block",
-                        "SELECT Code FROM BusinessBlock WITH (NOLOCK) ORDER BY Code",
-                        row => new BusinessBlockModel { Code = SqlStr(row, "Code") });
+                    BindHk07Lookups("roomClass", "block");
                     break;
                 case "GuestInHousebyRoom":
-                    BindLookups("roomClass", "roomType", "vip");
-                    ViewBag.TransactionsList = CachedSqlLookup("rpt:gih:pay",
-                        "SELECT Code FROM Transactions WITH (NOLOCK) WHERE GroupType = 1 ORDER BY Code",
-                        row => new TransactionsModel { Code = SqlStr(row, "Code") });
-                    ViewBag.BusinessBlockList = CachedSqlLookup("rpt:gih:block",
-                        "SELECT Code FROM BusinessBlock WITH (NOLOCK) ORDER BY Code",
-                        row => new BusinessBlockModel { Code = SqlStr(row, "Code") });
+                    BindHk07Lookups("roomClass", "roomType", "vip", "payTxn", "block");
                     break;
                 case "GuestInHouseSpecialRequests":
                     ViewBag.PreferenceList = CachedSqlLookup("rpt:gih:pref",
@@ -4778,12 +4757,13 @@ namespace Report.Controllers
                 case "TraceReport":
                 case "RoomDiscrepancy":
                 case "RevenueSummary":
-                case "RevenueDetail":
                 case "OTAsMonthlyReport":
                 case "BlacklistReport":
                 case "BookingSource":
                 case "ReportNationalityStatistics":
                     BindLookups("roomClass", "dept");
+                    break;
+                case "RevenueDetail":
                     break;
                 case "ReservationCancellation":
                     BindLookups("comment", "zone");

@@ -342,7 +342,7 @@ namespace Report.Services.Implements
 
             };
 
-            DataTable myTable = DataTableHelper.getTableData("spRptIncurringDepositCollectionWeb", param);
+            DataTable myTable = DataTableHelper.getTableData("spRptIncurringDepositCollection_Web", param);
             return myTable;
         }
         public DataTable IncurringDepositReturnData(DateTime fromDate, DateTime toDate, string zone, string cashier)
@@ -373,7 +373,7 @@ namespace Report.Services.Implements
 
             };
 
-            DataTable myTable = DataTableHelper.getTableData("spRptIncurringDepositPaymentPlanWeb", param);
+            DataTable myTable = DataTableHelper.getTableData("spRptIncurringDepositPaymentPlan_Web", param);
             return myTable;
         }
 
@@ -744,7 +744,7 @@ namespace Report.Services.Implements
                                  new SqlParameter("@Currency", viewBy),
             };
 
-            DataTable myTable = DataTableHelper.getTableData("spRptReservationSummaryNew", param);
+            DataTable myTable = DataTableHelper.getTableData("spRptReservationSummaryNew_Web", param);
             return myTable;
         }
         public DataTable ProductActivityData(DateTime fromDate, DateTime toDate, string type, string currency)
@@ -777,18 +777,13 @@ namespace Report.Services.Implements
 
         public DataTable SalesinChargeReportsForm1Data(DateTime fromDate, string viewBy)
         {
-            List<BusinessDateModel> businessDateModel = PropertyUtils.ConvertToList<BusinessDateModel>(BusinessDateBO.Instance.FindAll());
             SqlParameter[] param = new SqlParameter[]
             {
-               new SqlParameter("@Year", fromDate),
-                     new SqlParameter("@Currency", viewBy),
-                       new SqlParameter("@PersonInCharge", ""),
-                         new SqlParameter("@Zone", ""),
-                                  new SqlParameter("@BusDate",businessDateModel[0].BusinessDate),
+                new SqlParameter("@Year", fromDate),
+                new SqlParameter("@Currency", viewBy ?? ""),
             };
 
-            DataTable myTable = DataTableHelper.getTableData("spRptSaleInChargeReport", param);
-            return myTable;
+            return DataTableHelper.getTableData("spRptSaleInChargeReportWeb", param);
         }
         public DataTable SalesinChargeActivityData(DateTime fromDate, DateTime toDate, string type, string currency)
         {
@@ -823,7 +818,7 @@ namespace Report.Services.Implements
             {
                 new SqlParameter("@dtpFromDate", date.Date),
             };
-            return DataTableHelper.getTableData("spRptRevenueDetailCompareWeb", param);
+            return DataTableHelper.getTableData("spRptRevenueDetailCompare_Web", param);
         }
 
         public DataTable RevenueSummaryData(DateTime fromDate, DateTime toDate)
@@ -1180,7 +1175,7 @@ namespace Report.Services.Implements
 
             };
 
-            return DataTableHelper.getTableData("spRptStatisticRoomType", param);
+            return DataTableHelper.getTableData("spRptStatisticRoomTypeWeb", param);
         }
         public DataTable RoomStatistic(string year, string fromMonth, string toMonth, string fromRoom, string toRoom)
         {
@@ -1427,7 +1422,7 @@ namespace Report.Services.Implements
                 new SqlParameter("@SortOrder", string.IsNullOrWhiteSpace(sortOrder) ? "0" : sortOrder),
                 new SqlParameter("@NoPost", Nz(noPost)),
             };
-            return DataTableHelper.getTableData("spRptGuestsInHouseByRoom", param);
+            return DataTableHelper.getTableData("spRptGuestsInHouseByRoom_Web", param);
         }
 
         public DataTable GuestInHouseCashPaymentMethodData(DateTime fromDate)
@@ -1515,15 +1510,21 @@ namespace Report.Services.Implements
             return DataTableHelper.getTableData("spRptDialInformation", new[] { new SqlParameter("@Date", fromDate) });
         }
 
-        public DataTable ProfileAddressData(string profileType, string nameStart, string vipOnly)
+        public DataTable ProfileAddressData(string profileType, string nameStart, string vipOnly, int skip, int take, out int total)
         {
+            var totalParam = new SqlParameter("@Total", SqlDbType.Int) { Direction = ParameterDirection.Output };
             SqlParameter[] param =
             {
                 new SqlParameter("@ProfileType", Nz(profileType)),
                 new SqlParameter("@NameStart", Nz(nameStart)),
                 new SqlParameter("@VIPOnly", string.IsNullOrWhiteSpace(vipOnly) ? "0" : vipOnly),
+                new SqlParameter("@Skip", skip < 0 ? 0 : skip),
+                new SqlParameter("@Take", take),
+                totalParam,
             };
-            return DataTableHelper.getTableData("spRptProfileAddress", param);
+            var table = DataTableHelper.getTableData("spRptProfileAddressWeb", param);
+            total = totalParam.Value == null || totalParam.Value == DBNull.Value ? table.Rows.Count : Convert.ToInt32(totalParam.Value);
+            return table;
         }
 
         public DataTable ProfileProductivityData(DateTime fromDate, DateTime toDate, string name)
@@ -1642,12 +1643,31 @@ AND (Status = 1 OR Status = 6)", conf));
                     new[] { new SqlParameter("@Id", profileId) });
             }
 
-            var parts = new DataTable[selected.Length];
-            Parallel.For(0, selected.Length, new ParallelOptions { MaxDegreeOfParallelism = Math.Min(4, Math.Max(1, selected.Length)) }, i =>
+            // Fan out each metric/profile pair together. With a single selected metric,
+            // the old metric-level loop serialized every related profile SP call.
+            var jobs = new List<(string Sp, int ProfileType, int ProfileId, bool RollupMaster)>();
+            foreach (var key in selected)
             {
-                var spec = ProfileMetricSps[selected[i]];
-                parts[i] = LoadProfileMetric(spec.Sp, fromDate, toDate, profileType, profileId, roomClassId, currencyId, includeTax, rollupMaster, relations);
-            });
+                var sp = ProfileMetricSps[key].Sp;
+                jobs.Add((sp, profileType, profileId, rollupMaster));
+                if (relations == null) continue;
+                foreach (DataRow rel in relations.Rows)
+                {
+                    int.TryParse(Convert.ToString(rel["ProfileType"]), out var relType);
+                    int.TryParse(Convert.ToString(rel["ProfileID"]), out var relId);
+                    jobs.Add((sp, relType, relId, false));
+                }
+            }
+
+            var parts = new DataTable[jobs.Count];
+            Parallel.For(0, jobs.Count,
+                new ParallelOptions { MaxDegreeOfParallelism = Math.Min(4, Math.Max(1, jobs.Count)) },
+                i =>
+                {
+                    var job = jobs[i];
+                    parts[i] = LoadProfileStatistic(job.Sp, fromDate, toDate, job.ProfileType, job.ProfileId,
+                        roomClassId, currencyId, includeTax, job.RollupMaster);
+                });
 
             var source = new DataTable("Source");
             foreach (var part in parts)
@@ -1732,20 +1752,6 @@ ORDER BY p.Account");
             ["noShowReservations"] = ("spRptProfileStatistic_NoShowReservations", "No Show Reservations"),
             ["dayUseReservations"] = ("spRptProfileStatistic_DayUseReservations", "Day Use Reservations"),
         };
-
-        private static DataTable LoadProfileMetric(string sp, DateTime fromDate, DateTime toDate, int profileType, int profileId, string roomClassId, string currencyId, bool includeTax, bool rollupMaster, DataTable? relations)
-        {
-            var source = LoadProfileStatistic(sp, fromDate, toDate, profileType, profileId, roomClassId, currencyId, includeTax, rollupMaster);
-            if (relations == null || relations.Rows.Count == 0) return source;
-            foreach (DataRow rel in relations.Rows)
-            {
-                int.TryParse(Convert.ToString(rel["ProfileType"]), out var relType);
-                int.TryParse(Convert.ToString(rel["ProfileID"]), out var relId);
-                var child = LoadProfileStatistic(sp, fromDate, toDate, relType, relId, roomClassId, currencyId, includeTax, false);
-                CopyProfileRows(source, child);
-            }
-            return source;
-        }
 
         private static DataTable LoadProfileStatistic(string sp, DateTime fromDate, DateTime toDate, int profileType, int profileId, string roomClassId, string currencyId, bool includeTax, bool rollupMaster)
         {
