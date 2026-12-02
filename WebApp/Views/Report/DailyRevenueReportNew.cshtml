@@ -89,7 +89,9 @@
         <div class="d-flex flex-wrap align-items-center gap-2 mb-1" style="border: 1px solid #ced4da; border-radius: 6px; padding: 8px;">
         <div class="d-flex align-items-center me-3">
             <label class="me-2 mb-0">Date:</label>
-            <input type="date" id="dateView" name="dateView" class="form-control form-control-sm w-auto" />
+            <div data-date-input business-date data-format="DD/MM/YYYY" data-name="dateView">
+                <input type="text" class="date-ui form-control form-control-sm" placeholder="dd/mm/yyyy" autocomplete="off" />
+            </div>
         </div>
     </div>
 
@@ -123,15 +125,12 @@
     }
 
     $(document).ready(function () {
-        const today = new Date();
-        const firstDayOfMonth = new Date(today.getFullYear(), today.getMonth(), 1);
-        $('#dateView').val(formatDate(firstDayOfMonth));
-
-        document.getElementById("reportTitle").innerText = '@ViewBag.ReportTitle';
+        if (typeof window.initDateInputs === "function") window.initDateInputs();
+        document.getElementById("reportTitle").innerText = '@ViewBag.ReportTitle';
         initializeDataGrid([]);
     });
 
-    $('#btnPrint').click(function () {
+    $(document).off("click", "#btnPrint").on("click", "#btnPrint", function () {
         $('#loadingSpinner').show();
         $.ajax({
             url: '/Report/DailyRevenueReportNew',
