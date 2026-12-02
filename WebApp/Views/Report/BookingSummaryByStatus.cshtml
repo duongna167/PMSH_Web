@@ -1,4 +1,4 @@
-@using DevExpress.XtraReports.UI
+﻿@using DevExpress.XtraReports.UI
 @*
     For more information on enabling MVC for empty projects, visit https://go.microsoft.com/fwlink/?LinkID=397860
 *@
@@ -92,11 +92,11 @@
     <div class="d-flex flex-wrap align-items-center gap-2 mb-1" style="border: 1px solid #ced4da; border-radius: 6px; padding: 8px;">
         <div class="d-flex align-items-center me-3">
             <label class="me-2 mb-0">From Date:</label>
-            <input type="date" id="fromDate" name="fromDate" class="form-control form-control-sm w-auto" />
+            <div data-date-input business-date data-format="DD/MM/YYYY" data-name="fromDate" style="min-width:140px;"><input type="text" class="date-ui form-control form-control-sm" placeholder="dd/mm/yyyy" autocomplete="off" /></div>
         </div>
         <div class="d-flex align-items-center me-3">
             <label class="me-2 mb-0">To Date:</label>
-            <input type="date" id="toDate" name="toDate" class="form-control form-control-sm w-auto" />
+            <div data-date-input business-date data-format="DD/MM/YYYY" data-name="toDate" style="min-width:140px;"><input type="text" class="date-ui form-control form-control-sm" placeholder="dd/mm/yyyy" autocomplete="off" /></div>
         </div>
         <div class="d-flex align-items-center me-3">
             <label class="me-2 mb-0">Chart Style:</label>
@@ -134,75 +134,61 @@
     <i class="fa-solid fa-spinner fa-spin"></i>
 </div>
 <script>
-    function formatDate(date) {
-        let year = date.getFullYear();
-        let month = (date.getMonth() + 1).toString().padStart(2, '0'); // Đảm bảo có 2 chữ số
-        let day = date.getDate().toString().padStart(2, '0'); // Đảm bảo có 2 chữ số
-        return `${year}-${month}-${day}`;
-    }
-
     $(document).ready(function () {
-         document.getElementById("reportTitle").innerText = '@ViewBag.ReportTitle';
-           var parsedBusinessDate = JSON.parse(localStorage.getItem("businessDate"));
-            var dateOnly = parsedBusinessDate.split(' ')[0];
-            var dateParts = dateOnly.split('/');
-            var businessDate =  new Date(dateParts[2], dateParts[0] - 1, dateParts[1]);
-           var parsedBusinessDate =  formatDate(businessDate);
-                       document.getElementById('fromDate').value = parsedBusinessDate;
-                    document.getElementById('toDate').value = parsedBusinessDate;
-
-
-
+        document.getElementById("reportTitle").innerText = '@ViewBag.ReportTitle';
+        if (typeof window.initDateInputs === "function") window.initDateInputs();
     });
+
     $(document).off("click", "#btnPrint").on("click", "#btnPrint", function () {
+        const fromDate = $("#fromDate").val();
+        const toDate = $("#toDate").val();
+        if (!fromDate || !toDate) {
+            alert("Vui lòng chọn From Date và To Date.");
+            return;
+        }
+        if (fromDate > toDate) {
+            alert("From Date không được lớn hơn To Date.");
+            return;
+        }
         $("#loadingSpinner").show();
         $.ajax({
             url: '/Report/BookingSummaryByStatusData',
             type: 'GET',
-            data: {
-                fromDate: $("#fromDate").val(),
-                          toDate: $("#toDate").val(),
-            },
+            data: { fromDate: fromDate, toDate: toDate },
             traditional: true,
-              crossDomain: false,
-                headers: { "X-CSRF-TOKEN-HEADERNAME": jQuery("input[name='__RequestVerificationToken']").val() },
-                success: function (result) {
-                        console.log(result);
+            crossDomain: false,
+            headers: { "X-CSRF-TOKEN-HEADERNAME": jQuery("input[name='__RequestVerificationToken']").val() },
+            success: function (result) {
+                const data = Array.isArray(result) ? result : [];
                 const selectedStyle = $("#chartStyle").val();
 
-                    $("#pie").hide();
-                    $("#statusPieChart").hide();
-                    $("#barChartDevExtreme").hide();
-                    $("#barChartChartJS").hide();
-                    $("#highchartPie").hide();
-                    $("#highchartBar").hide();
+                $("#pie, #statusPieChart, #barChartDevExtreme, #barChartChartJS, #highchartPie, #highchartBar").hide();
 
-                    // Hiển thị biểu đồ phù hợp
-                    if (selectedStyle === "devextreme") {
-                        $("#pie").show();
-                        renderStatusPieChartDevExtreme(result);
-                    } else if (selectedStyle === "chartjs") {
-                        $("#statusPieChart").show();
-                        renderStatusPieChart(result);
-                    } else if (selectedStyle === "bar-dx") {
-                        $("#barChartDevExtreme").show();
-                        renderBarChartDevExtreme(result);
-                    } else if (selectedStyle === "bar-js") {
-                        $("#barChartChartJS").show();
-                        renderBarChartChartJS(result);
-                    } else if (selectedStyle === "pie-highchart") {
-                        $("#highchartPie").show();
-                        renderHighchartPie(result);
-                    } else if (selectedStyle === "bar-highchart") {
-                        $("#highchartBar").show();
-                        renderHighchartBar(result);
-                    }
-
-                $("#loadingSpinner").hide();
+                if (selectedStyle === "devextreme") {
+                    $("#pie").show();
+                    renderStatusPieChartDevExtreme(data);
+                } else if (selectedStyle === "chartjs") {
+                    $("#statusPieChart").show();
+                    renderStatusPieChart(data);
+                } else if (selectedStyle === "bar-dx") {
+                    $("#barChartDevExtreme").show();
+                    renderBarChartDevExtreme(data);
+                } else if (selectedStyle === "bar-js") {
+                    $("#barChartChartJS").show();
+                    renderBarChartChartJS(data);
+                } else if (selectedStyle === "bar-highchart") {
+                    $("#highchartBar").show();
+                    renderHighchartBar(data);
+                } else {
+                    $("#highchartPie").show();
+                    renderHighchartPie(data);
+                }
             },
-
-            error: function () {
+            error: function (xhr, status) {
+                if (status === "abort") return;
                 alert("Không thể tải báo cáo.");
+            },
+            complete: function () {
                 $("#loadingSpinner").hide();
             }
         });

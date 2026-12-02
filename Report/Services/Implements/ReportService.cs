@@ -35,7 +35,7 @@ namespace Report.Services.Implements
                 new SqlParameter("@To", toDate),
             };
 
-            DataTable myTable = DataTableHelper.getTableData("spRptBookingSource", param);
+            DataTable myTable = DataTableHelper.getTableData("spRptBookingSource_Web", param);
             return myTable;
         }
         public DataTable BlacklistReporteData(DateTime fromDate, DateTime toDate)
