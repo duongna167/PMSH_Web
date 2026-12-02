@@ -2393,6 +2393,165 @@ namespace HouseKeeping.Controllers
             }
         }
 
+        #region Turndown Tasksheet - Add facility / Change status (frmTurndownFacilityCode, frmTurndownChangeStatus)
+        // Danh sách Facility Category (cột trái của popup Add)
+        [HttpGet]
+        public IActionResult TurndownFacilityCategories(string name)
+        {
+            try
+            {
+                string where = string.IsNullOrWhiteSpace(name) ? "" : " WHERE Name LIKE N'%" + name.Trim().Replace("'", "''") + "%'";
+                DataTable dt = TextUtils.Select("SELECT ID AS FacilityCategoryID, Code, Name FROM dbo.hkpFacilityCategory WITH (NOLOCK)" + where);
+                return Json(dt.AsEnumerable().Select(r => new
+                {
+                    facilityCategoryID = r["FacilityCategoryID"],
+                    code = r["Code"]?.ToString(),
+                    name = r["Name"]?.ToString()
+                }).ToList());
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new { error = ex.Message });
+            }
+        }
+
+        // Danh sách Facility Code theo category
+        [HttpGet]
+        public IActionResult TurndownFacilityCodes(int categoryId, string name)
+        {
+            try
+            {
+                string where = string.IsNullOrWhiteSpace(name) ? "" : " AND Description LIKE N'%" + name.Trim().Replace("'", "''") + "%'";
+                DataTable dt = TextUtils.Select("SELECT ID AS FacilityID, Code, Description FROM dbo.hkpFacilityCode WITH (NOLOCK) WHERE FacilityCategoryID = " + categoryId + where);
+                return Json(dt.AsEnumerable().Select(r => new
+                {
+                    facilityID = r["FacilityID"],
+                    code = r["Code"]?.ToString(),
+                    description = r["Description"]?.ToString()
+                }).ToList());
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new { error = ex.Message });
+            }
+        }
+
+        // OK trong popup Add: thêm các facility vào từng TasksheetDetail đã chọn
+        [HttpPost]
+        public IActionResult TurndownAddFacility(string tasksheetDetailIds, string facilityIds, string quantities)
+        {
+            ProcessTransactions pt = null;
+            try
+            {
+                var detailIds = (tasksheetDetailIds ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(x => int.Parse(x.Trim())).Where(x => x > 0).ToList();
+                var facIds = (facilityIds ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(x => int.Parse(x.Trim())).ToList();
+                var qtys = (quantities ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(x => int.Parse(x.Trim())).ToList();
+
+                if (detailIds.Count == 0)
+                    return Json(new { success = false, message = "Task sheet not exits to add facility." });
+                if (facIds.Count == 0 || facIds.Count != qtys.Count)
+                    return Json(new { success = false, message = "Please add facility to grid Facility Detail." });
+
+                string user = HttpContext.Session.GetString("LoginName") ?? "System";
+                DateTime now = TextUtils.GetSystemDate();
+
+                pt = new ProcessTransactions();
+                pt.OpenConnection();
+                pt.BeginTransaction();
+                for (int i = 0; i < facIds.Count; i++)
+                {
+                    foreach (int detailId in detailIds)
+                    {
+                        var m = new hkpTaskSheetFacilityModel
+                        {
+                            FacilityCodeID = facIds[i],
+                            Quantity = qtys[i],
+                            TaskSheetDetailID = detailId,
+                            CreatedBy = user,
+                            UpdatedBy = user,
+                            CreatedDate = now,
+                            UpdatedDate = now
+                        };
+                        pt.Insert(m);
+                    }
+                }
+                pt.CommitTransaction();
+                return Json(new { success = true, message = "Facility added to task sheet successfully." });
+            }
+            catch (Exception ex)
+            {
+                return Json(new { success = false, message = ex.Message });
+            }
+            finally
+            {
+                pt?.CloseConnection();
+            }
+        }
+
+        // OK trong popup Change: đổi Room Status và/hoặc Time In/Out (giống frmTurndownChangeStatus)
+        [HttpPost]
+        public IActionResult TurndownChangeStatus(string roomNos, string roomIds, string oldStatuses, bool changeStatus, int hkStatusId,
+                                                  bool changeTime, bool changeTimeIn, string timeIn, bool changeTimeOut, string timeOut)
+        {
+            ProcessTransactions pt = null;
+            try
+            {
+                var rooms = (roomNos ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(x => x.Trim()).Where(x => x != "").ToList();
+                var ids = (roomIds ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(x => int.Parse(x.Trim())).ToList();
+                var olds = (oldStatuses ?? "").Split('|').ToList();
+                if (rooms.Count == 0)
+                    return Json(new { success = false, message = "Please select a row first!" });
+
+                var timeRx = new System.Text.RegularExpressions.Regex(@"^([01]\d|2[0-3]):[0-5]\d$");
+                if (changeTime && changeTimeIn && !timeRx.IsMatch(timeIn ?? ""))
+                    return Json(new { success = false, message = "Format time not correct. Please format time by 24 hour" });
+                if (changeTime && changeTimeOut && !timeRx.IsMatch(timeOut ?? ""))
+                    return Json(new { success = false, message = "Format time not correct. Please format time by 24 hour" });
+                if (changeStatus && (hkStatusId < 1 || hkStatusId > 4))
+                    return Json(new { success = false, message = "Invalid room status." });
+
+                DateTime busDate = ((BusinessDateModel)PropertyUtils.ConvertToList<BusinessDateModel>(BusinessDateBO.Instance.FindAll())[0]).BusinessDate;
+                string roomList = string.Join(",", rooms.Select(r => "N'" + r.Replace("'", "''") + "'"));
+                string[] statusNames = { "Clean Non - Checked", "Dirty", "Pickup", "Clean" };
+                string user = HttpContext.Session.GetString("LoginName") ?? "System";
+
+                pt = new ProcessTransactions();
+                pt.OpenConnection();
+                pt.BeginTransaction();
+                if (changeStatus)
+                {
+                    pt.ExcuteSQL("UPDATE dbo.Room SET HKStatusID = " + hkStatusId + " WHERE RoomNo IN (" + roomList + ")");
+                }
+                if (changeTime)
+                {
+                    string sub = "WHERE ID IN (SELECT a.ID FROM dbo.hkpTasksheetDetail a WITH (NOLOCK), dbo.hkpTasksheet b WITH (NOLOCK) " +
+                                 "WHERE a.TasksheetID = b.ID AND a.RoomNo IN (" + roomList + ") AND DATEDIFF(day,b.TasksheetDate,'" + busDate.ToString("yyyy/MM/dd") + "') = 0)";
+                    if (changeTimeIn)
+                        pt.ExcuteSQL("UPDATE dbo.hkpTasksheetDetail SET TimeIn = '" + timeIn + "' " + sub);
+                    if (changeTimeOut)
+                        pt.ExcuteSQL("UPDATE dbo.hkpTasksheetDetail SET TimeOut = '" + timeOut + "' " + sub);
+                }
+                pt.CommitTransaction();
+
+                // Lịch sử đổi trạng thái phòng
+                if (changeStatus)
+                {
+                    for (int i = 0; i < rooms.Count && i < ids.Count; i++)
+                        InsertHistory(rooms[i], i < olds.Count ? olds[i] : "", statusNames[hkStatusId - 1], busDate, TextUtils.GetHostName(), "Manual", ids[i], "Room", user);
+                }
+                return Json(new { success = true, message = "Changed successfully." });
+            }
+            catch (Exception ex)
+            {
+                return Json(new { success = false, message = ex.Message });
+            }
+            finally
+            {
+                pt?.CloseConnection();
+            }
+        }
+        #endregion
+
         [HttpGet]
         public IActionResult TasksheetDetailByRoom(string roomNo)
         {
