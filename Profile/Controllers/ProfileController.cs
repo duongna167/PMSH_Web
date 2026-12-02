@@ -1965,6 +1965,61 @@ namespace Profile.Controllers
 
         }
 
+        /// <summary>
+        /// Kiểm tra thêm cho Individual: Nationality/Country/City phải có trong danh mục,
+        /// Telephone/Hand Phone, Email, Identity Card đúng định dạng (chỉ kiểm khi có nhập).
+        /// </summary>
+        private static List<ValidationError?> ValidateIndividualDetails(ProfileModel model)
+        {
+            var checks = new List<ValidationError?>();
+
+            // Nationality: đã chọn thì phải tồn tại
+            if (model.NationalityID > 0)
+                checks.Add(Check(NationalityBO.Instance.FindByPrimaryKey(model.NationalityID) == null,
+                    "ind_txtNationality", "Nationality not existing in system"));
+
+            // Country: không bắt buộc, chọn thì phải tồn tại
+            if (model.CountryID > 0)
+                checks.Add(Check(CountryBO.Instance.FindByPrimaryKey(model.CountryID) == null,
+                    "ind_txtCountry", "Country not existing in system"));
+
+            // City (lưu ID của bảng City dạng chuỗi) - WinForm: "City code not existing in system!"
+            string city = (model.City ?? "").Trim();
+            if (city.Length > 0)
+            {
+                bool cityExists = int.TryParse(city, out int cityId) && cityId > 0
+                    && CityBO.Instance.FindByPrimaryKey(cityId) != null;
+                checks.Add(Check(!cityExists, "ind_txtCity", "City not existing in system"));
+            }
+
+            // Điện thoại: chỉ số và + - . ( ) khoảng trắng, 8-15 chữ số
+            static bool IsValidPhone(string phone)
+            {
+                if (!Regex.IsMatch(phone, @"^\+?[\d\s\-\.\(\)]+$")) return false;
+                int digits = phone.Count(char.IsDigit);
+                return digits >= 8 && digits <= 15;
+            }
+            string telephone = (model.Telephone ?? "").Trim();
+            if (telephone.Length > 0)
+                checks.Add(Check(!IsValidPhone(telephone), "ind_txtTelephone", "Telephone not correct format"));
+            string handPhone = (model.HandPhone ?? "").Trim();
+            if (handPhone.Length > 0)
+                checks.Add(Check(!IsValidPhone(handPhone), "ind_txtHandPhone", "Hand phone not correct format"));
+
+            // Email - WinForm: "Email not correct format"
+            string email = (model.Email ?? "").Trim();
+            if (email.Length > 0)
+                checks.Add(Check(!Regex.IsMatch(email, @"^[^@\s]+@[^@\s]+\.[^@\s]+$"), "ind_txtEmail", "Email not correct format"));
+
+            // Identity Card (CMND 9 số / CCCD 12 số)
+            string identityCard = (model.IdentityCard ?? "").Trim();
+            if (identityCard.Length > 0)
+                checks.Add(Check(!Regex.IsMatch(identityCard, @"^(\d{9}|\d{12})$"), "ind_txtIdentityCard",
+                    "Identity card must be 9 or 12 digits"));
+
+            return checks;
+        }
+
         [HttpPost]
         public IActionResult SaveProfile([FromBody] ProfileModel model)
         {
@@ -1981,13 +2036,16 @@ namespace Profile.Controllers
 
                 switch (model.Type)
                 {
-                    case 0: // Individual 
+                    case 0: // Individual
                         bool isInvalidIndividual = string.IsNullOrEmpty(model.Code) || model.Code.Length > 13;
                         checks.Add(Check(isInvalidIndividual, "ind_txtCode", "Invalid code (maximum 13 characters)"));
+                        // WinForm (CheckInsert/CheckUpdate): mã profile phải đủ 13 ký tự
+                        checks.Add(Check(!isInvalidIndividual && model.Code!.Trim().Length != 13, "ind_txtCode", "Code must be exactly 13 characters"));
                         checks.Add(Check(model.Account, "ind_txtFullName", "Full name not blank"));
                         checks.Add(Check(model.Firstname, "ind_txtFirstName", "First name not blank"));
                         checks.Add(Check(model.LastName, "ind_txtLastName", "Last name not blank"));
                         checks.Add(Check(model.NationalityID, "ind_txtNationality", "Nationality not blank"));
+                        checks.AddRange(ValidateIndividualDetails(model));
 
                         checks.Add(CheckDuplicate(isDuplicate, "ind_txtCode", $"This code already exists: [{model.Code}]"));
                         break;
