@@ -41,8 +41,6 @@
     }
     .nrp-check { display: flex; flex-wrap: wrap; align-items: center; column-gap: 16px; row-gap: 8px; margin-top: 8px; }
     .nrp-check .form-check { margin: 0; display: flex; align-items: center; gap: 6px; }
-    #gridContainer .dx-datagrid-rowsview .dx-selection { background-color: #01579b !important; color: white !important; }
-    #gridContainer .dx-datagrid-rowsview .dx-selection * { color: white !important; }
 </style>
 
 <div class="text-center" id="reportTitle" style="font-size: 20px"></div>
@@ -82,10 +80,11 @@
     $(document).ready(function () {
         document.getElementById("reportTitle").innerText = '@ViewBag.ReportTitle';
         if (typeof window.initDateInputs === "function") window.initDateInputs();
+        bindAutoGrid([]);
     });
     function bindAutoGrid(data) {
         const rows = Array.isArray(data) ? data : [];
-        const keys = rows.length ? Object.keys(rows[0]) : [];
+        const keys = rows.length ? Object.keys(rows[0]) : ["Transaction Date", "Room No", "Guest Name", "Invoice No", "Transaction Code", "Description", "Amount", "Currency", "Cashier", "User"];
         const columns = keys.map(function (k) {
             const sample = rows.find(r => r[k] !== null && r[k] !== "")?.[k];
             const col = { dataField: k, caption: k, minWidth: 90 };
@@ -98,7 +97,7 @@
             }
             return col;
         });
-        $("#gridContainer").dxDataGrid({
+        $("#gridContainer").dxDataGrid({ selection: { mode: "single" },
             dataSource: rows,
             height: 500,
             allowColumnResizing: true,

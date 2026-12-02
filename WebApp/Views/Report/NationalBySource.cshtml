@@ -35,9 +35,46 @@
     <i class="fa-solid fa-spinner fa-spin"></i>
 </div>
 <script>
+    function renderNationalPivot(rows) {
+        if ($("#gridContainer").data("dxPivotGrid")) {
+            try { $("#gridContainer").dxPivotGrid("dispose"); } catch (e) { }
+            $("#gridContainer").empty();
+        }
+        $("#gridContainer").dxPivotGrid({
+            allowSortingBySummary: true,
+            showBorders: true,
+            showColumnGrandTotals: true,
+            showRowGrandTotals: true,
+            showColumnTotals: false,
+            showRowTotals: false,
+            fieldChooser: { enabled: false },
+            height: Math.max(360, window.innerHeight - 340),
+            dataSource: {
+                fields: [
+                    { dataField: "country", caption: "Country", area: "row" },
+                    { dataField: "band", caption: "Source", area: "column" },
+                    { dataField: "year", caption: "Year", area: "column" },
+                    { dataField: "rooms", caption: "Rooms", area: "data", summaryType: "sum", format: "#,##0" },
+                    { dataField: "adult", caption: "Adult", area: "data", summaryType: "sum", format: "#,##0" },
+                    { dataField: "revenue", caption: "Revenue", area: "data", summaryType: "sum", format: "#,##0" },
+                    {
+                        caption: "ADR", area: "data",
+                        calculateSummaryValue: function (e) {
+                            var rooms = e.value("rooms") || 0;
+                            var rev = e.value("revenue") || 0;
+                            return rooms ? rev / rooms : 0;
+                        },
+                        format: "#,##0"
+                    }
+                ],
+                store: Array.isArray(rows) ? rows : []
+            }
+        });
+    }
     $(document).ready(function () {
         document.getElementById("reportTitle").innerText = '@ViewBag.ReportTitle';
         if (typeof window.initDateInputs === "function") window.initDateInputs();
+        renderNationalPivot([]);
     });
     $(document).off("click", "#btnPrint").on("click", "#btnPrint", function () {
         $("#loadingSpinner").show();
@@ -47,40 +84,7 @@
             data: { fromDate: $("#fromDate").val(), toDate: $("#toDate").val() },
             success: function (result) {
                 if (!Array.isArray(result)) { alert((result && result.error) ? result.error : "Không thể tải báo cáo."); $("#loadingSpinner").hide(); return; }
-                if ($("#gridContainer").data("dxPivotGrid")) {
-                    try { $("#gridContainer").dxPivotGrid("dispose"); } catch (e) { }
-                    $("#gridContainer").empty();
-                }
-                $("#gridContainer").dxPivotGrid({
-                    allowSortingBySummary: true,
-                    showBorders: true,
-                    showColumnGrandTotals: true,
-                    showRowGrandTotals: true,
-                    showColumnTotals: false,
-                    showRowTotals: false,
-                    fieldChooser: { enabled: false },
-                    height: Math.max(360, window.innerHeight - 340),
-                    dataSource: {
-                        fields: [
-                            { dataField: "country", caption: "Country", area: "row" },
-                            { dataField: "band", caption: "Source", area: "column" },
-                            { dataField: "year", caption: "Year", area: "column" },
-                            { dataField: "rooms", caption: "Rooms", area: "data", summaryType: "sum", format: "#,##0" },
-                            { dataField: "adult", caption: "Adult", area: "data", summaryType: "sum", format: "#,##0" },
-                            { dataField: "revenue", caption: "Revenue", area: "data", summaryType: "sum", format: "#,##0" },
-                            {
-                                caption: "ADR", area: "data",
-                                calculateSummaryValue: function (e) {
-                                    var rooms = e.value("rooms") || 0;
-                                    var rev = e.value("revenue") || 0;
-                                    return rooms ? rev / rooms : 0;
-                                },
-                                format: "#,##0"
-                            }
-                        ],
-                        store: result
-                    }
-                });
+                renderNationalPivot(result);
                 $("#loadingSpinner").hide();
             },
             error: function () { alert("Không thể tải báo cáo."); $("#loadingSpinner").hide(); }

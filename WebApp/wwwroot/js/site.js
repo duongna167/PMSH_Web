@@ -319,14 +319,19 @@ function focusElement($el) {
         }
 
         hideOtherPickers() {
-            const current = this.$ui[0];
-            $('.date-ui').each(function () {
-                if (this === current) return;
-                const inst = $(this).data('datepicker');
-                if (inst && inst.shown) {
-                    $(this).datepicker('hide');
-                }
-            });
+            if (typeof window.closeAllDatepickers === 'function') {
+                window.closeAllDatepickers(this.$ui[0]);
+            }
+        }
+
+        destroy() {
+            if (this._ro) {
+                try { this._ro.disconnect(); } catch (e) { }
+                this._ro = null;
+            }
+            if (this.$ui && this.$ui.data('datepicker')) {
+                try { this.$ui.datepicker('destroy'); } catch (e) { }
+            }
         }
 
         initCalendar() {
@@ -359,7 +364,7 @@ function focusElement($el) {
                     self.$hidden.val(`${y}-${m}-${d}`).trigger('change');
                 },
             });
-            // BẮT SỰ KIỆN CLICK VÀO ICON ĐỂ MỞ LỊCH
+            // BẮT SỰ KIỆN CLICK VÀO ICON ĐỂ MỞ / ĐÓNG LỊCH
             this.$root.find('.ms-svg').on('click', function (e) {
                 e.stopPropagation();
 
@@ -368,11 +373,23 @@ function focusElement($el) {
                     return;
                 }
 
-                self.$ui.datepicker('show');
+                const inst = self.$ui.data('datepicker');
+                if (inst && inst.shown) {
+                    self.$ui.datepicker('hide');
+                } else {
+                    self.$ui.datepicker('show');
+                }
             });
 
-            // Chống đóng lịch khi click vào input (nổi bọt)
-            this.$ui.on('click', (e) => e.stopPropagation());
+            // Chống đóng lịch khi click vào input và mở lại nếu input đang focus sẵn
+            this.$ui.on('click', function (e) {
+                e.stopPropagation();
+                if (self.$ui.is(':disabled') || self.$ui.prop('readonly')) return;
+                const inst = self.$ui.data('datepicker');
+                if (inst && !inst.shown) {
+                    self.$ui.datepicker('show');
+                }
+            });
             // Ngày gõ tay được ghi vào hidden ở bindTyping()
         }
 
@@ -428,6 +445,7 @@ function focusElement($el) {
                 }
             });
 
+            this._ro = ro;
             ro.observe(this.$root[0]);
         }
 
@@ -470,6 +488,74 @@ function focusElement($el) {
             }
         }
     }
+
+    window.closeAllDatepickers = function (exceptInput) {
+        const livePickers = new Set();
+        let exceptPickerEl = null;
+        $('.date-ui').each(function () {
+            const inst = $(this).data('datepicker');
+            const pickerNode = inst && inst.$picker && inst.$picker[0] ? inst.$picker[0] : null;
+            if (pickerNode && document.body && document.body.contains(this)) {
+                livePickers.add(pickerNode);
+                if (this === exceptInput) {
+                    exceptPickerEl = pickerNode;
+                }
+            }
+            if (this === exceptInput) return;
+            if (inst && inst.shown) {
+                $(this).datepicker('hide');
+            }
+            $(this).closest('[data-date-input]').removeClass('datepicker-active');
+            if (document.activeElement === this) {
+                this.blur();
+            }
+        });
+        document.querySelectorAll('body > .datepicker-container').forEach(function (pickerEl) {
+            if (!livePickers.has(pickerEl)) {
+                pickerEl.remove();
+            } else if (pickerEl !== exceptPickerEl) {
+                pickerEl.classList.add('datepicker-hide');
+            }
+        });
+    };
+
+    window.destroyDateInputs = function (root) {
+        if (!root) return;
+        $(root).find('[data-date-input]').each(function () {
+            const instance = this.dateInput || $(this).data('dateInput');
+            if (instance && typeof instance.destroy === 'function') {
+                instance.destroy();
+            } else {
+                const $ui = $(this).find('.date-ui');
+                if ($ui.data('datepicker')) {
+                    try { $ui.datepicker('destroy'); } catch (e) { }
+                }
+            }
+        });
+        window.closeAllDatepickers(null);
+    };
+
+    function handleGlobalDatepickerPointerDown(e) {
+        const target = e.target;
+        if (!target || !target.closest) return;
+        if (target.closest('.datepicker-container:not(.datepicker-hide)')) return;
+        const dateWrap = target.closest('[data-date-input]');
+        if (dateWrap) {
+            const inputEl = dateWrap.querySelector('.date-ui');
+            window.closeAllDatepickers(inputEl || null);
+            return;
+        }
+        window.closeAllDatepickers(null);
+    }
+
+    document.addEventListener('mousedown', handleGlobalDatepickerPointerDown, true);
+    document.addEventListener('touchstart', handleGlobalDatepickerPointerDown, true);
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') window.closeAllDatepickers(null);
+    });
+    document.addEventListener('hide.bs.modal', function () {
+        window.closeAllDatepickers(null);
+    });
 
     window.initDateInputs = function (root) {
         const $root = root ? $(root) : $(document);
@@ -941,6 +1027,7 @@ window.pmshBindDxReportGrid = function (selector, options) {
         renderAsync: true,
         twoWayBindingEnabled: false,
         headerFilter: { visible: false },
+        selection: { mode: "single" },
         scrolling: hasGroup
             ? { mode: "standard", useNative: false, showScrollbar: "onHover", columnRenderingMode: "virtual" }
             : { mode: "virtual", useNative: false, showScrollbar: "onHover", rowRenderingMode: "virtual", columnRenderingMode: "virtual" }

@@ -9,8 +9,6 @@
     .sticky-header label, .sticky-header .form-control-sm { font-size: 14px; line-height: 1.2; }
     .sticky-header .form-control-sm { padding: 2px 8px; height: 28px; }
     .sticky-header label { margin-bottom: 0; white-space: nowrap; }
-    #gridContainer .dx-datagrid-rowsview .dx-selection { background-color: #01579b !important; color: white !important; }
-    #gridContainer .dx-datagrid-rowsview .dx-selection * { color: white !important; }
 </style>
 
 <div class="text-center" id="reportTitle" style="font-size: 20px"></div>
@@ -33,10 +31,11 @@
     $(document).ready(function () {
         document.getElementById("reportTitle").innerText = '@ViewBag.ReportTitle';
         if (typeof window.initDateInputs === "function") window.initDateInputs();
+        bindAutoGrid([]);
     });
     function bindAutoGrid(data) {
         const rows = Array.isArray(data) ? data : [];
-        const keys = rows.length ? Object.keys(rows[0]) : [];
+        const keys = rows.length ? Object.keys(rows[0]) : ["Room No", "Name", "Arrival Date", "Departure Date", "Room Type", "Rate Code", "Adl", "Chl", "Comment"];
         const columns = keys.map(function (k) {
             const sample = rows.find(r => r[k] !== null && r[k] !== "")?.[k];
             const col = { dataField: k, caption: k, minWidth: 90 };
@@ -49,7 +48,7 @@
             }
             return col;
         });
-        $("#gridContainer").dxDataGrid({
+        $("#gridContainer").dxDataGrid({ selection: { mode: "single" },
             dataSource: rows,
             height: 500,
             allowColumnResizing: true,
