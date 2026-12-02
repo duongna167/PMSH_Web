@@ -8,11 +8,10 @@
             </div>
             <div class="modal-body">
                 <div>
-                    <button class="mui-button mui-button-new" onclick="searchTrace();">Search</button>
-
+                    <button class="mui-button mui-button-search" onclick="searchTrace();">Search</button>
                     <button class="mui-button mui-button-new" onclick="openModalNewTrace();">New</button>
-                    <button class="mui-button mui-button-new" onclick="ResolveTrace();">Resolve</button>
-                    <button class="mui-button mui-button-new" onclick="closeModalTraces()">Close</button>
+                    <button class="mui-button mui-button-save" onclick="ResolveTrace();">Resolve</button>
+                    <button class="mui-button mui-button-close" onclick="closeModalTraces()">Close</button>
 
                 </div>
                 <div class="trc-filter mt-2">
@@ -51,14 +50,18 @@
     /* Search Trace: khối lọc có khoảng cách lề, label cách ô nhập */
     #modalTraces .modal-body { padding: 12px 16px; }
     #modalTraces .trc-filter { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 16px; padding: 10px 12px; border: 1px solid #e3e6ea; border-radius: 6px; background: #fafbfc; }
-    #modalTraces .trc-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-    #modalTraces .trc-field > label { margin: 0; font-weight: 500; text-align: left; min-width: 0; }
+    /* Nhãn và ô nhập cùng một hàng */
+    #modalTraces .trc-field { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    #modalTraces .trc-field > label { margin: 0; font-weight: 500; text-align: right; white-space: nowrap; flex: 0 0 80px; }
+    #modalTraces .trc-field > input, #modalTraces .trc-field > select, #modalTraces .trc-field > div { flex: 1 1 auto; min-width: 0; }
     @@media (max-width: 768px) { #modalTraces .trc-filter { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
-    #modalNewTrace .modal-dialog { max-width: 620px; }
+    #modalNewTrace .modal-dialog { max-width: 700px; }
     #modalNewTrace #gridTraceGuests { height: 150px; }
     #modalNewTrace .nt-form { padding: 10px 12px; background: #f6f7f9; border: 1px solid #dee2e6; border-top: 0; border-radius: 0 0 6px 6px; }
-    #modalNewTrace .nt-dates { display: grid; grid-template-columns: 90px 150px auto 150px auto 90px; gap: 6px 8px; align-items: center; margin-bottom: 8px; }
+    #modalNewTrace .nt-dates { display: grid; grid-template-columns: 90px 145px 60px 145px 40px 110px; gap: 6px 8px; align-items: center; margin-bottom: 8px; }
+    #modalNewTrace .nt-dates > label { white-space: nowrap; }
+    #modalNewTrace #timeAddNewTrace { width: 110px; height: 30px; padding: 2px 6px; }
     #modalNewTrace .nt-row { display: grid; grid-template-columns: 90px 1fr; gap: 8px; align-items: start; margin-bottom: 8px; }
     #modalNewTrace label { margin: 0; text-align: right; min-width: 0; }
     #modalNewTrace .nt-row > label { padding-top: 4px; }
@@ -254,7 +257,8 @@
         $('#timeAddNewTrace').val('00:00');
         $('#departmentAddNewTraces').val('');
         $('#textAddNewTrace').val('');
-        traceDateSet('fromDateAddNewTrace', ''); traceDateSet('toDateAddNewTrace', '');
+        // Mặc định From / To = business date
+        traceDateSet('fromDateAddNewTrace', window.dateSystem || ''); traceDateSet('toDateAddNewTrace', window.dateSystem || '');
     }
     // Lưới khách (booking hiện tại + room sharer), mặc định chọn booking hiện tại — giống WinForm
     function loadTraceGuests(){
@@ -303,6 +307,12 @@
         var ids = grid ? grid.getSelectedRowKeys() : [];
         if (!ids.length) { showToast('Warning', 'Please choose guest', false); return; }
         if (!traceDateVal('fromDateAddNewTrace') || !traceDateVal('toDateAddNewTrace')) { showToast('Warning', 'Please enter From Date / To Date', false); return; }
+        // From Date / To Date không được nhỏ hơn business date; To Date >= From Date (ISO yyyy-MM-dd so sánh chuỗi được)
+        var bizDate = (window.dateSystem || '').substring(0, 10);
+        var fromD = traceDateVal('fromDateAddNewTrace').substring(0, 10), toD = traceDateVal('toDateAddNewTrace').substring(0, 10);
+        if (bizDate && fromD < bizDate) { showToast('Warning', 'From Date must be greater than or equal to business date', false); return; }
+        if (bizDate && toD < bizDate) { showToast('Warning', 'To Date must be greater than or equal to business date', false); return; }
+        if (toD < fromD) { showToast('Warning', 'To Date must be greater than or equal to From Date', false); return; }
         if (!$('#departmentAddNewTraces').val()) { showToast('Warning', 'Please choose department', false); return; }
         if (!$.trim($('#textAddNewTrace').val())) { showToast('Warning', 'Trace text cant not be blank', false); return; }
 

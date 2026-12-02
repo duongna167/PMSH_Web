@@ -1143,6 +1143,125 @@ namespace Reservation.Controllers
             catch { return ""; }
         }
 
+        /// <summary>
+        /// Đồng bộ bảng ReservationRate theo WinForm frmReservation: mỗi đêm (Arrival → Departure - 1) một dòng.
+        /// - Tạo mới: insert đủ các đêm. Có rate code không cho sửa giá (IsModify = 0) → giá từng ngày theo rate code.
+        /// - Sửa: xoá các ngày nằm ngoài khoảng mới, thêm các ngày còn thiếu, cập nhật các ngày đang có.
+        ///   Giá các ngày đang có chỉ ghi đè khi overwriteRate = true (giữ giá từng ngày đã sửa ở Multiple Rate Code).
+        /// </summary>
+        private void SyncReservationRates(ReservationModel m, int reservationID, int userID, string defaultTranCode, bool isNew, bool overwriteRate)
+        {
+            DateTime arr = m.ArrivalDate.Date, dep = m.DepartureDate.Date;
+            int nights = (dep - arr).Days;
+            if (nights <= 0) nights = 1;
+            string currency = string.IsNullOrWhiteSpace(m.CurrencyId) ? "VND" : m.CurrencyId;
+
+            // Giá theo rate code từng ngày (WinForm _dtRCQ + _GetAmountRateCode)
+            DataTable rcq = null;
+            bool perDayRC = false;
+            if (m.RateCodeId > 0 && m.RtcId > 0)
+            {
+                try
+                {
+                    rcq = RdeRateQuery(arr, arr.AddDays(nights - 1), currency, m.RateCodeId, m.RtcId, m.PackageId, out int n);
+                    perDayRC = rcq.Rows.Count == nights && rcq.Columns.Contains("IsModify")
+                               && rcq.Rows[0]["IsModify"] != DBNull.Value && !Convert.ToBoolean(rcq.Rows[0]["IsModify"]);
+                }
+                catch { perDayRC = false; }
+            }
+
+            void ApplyRate(ReservationRateModel r, int i)
+            {
+                r.RateCodeID = m.RateCodeId;
+                r.CurrencyID = currency;
+                r.DiscountAmount = m.DiscountAmount;
+                r.DiscountRate = m.DiscountRate;
+                r.NoOfAdult = m.NoOfAdult;
+                r.NoOfChild = m.NoOfChild;
+                r.NoOfChild1 = m.NoOfChild1;
+                r.NoOfChild2 = m.NoOfChild2;
+                r.DiscountReason = m.DiscountReason ?? "";
+                if (perDayRC)
+                {
+                    var rc = RdeAmountRateCode(rcq, i, m.NoOfAdult, m.NoOfChild, m.NoOfChild1, m.NoOfChild2);
+                    r.Rate = rc[0];
+                    r.RateAfterTax = rc[1];
+                    r.TransactionCode = rcq.Columns.Contains("TransactionCode") ? (rcq.Rows[i]["TransactionCode"]?.ToString() ?? defaultTranCode) : defaultTranCode;
+                }
+                else
+                {
+                    r.Rate = m.Rate;
+                    r.RateAfterTax = m.RateAfterTax;
+                    if (string.IsNullOrEmpty(r.TransactionCode) || isNew) r.TransactionCode = defaultTranCode;
+                }
+                r.RoomRevenueBeforeTax = r.Rate;
+                r.RoomRevenueAfterTax = r.RateAfterTax;
+            }
+            void ApplyCommon(ReservationRateModel r)
+            {
+                r.RoomID = m.RoomId;
+                r.RoomNo = m.RoomNo ?? "";
+                r.RoomTypeID = m.RoomTypeId;
+                r.RoomType = m.RoomType ?? "";
+                r.RTCID = m.RtcId;
+                r.MarketID = m.MarketId;
+                r.SourceID = m.SourceId;
+                r.AllotmentID = m.AllotmentId;
+                r.UserUpdateID = userID;
+                r.UpdateDate = DateTime.Now;
+            }
+
+            // Các dòng đang có
+            var existing = new Dictionary<DateTime, int>();
+            if (!isNew)
+            {
+                DataTable dt = TextUtils.Select($"SELECT ID, RateDate FROM ReservationRate WITH (NOLOCK) WHERE ReservationID = {reservationID} ORDER BY RateDate, ID");
+                foreach (DataRow row in dt.Rows)
+                {
+                    DateTime d = Convert.ToDateTime(row["RateDate"]).Date;
+                    int id = Convert.ToInt32(row["ID"]);
+                    // Ngoài khoảng ngày ở, hoặc trùng ngày (dư) → xoá
+                    if (d < arr || d >= arr.AddDays(nights) || existing.ContainsKey(d))
+                        ReservationRateBO.Instance.Delete(id);
+                    else
+                        existing[d] = id;
+                }
+            }
+
+            for (int i = 0; i < nights; i++)
+            {
+                DateTime d = arr.AddDays(i);
+                if (existing.TryGetValue(d, out int id))
+                {
+                    var r = ReservationRateBO.Instance.FindByPrimaryKey(id) as ReservationRateModel;
+                    if (r == null || r.ID == 0) continue;
+                    ApplyCommon(r);
+                    if (overwriteRate) ApplyRate(r, i);
+                    ReservationRateBO.Instance.Update(r);
+                }
+                else
+                {
+                    var r = new ReservationRateModel
+                    {
+                        ReservationID = reservationID,
+                        RateDate = d,
+                        FixedRate = false,
+                        FixedRateByUser = "",
+                        ChangeRateStatus = false,
+                        IsTaxInclude = false,
+                        UpgradeBy = "",
+                        UpgradeWhy = "",
+                        UserInsertID = userID,
+                        CreateDate = DateTime.Now,
+                        Breakfast = false, Lunch = false, Dinner = false, FixedMeal = false
+                    };
+                    ApplyCommon(r);
+                    ApplyRate(r, i);
+                    ReservationRateBO.Instance.Insert(r);
+                }
+            }
+        }
+
         [HttpPost]
         public ActionResult SaveReservation([FromForm] SaveReservationRequest req)
         {
@@ -1220,6 +1339,14 @@ namespace Reservation.Controllers
                         return Json(new { code = 1, msg = "Invalid arrival or departure date." });
                     }
 
+                    // RSV060: No.Room > 1 thì không được gán phòng — phải Split ra còn 1 phòng
+                    int.TryParse(F(req.NoOfRoom), out int noOfRoomCheck);
+                    if (roomIdCheck > 0 && noOfRoomCheck > 1)
+                    {
+                        pt.RollBack();
+                        return Json(new { code = 1, msg = "No. Room is greater than 1. Please split the reservation before selecting a room." });
+                    }
+
                     if (roomIdCheck > 0)
                     {
                         // Kiểm tra xem phòng có bị đặt bởi reservation khác trong khoảng thời gian này không
@@ -1227,6 +1354,10 @@ namespace Reservation.Controllers
                             $"SELECT COUNT(*) AS cnt FROM Reservation WITH (NOLOCK) " +
                             $"WHERE RoomID = {roomIdCheck} " +
                             $"  AND ID <> {rsvIdCheck} " +
+                            // RSV069: room sharer cùng phòng (cùng nhóm ShareRoom) không tính là trùng phòng
+                            (rsvIdCheck > 0
+                                ? $"  AND ISNULL(ShareRoom, 0) <> ISNULL((SELECT ShareRoom FROM Reservation WITH (NOLOCK) WHERE ID = {rsvIdCheck}), -1) "
+                                : "") +
                             $"  AND Status NOT IN (2, 3, 7) " +
                             $"  AND CAST(ArrivalDate AS DATE) < '{departureCheck:yyyy-MM-dd}' " +
                             $"  AND CAST(DepartureDate AS DATE) > '{arrivalCheck:yyyy-MM-dd}'");
@@ -1706,42 +1837,8 @@ namespace Reservation.Controllers
                     }
                     #endregion
 
-                    #region lưu reservation rate
-                    ReservationRateModel reservationRate = new ReservationRateModel();
-                    reservationRate.ReservationID = (int)reservationID;
-                    reservationRate.RateCodeID = reservationModel.RateCodeId;
-                    reservationRate.RateDate = businessDate;
-                    reservationRate.Rate = reservationModel.Rate;
-                    reservationRate.FixedRate = false;
-                    reservationRate.CurrencyID = "VND";
-                    reservationRate.RoomID = reservationModel.RoomId;
-                    reservationRate.RoomNo = reservationModel.RoomNo;
-                    reservationRate.RoomTypeID = reservationModel.RoomTypeId;
-                    reservationRate.RoomType = reservationModel.RoomType;
-                    reservationRate.ChangeRateStatus = false;
-                    reservationRate.TransactionCode = configSystems.KeyValue;
-                    reservationRate.RoomRevenueBeforeTax = reservationModel.Rate;
-                    reservationRate.RoomRevenueAfterTax = reservationModel.RateAfterTax;
-                    reservationRate.DiscountAmount = reservationModel.DiscountAmount;
-                    reservationRate.DiscountRate = reservationModel.DiscountRate;
-                    reservationRate.RateAfterTax = reservationModel.RateAfterTax;
-                    reservationRate.IsTaxInclude = false;
-                    reservationRate.NoOfAdult = reservationModel.NoOfAdult;
-                    reservationRate.NoOfChild = reservationModel.NoOfChild;
-                    reservationRate.NoOfChild1 = reservationModel.NoOfChild1;
-                    reservationRate.NoOfChild2 = reservationModel.NoOfChild2;
-                    reservationRate.MarketID = reservationModel.MarketId;
-                    reservationRate.SourceID = reservationModel.SourceId;
-                    reservationRate.UserInsertID = reservationRate.UserUpdateID = int.Parse(F(req.UserId));
-                    reservationRate.CreateDate = reservationRate.UpdateDate = DateTime.Now;
-                    reservationRate.AllotmentID = reservationModel.AllotmentId;
-                    reservationRate.FixedRateByUser = "";
-                    reservationRate.RTCID = reservationModel.RtcId;
-                    reservationRate.UpgradeBy = "";
-                    reservationRate.UpgradeWhy = "";
-                    reservationRate.DiscountReason = reservationModel.DiscountReason;
-                    reservationRate.Breakfast = reservationRate.Lunch = reservationRate.Dinner = reservationRate.FixedMeal = false;
-                    ReservationRateBO.Instance.Insert(reservationRate);
+                    #region lưu reservation rate (WinForm: mỗi đêm 1 dòng, từ Arrival đến Departure - 1)
+                    SyncReservationRates(reservationModel, (int)reservationID, int.Parse(F(req.UserId)), configSystems?.KeyValue ?? "", true, true);
                     #endregion
                     pt.CommitTransaction();
                     return Json(new { code = 0, msg = $"The number Confirmation No : {reservationModel.ConfirmationNo}" });
@@ -1960,6 +2057,18 @@ namespace Reservation.Controllers
                     {
                         reservationModel.Status = DateTime.Parse(F(req.Arrival)) == businessDate ? 5 : 0;
                     }
+                    // RSV076: khách đang ở (1: In House / 6: Due Out) đổi Departure → tính lại trạng thái:
+                    // Departure = business date → Due Out (6); Departure > business date → In House (1)
+                    else if (reservationModel.Status == 1 || reservationModel.Status == 6)
+                    {
+                        DateTime newDeparture = reservationModel.DepartureDate.Date;
+                        if (newDeparture < businessDate.Date)
+                        {
+                            pt.RollBack();
+                            return Json(new { code = 1, msg = $"Departure date can not be earlier than business date ({businessDate:dd/MM/yyyy})." });
+                        }
+                        reservationModel.Status = newDeparture == businessDate.Date ? 6 : 1;
+                    }
                     reservationModel.PostingMaster = false;
                     //reservationModel.MainGuest = true;
                     if (string.IsNullOrEmpty(F(req.RateCode)))
@@ -2071,35 +2180,27 @@ namespace Reservation.Controllers
                     ActivityLogBO.Instance.Insert(activityLog);
                     #endregion
 
-                    #region edit reservation rate
-                    ReservationRateModel reservationRate = PropertyUtils.ConvertToList<ReservationRateModel>(ReservationRateBO.Instance.FindByAttribute("ReservationID", reservationModel.ID)).FirstOrDefault();
-                    if (reservationRate != null)
+                    #region edit reservation rate (WinForm: đồng bộ mỗi đêm 1 dòng theo Arrival/Departure)
                     {
-                        reservationRate.RateCodeID = reservationModel.RateCodeId;
-                        reservationRate.RateDate = businessDate;
-                        reservationRate.Rate = reservationModel.Rate;
-                        reservationRate.RoomID = reservationModel.RoomId;
-                        reservationRate.RoomNo = reservationModel.RoomNo;
-                        reservationRate.RoomTypeID = reservationModel.RoomTypeId;
-                        reservationRate.RoomType = reservationModel.RoomType;
-                        reservationRate.RoomRevenueBeforeTax = reservationModel.Rate;
-                        reservationRate.RoomRevenueAfterTax = reservationModel.RateAfterTax;
-                        reservationRate.DiscountAmount = reservationModel.DiscountAmount;
-                        reservationRate.DiscountRate = reservationModel.DiscountRate;
-                        reservationRate.RateAfterTax = reservationModel.RateAfterTax;
-                        reservationRate.NoOfAdult = reservationModel.NoOfAdult;
-                        reservationRate.NoOfChild = reservationModel.NoOfChild;
-                        reservationRate.NoOfChild1 = reservationModel.NoOfChild1;
-                        reservationRate.NoOfChild2 = reservationModel.NoOfChild2;
-                        reservationRate.MarketID = reservationModel.MarketId;
-                        reservationRate.SourceID = reservationModel.SourceId;
-                        reservationRate.UserUpdateID = int.Parse(F(req.UserId));
-                        reservationRate.UpdateDate = DateTime.Now;
-                        reservationRate.AllotmentID = reservationModel.AllotmentId;
-                        reservationRate.RTCID = reservationModel.RtcId;
-                        reservationRate.DiscountReason = reservationModel.DiscountReason;
-                        ReservationRateBO.Instance.Update(reservationRate);
+                        // Giá chỉ ghi đè các ngày khi người dùng đổi giá / rate code / số người trên form;
+                        // nếu không thì giữ giá từng ngày đã sửa ở Multiple Rate Code.
+                        bool rateChanged = oldReservationData.Rate != reservationModel.Rate
+                            || oldReservationData.RateAfterTax != reservationModel.RateAfterTax
+                            || oldReservationData.RateCodeId != reservationModel.RateCodeId
+                            || oldReservationData.DiscountAmount != reservationModel.DiscountAmount
+                            || oldReservationData.DiscountRate != reservationModel.DiscountRate
+                            || (oldReservationData.CurrencyId ?? "") != (reservationModel.CurrencyId ?? "")
+                            || oldReservationData.NoOfAdult != reservationModel.NoOfAdult
+                            || oldReservationData.NoOfChild != reservationModel.NoOfChild
+                            || oldReservationData.NoOfChild1 != reservationModel.NoOfChild1
+                            || oldReservationData.NoOfChild2 != reservationModel.NoOfChild2;
+                        SyncReservationRates(reservationModel, reservationModel.ID, int.Parse(F(req.UserId)), configSystems?.KeyValue ?? "", false, rateChanged);
                     }
+                    #endregion
+
+                    #region Gắn / bỏ phòng: main guest và room sharer (cùng ShareRoom) luôn cùng 1 phòng
+                    if (oldReservationData.RoomId != reservationModel.RoomId)
+                        ApplyRoomToShareGroup(reservationModel.ID, reservationModel.RoomId, reservationModel.RoomNo ?? "", int.Parse(F(req.UserId)), F(req.UserName));
                     #endregion
 
                     #region update profile
@@ -3179,8 +3280,18 @@ namespace Reservation.Controllers
                                           AND (ISNULL(ShareRoom, 0) = 0 OR ISNULL(ShareRoom, 0) <> {reservation.ShareRoom})";
                     DataTable dtOcc = TextUtils.Select(sqlOcc);
                     int occupiedBy = dtOcc.Rows.Count > 0 ? Convert.ToInt32(dtOcc.Rows[0][0]) : 0;
+                    // RSV070: người cùng phòng (cùng ShareRoom) đã in-house → phòng của chính nhóm này,
+                    // room sharer check-in sau không cần phòng sạch (HKStatus đã đổi sau khi main guest check-in)
+                    int sameGroupInHouse = 0;
+                    if (reservation.ShareRoom > 0)
+                    {
+                        DataTable dtSame = TextUtils.Select($@"SELECT COUNT(*) FROM Reservation WITH (NOLOCK)
+                                        WHERE RoomID = {reservation.RoomId} AND Status IN (1, 6) AND ID <> {reservation.ID}
+                                          AND ShareRoom = {reservation.ShareRoom}");
+                        sameGroupInHouse = dtSame.Rows.Count > 0 ? Convert.ToInt32(dtSame.Rows[0][0]) : 0;
+                    }
                     // Chỉ phòng VC (Vacant + HKStatusID 4 = Clean Checked) mới được check-in
-                    if (occupiedBy > 0 || room.HKStatusID != 4)
+                    if (occupiedBy > 0 || (sameGroupInHouse == 0 && room.HKStatusID != 4))
                         return Json(new { code = 1, msg = "Please check room status, to make sure is clean or inspected" });
                 }
 
@@ -3318,36 +3429,34 @@ namespace Reservation.Controllers
             ProcessTransactions pt = new ProcessTransactions();
             try
             {
-                // Mẫu được chọn trên lưới (RegistrationCard.Name). Web hiện mới có mẫu tiếng Việt (V_...);
-                // mẫu English (E_...) / Russian (R_...) chưa được port từ WinForm → báo rõ, không in nhầm mẫu tiếng Việt.
+                // Mẫu được chọn trên lưới — như WinForm frmRegistrationCardScreen.CallReport theo RegistrationCard.Status:
+                // 0 = Vietnamese (V_), 1 = English (E_). Các mẫu khác chưa có trên web → báo rõ, không in nhầm mẫu.
+                int tplStatus = 0;
                 if (templateId > 0)
                 {
                     var tpl = (RegistrationCardModel)RegistrationCardBO.Instance.FindByPrimaryKey(templateId);
-                    string tplName = (tpl?.Name ?? "").Trim();
-                    if (tpl != null && !tplName.StartsWith("V_", StringComparison.OrdinalIgnoreCase))
-                        return Json(new { code = 1, msg = $"Template \"{tpl.Description}\" is not available on web yet." });
+                    if (tpl != null)
+                    {
+                        tplStatus = tpl.Status;
+                        if (tplStatus != 0 && tplStatus != 1)
+                            return Json(new { code = 1, msg = $"Template \"{tpl.Description}\" is not available on web yet." });
+                    }
                 }
 
                 pt.OpenConnection();
                 pt.BeginTransaction();
                 string url = "";
-                ReservationModel reservation = (ReservationModel)ReservationBO.Instance.FindByPrimaryKey(id);
-                ProfileModel profile = (ProfileModel)ProfileBO.Instance.FindByPrimaryKey(reservation.ProfileIndividualId);
-
-                XtraReport report = new WebApp.Templates.RegistrationCard.V_RegistrationCard();
-                report.Parameters["ConfirmationNo"].Value = reservation.ConfirmationNo;
-                report.Parameters["ArrivalDate"].Value = reservation.ArrivalDate.ToString().Split(" ")[0];
-                report.Parameters["DepartureDate"].Value = reservation.DepartureDate.ToString().Split(" ")[0];
-                report.Parameters["ArrivalTime"].Value = reservation.Eta.ToString();
-                report.Parameters["DepartureTime"].Value = reservation.Etd.ToString();
-                report.Parameters["RoomType"].Value = reservation.RoomType;
-                report.Parameters["RoomNo"].Value = reservation.RoomNo;
-                report.Parameters["Account"].Value = reservation.LastName;
-                report.Parameters["National"].Value = reservation.Language;
-                report.Parameters["Dob"].Value = profile.DateOfBirth.ToString();
-                report.Parameters["Cccd"].Value = profile.IdentityCard == "" ? profile.PassPort : profile.IdentityCard;
-                report.Parameters["ContactInfo"].Value = $"{profile.HandPhone} - {profile.Email} - {profile.Address}";
-                report.Parameters["Booker"].Value = reservation.BookerName;
+                // Dữ liệu như WinForm: spRegistrationCardPrint @Type = 0; bố cục theo mẫu V_/E_sample_registration_card
+                DataTable dtRC = pt.getTable("spRegistrationCardPrint", "tbRC",
+                    new SqlParameter("@ReservationID", id), new SqlParameter("@Type", 0));
+                DataRow rcRow = dtRC.Rows.Count > 0 ? dtRC.Rows[0] : null;
+                if (rcRow == null)
+                {
+                    pt.RollBack();
+                    return Json(new { code = 1, msg = "Can not find reservation" });
+                }
+                string logoPath = Path.Combine(_environment.WebRootPath, "images", "customerlogo.png");
+                XtraReport report = new WebApp.Templates.RegistrationCard.RegistrationCardReport(rcRow, tplStatus == 1, logoPath);
 
                 report.CreateDocument();
 
@@ -3763,6 +3872,37 @@ namespace Reservation.Controllers
                 {
                     return Json(new { code = 1, msg = "Deposit amount can be not equal 0" });
                 }
+
+                #region Edit: chỉ sửa khi request chưa được thanh toán lần nào
+                int.TryParse(Request.Form["rsqID"].ToString(), out int editRsqID);
+                if (editRsqID > 0)
+                {
+                    DepositRsqModel old = DepositRsqBO.Instance.FindByPrimaryKey(editRsqID) as DepositRsqModel;
+                    if (old == null || old.ID == 0)
+                    {
+                        pt.RollBack();
+                        return Json(new { code = 1, msg = "Deposit request not found." });
+                    }
+                    if (old.PaidAmount != 0)
+                    {
+                        pt.RollBack();
+                        return Json(new { code = 1, msg = "Cannot edit: this request already has paid amount." });
+                    }
+                    decimal newAmount = decimal.Parse(Request.Form["amount"].ToString());
+                    old.ChargeType = int.Parse(Request.Form["chargeType"].ToString());
+                    old.DepositRuleID = int.Parse(Request.Form["depositeRuleID"].ToString());
+                    old.DueDate = DateTime.Parse(Request.Form["dueDate"].ToString());
+                    old.Amount = old.AmountMaster = newAmount;
+                    old.CurrencyID = old.CurrencyMaster = Request.Form["curencyID"].ToString();
+                    old.DueAmount = newAmount - old.PaidAmount;
+                    old.UserUpdateID = int.Parse(Request.Form["userID"].ToString());
+                    old.UpdateDate = DateTime.Now;
+                    DepositRsqBO.Instance.Update(old);
+                    pt.CommitTransaction();
+                    return Json(new { code = 0, msg = "Deposit request was updated successfully" });
+                }
+                #endregion
+
                 DepositRsqModel depositRsq = new DepositRsqModel();
                 depositRsq.ReservationID = int.Parse(Request.Form["rsvID"].ToString());
                 depositRsq.RequestDate = businessDate[0].BusinessDate;
@@ -3939,6 +4079,33 @@ namespace Reservation.Controllers
             {
                 pt.CloseConnection();
 
+            }
+        }
+
+        /// <summary>Lấy 1 deposit request để sửa (nút Edit)</summary>
+        [HttpGet]
+        public IActionResult GetDepositRequestForEdit(int id)
+        {
+            try
+            {
+                var r = DepositRsqBO.Instance.FindByPrimaryKey(id) as DepositRsqModel;
+                if (r == null || r.ID == 0)
+                    return Json(new { code = 1, msg = "Deposit request not found." });
+                return Json(new
+                {
+                    code = 0,
+                    id = r.ID,
+                    chargeType = r.ChargeType,
+                    depositRuleID = r.DepositRuleID,
+                    dueDate = r.DueDate.ToString("yyyy-MM-dd"),
+                    amount = r.Amount,
+                    currencyID = r.CurrencyID,
+                    paidAmount = r.PaidAmount
+                });
+            }
+            catch (Exception ex)
+            {
+                return Json(new { code = 1, msg = ex.Message });
             }
         }
 
@@ -4572,14 +4739,19 @@ namespace Reservation.Controllers
                 }
                 foreach (var row in gridData)
                 {
-                    var NumofRoom = row.ContainsKey("NumofRoom") ? int.Parse(row["NumofRoom"]?.ToString()) : 0;
+                    int NumofRoom = 0;
+                    if (row.ContainsKey("NumofRoom")) int.TryParse(row["NumofRoom"]?.ToString(), out NumofRoom);
                     if (NumofRoom == 0)
                     {
                         continue;
                     }
-                    var roomTyeID = row.ContainsKey("RoomTypeID") ? int.Parse(row["RoomTypeID"]?.ToString()) : 0;
+                    int roomTyeID = 0;
+                    // spAvailableRoomDetailfromtodate trả ID của Room Type ở cột "ID"
+                    if (row.ContainsKey("RoomTypeID")) int.TryParse(row["RoomTypeID"]?.ToString(), out roomTyeID);
+                    else if (row.ContainsKey("ID")) int.TryParse(row["ID"]?.ToString(), out roomTyeID);
                     var roomTypeCode = row.ContainsKey("RoomType") ? row["RoomType"]?.ToString() : "";
-                    var rateCode = row.ContainsKey("RateCode") ? decimal.Parse(row["RateCode"]?.ToString()) : 0;
+                    decimal rateCode = 0;
+                    if (row.ContainsKey("RateCode")) decimal.TryParse(row["RateCode"]?.ToString(), System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out rateCode);
                     GetInfoRoom room = new GetInfoRoom();
                     room.ID = roomTyeID;
                     room.RoomTypeCode = roomTypeCode;
@@ -4778,15 +4950,17 @@ namespace Reservation.Controllers
                         #endregion
 
                     }
-                    return Json(new { code = 0, msg = "Group Profile was created successffully" });
+                    // Trước đây return trước CommitTransaction → transaction bị huỷ, booking không được lưu
+                    pt.CommitTransaction();
+                    return Json(new { code = 0, msg = "Group reservation was created successfully" });
 
                 }
                 else
                 {
+                    pt.RollBack();
                     return Json(new { code = 1, msg = "Please type value of number of room" });
 
                 }
-                pt.CommitTransaction();
 
 
             }
@@ -4981,6 +5155,327 @@ namespace Reservation.Controllers
             catch (Exception ex)
             {
                 return Json(ex.Message);
+            }
+        }
+
+        /// <summary>
+        /// Share: nút Entire (type 1) / Split (type 2) — port WinForm frmShare.LoadCheckRoomRate.
+        /// Entire: dồn toàn bộ tiền phòng về khách được chọn, các khách còn lại = 0.
+        /// Split: chia đều tiền phòng cho các khách không FixedRate trong phòng.
+        /// </summary>
+        [HttpPost]
+        public IActionResult ShareRateAction(int reservationID, int type)
+        {
+            if (type != 1 && type != 2) return Json(new { code = 1, msg = "Invalid action." });
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            ProcessTransactions pt = new ProcessTransactions();
+            pt.OpenConnection();
+            pt.BeginTransaction();
+            try
+            {
+                bool fixedRateDiff = false, rateCodeDiff = false, currencyDiff = false;
+                decimal totalRate = 0, totalRateNoFixRate = 0;
+
+                ReservationModel m = (ReservationModel)pt.FindByPK("Reservation", reservationID);
+                if (m == null || m.ID == 0) { pt.RollBack(); return Json(new { code = 1, msg = "Can not find reservation" }); }
+
+                DataTable tbR = pt.getTable("spShareRoomRate", "tbRmsR", new SqlParameter("@ShareRoom", m.ShareRoom.ToString()));
+                bool changed = false;
+                if (tbR.Rows.Count > 0)
+                {
+                    for (int i = 0; i < tbR.Rows.Count; i++)
+                    {
+                        decimal rate = Convert.ToDecimal(tbR.Rows[i]["Rate"]);
+                        if (tbR.Rows[0]["FixedRate"].ToString() != tbR.Rows[i]["FixedRate"].ToString()) fixedRateDiff = true;
+                        else totalRateNoFixRate += rate;
+                        if (tbR.Rows[0]["RateCodeID"].ToString() != tbR.Rows[i]["RateCodeID"].ToString()) rateCodeDiff = true;
+                        if (tbR.Rows[0]["CurrencyID"].ToString() != tbR.Rows[i]["CurrencyID"].ToString()) currencyDiff = true;
+                        else totalRate += rate;
+                    }
+
+                    // Entire
+                    if (type == 1 && !rateCodeDiff && !currencyDiff && !fixedRateDiff && m.NoOfNight > 0)
+                    {
+                        decimal entireRate = totalRate / m.NoOfNight;
+                        for (int e = 0; e < tbR.Rows.Count; e++)
+                        {
+                            pt.UpdateCommand($"UPDATE ReservationRate SET Rate = 0, ChangeRateStatus = 1 WHERE ID = {Convert.ToInt32(tbR.Rows[e]["ID"])}");
+                            pt.UpdateCommand($"UPDATE Reservation SET Rate = 0 WHERE ID = {Convert.ToInt32(tbR.Rows[e]["ReservationID"])}");
+                        }
+                        pt.UpdateCommand($"UPDATE ReservationRate SET Rate = {entireRate.ToString(inv)} WHERE ReservationID = {reservationID}");
+                        pt.UpdateCommand($"UPDATE Reservation SET Rate = {entireRate.ToString(inv)} WHERE ID = {reservationID}");
+                        changed = true;
+                    }
+
+                    // Split
+                    if (type == 2 && !rateCodeDiff && !currencyDiff)
+                    {
+                        Expression eRsv = new Expression("ShareRoom", m.ShareRoom, "=");
+                        eRsv = eRsv.And(new Expression("FixedRate", 0, "="));
+                        ArrayList aRsv = pt.FindByExpression("Reservation", eRsv);
+                        if (aRsv.Count > 0)
+                        {
+                            decimal splitRate = totalRateNoFixRate / aRsv.Count;
+                            foreach (ReservationModel r in aRsv)
+                            {
+                                if (r.NoOfNight <= 0) continue;
+                                string rate = (splitRate / r.NoOfNight).ToString(inv);
+                                pt.UpdateCommand($"UPDATE ReservationRate SET Rate = {rate}, ChangeRateStatus = 1 WHERE ReservationID = {r.ID}");
+                                pt.UpdateCommand($"UPDATE Reservation SET Rate = {rate} WHERE ID = {r.ID}");
+                            }
+                            changed = true;
+                        }
+                    }
+                }
+                pt.CommitTransaction();
+                if (!changed)
+                    return Json(new { code = 1, msg = "Rate code, currency or fixed rate of the sharing guests are different. Rate was not changed." });
+                return Json(new { code = 0, msg = "Successfully" });
+            }
+            catch (Exception ex)
+            {
+                pt.RollBack();
+                return Json(new { code = 1, msg = ex.Message });
+            }
+            finally
+            {
+                pt.CloseConnection();
+            }
+        }
+
+        /// <summary>
+        /// Share: nút Combine — port WinForm frmShareCombine.GeneralInsert.
+        /// from = "profile": tạo room sharer mới từ Profile (chọn sẵn hoặc nhập tên "LastName MiddleName, FirstName, Mr.").
+        /// from = "reservation": ghép 1 booking có sẵn (fromReservationID) vào phòng share.
+        /// </summary>
+        [HttpPost]
+        public IActionResult ShareCombine(int reservationID, string from, int profileID, string name,
+            int adults, int child, int child1, int child2, int fromReservationID, int userID, string userName)
+        {
+            name = (name ?? "").Trim();
+            ReservationModel mOR = (ReservationModel)ReservationBO.Instance.FindByPrimaryKey(reservationID);
+            if (mOR == null || mOR.ID == 0) return Json(new { code = 1, msg = "Can not find reservation" });
+            if (name == "") return Json(new { code = 1, msg = "Choose first Guest" });
+
+            bool fromProfile = !string.Equals(from, "reservation", StringComparison.OrdinalIgnoreCase);
+            if (fromProfile && ReservationUtil.CheckShareRoom(mOR.ShareRoom) >= ReservationUtil.CheckShareRoomTotal(mOR.ShareRoom))
+                return Json(new { code = 1, msg = "RoomSharer exceed number person" });
+            if (!fromProfile && mOR.NoOfRoom > 1)
+                return Json(new { code = 1, msg = "Number Of Room not > 1" });
+
+            string[] account = null;
+            if (fromProfile)
+            {
+                account = ReservationBO.SplitStringStandard(name, 0);
+                if (account[0] == null)
+                    return Json(new { code = 1, msg = "Input Name fail. eg: FirstName, LastName MiddleName, Mr. OR FirstName, LastName MiddleName" });
+            }
+            else if (fromReservationID <= 0)
+                return Json(new { code = 1, msg = "Choose first Guest" });
+
+            DateTime busDate = TextUtils.GetBusinessDateTime();
+            int pID = mOR.ID;
+            DateTime pArrival = mOR.ArrivalDate;
+            int shareRoom = mOR.ShareRoom;
+
+            ProcessTransactions pt = new ProcessTransactions();
+            pt.OpenConnection();
+            pt.BeginTransaction();
+            try
+            {
+                if (fromProfile)
+                {
+                    #region Tạo Profile mới cho Room Sharer (khi nhập tên, chưa chọn Profile)
+                    if (profileID == 0)
+                    {
+                        profileID = ReservationUtil.CreateProfile(mOR.ProfileIndividualId, userID, pt);
+                        ProfileModel mP = (ProfileModel)pt.FindByPK("Profile", profileID);
+                        mP.Account = account[3];
+                        mP.Firstname = account[0];
+                        mP.LastName = account[1];
+                        mP.MiddleName = account[2];
+                        mP.TitleID = int.TryParse(account[4], out int tid) ? tid : 0;
+                        pt.Update(mP);
+                    }
+                    #endregion
+
+                    #region Tạo booking Room Sharer (copy từ booking đang chọn)
+                    ReservationModel mN = (ReservationModel)pt.FindByPK("Reservation", pID);
+                    mN.UserInsertId = mN.UserUpdateId = userID;
+                    mN.CreateDate = mN.UpdateDate = mN.SpecialUpdateDate = DateTime.Now;
+                    mN.CreateBy = mN.UpdateBy = mN.SpecialUpdateBy = userName ?? "";
+                    mN.ReservationDate = busDate;
+                    if (TextUtils.CompareDate(mN.ArrivalDate, busDate) == 0)
+                    { if (mN.Status != 3 && mN.Status != 4) mN.Status = 5; }
+                    else
+                    { if (mN.Status != 3 && mN.Status != 4) mN.Status = 0; }
+                    if (TextUtils.CompareDate(mN.ArrivalDate, busDate) == -1)
+                    {
+                        mN.ArrivalDate = busDate;
+                        if (mN.Status != 3 && mN.Status != 4) mN.Status = 5;
+                        mN.NoOfNight = TextUtils.NumberOfDay("d", mN.DepartureDate, mN.ArrivalDate);
+                    }
+                    mN.PostingMaster = false;
+                    mN.NoOfRoom = 0;
+                    mN.Packages = mN.FixedCharge = mN.ItemInventory = mN.AccompanyName = mN.Specials = "";
+                    mN.RoutingTransaction = mN.RoutingToProfile = "";
+                    mN.MainGuest = false;
+                    mN.RateCodeId = 0;
+                    mN.Rate = mN.RateAfterTax = mN.TotalAmount = 0;
+                    mN.BalanceUSD = mN.BalanceVND = 0;
+                    mN.NoOfAdult = adults;
+                    mN.NoOfChild = child;
+                    mN.NoOfChild1 = child1;
+                    mN.NoOfChild2 = child2;
+                    mN.ProfileIndividualId = profileID;
+                    mN.LastName = account[3];
+                    mN.FirstName = account[0];
+                    int newID = (int)pt.Insert(mN);
+                    mN.ID = newID;
+                    mN.ReservationNo = newID.ToString();
+                    pt.Update(mN);
+                    #endregion
+
+                    #region ReservationRate cho Room Sharer (giá = 0)
+                    if (TextUtils.CompareDate(pArrival, busDate) >= 0)
+                    {
+                        DataTable crr = pt.getTable("spCheckReservationRate", "tbRsvR", new SqlParameter("@ReservationID", pID));
+                        for (int i = 0; i < crr.Rows.Count; i++)
+                        {
+                            ReservationRateModel mRr = (ReservationRateModel)pt.FindByPK("ReservationRate", TextUtils.ToInt(crr.Rows[i]["ID"].ToString()));
+                            mRr.ReservationID = newID;
+                            mRr.RateCodeID = 0;
+                            mRr.Rate = mRr.RateAfterTax = 0;
+                            mRr.DiscountRate = mRr.DiscountAmount = 0;
+                            mRr.RoomRevenueBeforeTax = mRr.RoomRevenueAfterTax = 0;
+                            mRr.UserInsertID = mRr.UserUpdateID = userID;
+                            mRr.CreateDate = mRr.UpdateDate = DateTime.Now;
+                            pt.Insert(mRr);
+                        }
+                    }
+                    else
+                    {
+                        for (int i = 0; i < mN.NoOfNight; i++)
+                        {
+                            ReservationRateModel mRr = new ReservationRateModel();
+                            mRr.ReservationID = newID;
+                            mRr.RateCodeID = 0;
+                            mRr.RateDate = mN.ArrivalDate.Date.AddDays(i);
+                            mRr.Rate = 0;
+                            mRr.RoomID = mN.RoomId;
+                            mRr.RoomNo = mN.RoomNo;
+                            mRr.RoomTypeID = mN.RoomTypeId;
+                            mRr.RoomType = mN.RoomType;
+                            mRr.CurrencyID = TextUtils.GetMasterCurrency();
+                            mRr.UserInsertID = mRr.UserUpdateID = userID;
+                            mRr.CreateDate = mRr.UpdateDate = DateTime.Now;
+                            pt.Insert(mRr);
+                        }
+                    }
+                    #endregion
+                }
+                else
+                {
+                    #region Ghép booking có sẵn vào phòng share
+                    ReservationModel mpR = (ReservationModel)pt.FindByPK("Reservation", fromReservationID);
+                    int fromRoomID = mpR.RoomId;
+                    mpR.ConfirmationNo = mOR.ConfirmationNo;
+                    mpR.ShareRoom = shareRoom;
+                    mpR.MainGuest = false;
+                    mpR.NoOfRoom = 0;
+                    mpR.RoomId = mOR.RoomId;
+                    mpR.RoomNo = mOR.RoomNo;
+                    mpR.TotalAmount = mpR.Rate = mpR.RateAfterTax = 0;
+                    mpR.RateCodeId = 0;
+                    mpR.RateCode = "";
+                    mpR.RoomTypeId = mOR.RoomTypeId;
+                    mpR.RoomType = mOR.RoomType;
+                    mpR.RtcId = mOR.RtcId;
+                    pt.Update(mpR);
+
+                    // ReservationRate từ business date trở đi theo phòng của booking gốc
+                    pt.UpdateCommand(
+                        $"UPDATE ReservationRate SET Rate = 0, RateCodeID = 0, RoomID = {mOR.RoomId}, " +
+                        $"RoomNo = N'{(mOR.RoomNo ?? "").Replace("'", "''")}', RoomTypeID = {mOR.RoomTypeId}, " +
+                        $"RoomType = N'{(mOR.RoomType ?? "").Replace("'", "''")}' " +
+                        $"WHERE ReservationID = {fromReservationID} AND DATEDIFF(day, RateDate, '{busDate:yyyy/MM/dd}') <= 0");
+                    pt.UpdateCommand($"UPDATE Routing SET ToRoomID = {mOR.RoomId} WHERE FromReservationID = {fromReservationID}");
+                    if (fromRoomID > 0 && (mpR.Status == 1 || mpR.Status == 6))
+                        pt.UpdateCommand($"UPDATE Room SET FOStatus = 0, HKFOStatus = 0 WHERE ID = {fromRoomID}");
+                    #endregion
+                }
+
+                #region ReservationOptions.Shares = 1 cho booking gốc
+                int roID = ReservationBO.GetReservationOptionID(pID, pt);
+                if (roID == 0)
+                {
+                    ReservationOptionsModel mRO = new ReservationOptionsModel { ReservationID = pID, Shares = true };
+                    if (mOR.ProfileGroupId > 0) mRO.GroupOptions = true;
+                    pt.Insert(mRO);
+                }
+                else
+                {
+                    ReservationOptionsModel mRO = (ReservationOptionsModel)pt.FindByPK("ReservationOptions", roID);
+                    mRO.ID = roID;
+                    mRO.Shares = true;
+                    if (mOR.ProfileGroupId > 0) mRO.GroupOptions = true;
+                    pt.Update(mRO);
+                }
+                #endregion
+
+                // Cập nhật lại tên khách ở cùng phòng (ShareRoomName)
+                ReservationUtil.GetRoomShareName(shareRoom, pt);
+
+                pt.CommitTransaction();
+                return Json(new { code = 0, msg = "Successfully" });
+            }
+            catch (Exception ex)
+            {
+                pt.RollBack();
+                return Json(new { code = 1, msg = ex.Message });
+            }
+            finally
+            {
+                pt.CloseConnection();
+            }
+        }
+
+        /// <summary>
+        /// Share: nút Break Shr — port WinForm frmShare.btnBreakShare_Click (trường hợp Reserved / Due In, không phải Main Guest).
+        /// Khách đã Check In (1/6) phải Room Move sang phòng mới (xử lý phía giao diện).
+        /// </summary>
+        [HttpPost]
+        public IActionResult BreakShare(int reservationID, bool confirmed = false)
+        {
+            ReservationModel mR = (ReservationModel)ReservationBO.Instance.FindByPrimaryKey(reservationID);
+            if (mR == null || mR.ID == 0) return Json(new { code = 1, msg = "Can not find reservation" });
+            if (mR.MainGuest) return Json(new { code = 1, msg = "Can not break share for main guest." });
+            if (mR.Status == 1 || mR.Status == 6) return Json(new { code = 2, msg = "Room move required" });
+            if (mR.Status != 0 && mR.Status != 5) return Json(new { code = 1, msg = "Can not break share for this reservation status." });
+            if (!confirmed) return Json(new { code = 3, msg = "Confirm" });
+
+            ProcessTransactions pt = new ProcessTransactions();
+            pt.OpenConnection();
+            pt.BeginTransaction();
+            try
+            {
+                pt.UpdateCommand($"UPDATE Reservation SET MainGuest = 1, ShareRoom = '{reservationID}', RoomID = 0, RoomNo = '', NoOfRoom = 1, NoOfAdult = 1, ShareRoomName = '' WHERE ID = {reservationID}");
+                pt.UpdateCommand($"UPDATE ReservationRate SET RoomID = 0, RoomNo = '' WHERE ReservationID = {reservationID}");
+                // Cập nhật lại tên khách ở cùng phòng (ShareRoomName) cho phòng cũ
+                ReservationUtil.GetRoomShareName(mR.ShareRoom, pt);
+                // Clear Shares trong ReservationOptions
+                pt.UpdateCommand($"UPDATE ReservationOptions WITH (ROWLOCK) SET Shares = 0 WHERE ReservationID = {reservationID}");
+                pt.CommitTransaction();
+                return Json(new { code = 0, msg = "Successfully" });
+            }
+            catch (Exception ex)
+            {
+                pt.RollBack();
+                return Json(new { code = 1, msg = ex.Message });
+            }
+            finally
+            {
+                pt.CloseConnection();
             }
         }
         #endregion
@@ -5487,6 +5982,54 @@ namespace Reservation.Controllers
         #endregion
 
         #region DatVP __ Reserrvation: Room Assign
+        /// <summary>
+        /// Main guest và room sharer (cùng ShareRoom) ở chung 1 phòng: gắn / bỏ phòng cho 1 người thì áp luôn cho cả nhóm
+        /// (các booking còn Reservation / Due In), kể cả dòng giá từng ngày (ReservationRate) từ business date trở đi.
+        /// </summary>
+        private void ApplyRoomToShareGroup(int reservationID, int roomID, string roomNo, int userID, string userName)
+        {
+            if (reservationID <= 0) return;
+            DataTable dt = TextUtils.Select($"SELECT ISNULL(ShareRoom, 0) FROM Reservation WITH (NOLOCK) WHERE ID = {reservationID}");
+            int shareRoom = dt.Rows.Count > 0 ? Convert.ToInt32(dt.Rows[0][0]) : 0;
+            if (shareRoom <= 0) shareRoom = reservationID;
+            string rn = (roomNo ?? "").Replace("'", "''");
+            string un = (userName ?? "").Replace("'", "''");
+            string bus = TextUtils.GetBusinessDate().ToString("yyyy-MM-dd");
+
+            // Loại phòng theo phòng được gắn (bỏ phòng thì giữ nguyên loại phòng)
+            string roomTypeSet = "";
+            if (roomID > 0)
+            {
+                DataTable rt = TextUtils.Select($@"SELECT r.RoomTypeID, ISNULL(t.Code, '') FROM Room r WITH (NOLOCK)
+                    LEFT JOIN RoomType t WITH (NOLOCK) ON t.ID = r.RoomTypeID WHERE r.ID = {roomID}");
+                if (rt.Rows.Count > 0 && Convert.ToInt32(rt.Rows[0][0]) > 0)
+                    roomTypeSet = $", RoomTypeID = {Convert.ToInt32(rt.Rows[0][0])}, RoomType = '{rt.Rows[0][1].ToString().Replace("'", "''")}'";
+            }
+
+            string groupIds = $"SELECT ID FROM Reservation WITH (NOLOCK) WHERE (ShareRoom = {shareRoom} OR ID = {shareRoom}) AND Status IN (0, 5)";
+            ProcessTransactions pt = new ProcessTransactions();
+            pt.OpenConnection();
+            pt.BeginTransaction();
+            try
+            {
+                pt.UpdateCommand($@"UPDATE Reservation SET RoomID = {roomID}, RoomNo = '{rn}'{roomTypeSet},
+                        UpdateBy = N'{un}', UserUpdateID = {userID}, UpdateDate = GETDATE()
+                    WHERE ID IN ({groupIds}) AND ID <> {reservationID}");
+                pt.UpdateCommand($@"UPDATE ReservationRate SET RoomID = {roomID}, RoomNo = '{rn}'{roomTypeSet}
+                    WHERE ReservationID IN ({groupIds}) AND RateDate >= '{bus}'");
+                pt.CommitTransaction();
+            }
+            catch
+            {
+                pt.RollBack();
+                throw;
+            }
+            finally
+            {
+                pt.CloseConnection();
+            }
+        }
+
         [HttpPost]
         public ActionResult AssignRoom()
         {
@@ -5512,20 +6055,8 @@ namespace Reservation.Controllers
                 #endregion
 
                 #region update lại room sharer
-                List<ReservationModel> reservations = ReservationBO.GetReservationRoomSharer(reservation.ID);
-                if (reservations.Count > 0)
-                {
-                    foreach (var item in reservations)
-                    {
-                        item.RoomId = int.Parse(Request.Form["roomID"].ToString());
-                        item.RoomNo = Request.Form["roomNo"].ToString();
-                        item.UpdateBy = Request.Form["userName"].ToString();
-                        item.UserUpdateId = int.Parse(Request.Form["userID"].ToString());
-                        item.UpdateDate = DateTime.Now;
-                        ReservationBO.Instance.Update(item);
-
-                    }
-                }
+                // Gắn từ main hay từ sharer đều áp cho cả nhóm ShareRoom
+                ApplyRoomToShareGroup(reservation.ID, reservation.RoomId, reservation.RoomNo ?? "", int.Parse(Request.Form["userID"].ToString()), Request.Form["userName"].ToString());
                 #endregion
                 pt.CommitTransaction();
 
@@ -5575,20 +6106,8 @@ namespace Reservation.Controllers
                 #endregion
 
                 #region update lại room sharer
-                List<ReservationModel> reservations = ReservationBO.GetReservationRoomSharer(reservation.ID);
-                if (reservations.Count > 0)
-                {
-                    foreach (var item in reservations)
-                    {
-                        item.RoomId = 0;
-                        item.RoomNo = "";
-                        item.UpdateBy = Request.Form["userName"].ToString();
-                        item.UserUpdateId = int.Parse(Request.Form["userID"].ToString());
-                        item.UpdateDate = DateTime.Now;
-                        ReservationBO.Instance.Update(item);
-
-                    }
-                }
+                // Bỏ phòng cho cả nhóm ShareRoom (main + sharer)
+                ApplyRoomToShareGroup(reservation.ID, 0, "", int.Parse(Request.Form["userID"].ToString()), Request.Form["userName"].ToString());
                 #endregion
                 pt.CommitTransaction();
 
@@ -5997,6 +6516,486 @@ namespace Reservation.Controllers
         #endregion
 
         #region DatVP __ Reservation: Alerts
+        #region Rate Daily Element (WinForm frmRateDailyElement)
+        private static string RdeSql(string s) => (s ?? "").Replace("'", "''");
+        private static decimal RdeDec(object v) => decimal.TryParse(Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture), System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var d) ? d : 0m;
+        private static int RdeInt(object v) => int.TryParse(Convert.ToString(v), out var i) ? i : 0;
+        private static string RdeNum(decimal d) => d.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+        /// <summary>WinForm frmReservation._GetAmountRateCode: giá theo số người lớn/trẻ em từ dòng rate code</summary>
+        private static decimal[] RdeAmountRateCode(DataTable rbd, int row, int adults, int child, int child1, int child2)
+        {
+            var r = rbd.Rows[row];
+            decimal Col(string c) => rbd.Columns.Contains(c) ? RdeDec(r[c]) : 0m;
+            decimal[] rc = new decimal[2];
+            // WinForm: 6 người lớn lấy cột A7, 7 người lớn lấy cột A6 (giữ nguyên như WinForm)
+            int col = adults == 6 ? 7 : adults == 7 ? 6 : adults;
+            if (col >= 1 && col <= 15)
+            {
+                rc[0] = Col($"A{col}BeforeTax");
+                rc[1] = Col($"A{col}AfterTax");
+            }
+            if (rc[1] == 0)
+            {
+                for (int a = 15; a >= 2; a--)
+                {
+                    if (rc[1] == 0 && Col($"A{a}AfterTax") > 0)
+                    {
+                        rc[0] = Col($"A{a}BeforeTax");
+                        rc[1] = Col($"A{a}AfterTax");
+                    }
+                }
+                if (rc[1] == 0 && Col("A1AfterTax") >= 0)
+                {
+                    rc[0] = Col("A1BeforeTax");
+                    rc[1] = Col("A1AfterTax");
+                }
+            }
+            if (child > 0) { rc[0] += Col("CBeforeTax") * child; rc[1] += Col("CAfterTax") * child; }
+            if (child1 > 0) { rc[0] += Col("C1BeforeTax") * child1; rc[1] += Col("C1AfterTax") * child1; }
+            if (child2 > 0) { rc[0] += Col("C2BeforeTax") * child2; rc[1] += Col("C2AfterTax") * child2; }
+            return rc;
+        }
+
+        /// <summary>WinForm BindInforAfter: từ Rate (++) hoặc Rate Net tính ra cặp (Rate, RateNet)</summary>
+        private static decimal[] RdeBind(string transactionCode, decimal rate, decimal rateNet, bool taxInclude)
+        {
+            decimal d1 = 0, d2 = 0;
+            ReservationBO.GetAmountSource(transactionCode ?? "", taxInclude ? rateNet : rate, taxInclude, ref d1, ref d2);
+            return new[] { d1, d2 };
+        }
+
+        /// <summary>spReservationGetRateQuery theo MinLOS/MaxLOS, không đủ số đêm thì lấy mặc định (@Day = 0)</summary>
+        private DataTable RdeRateQuery(DateTime from, DateTime through, string currency, int rateCodeID, int rtcID, int packageID, out int nights)
+        {
+            nights = (through.Date - from.Date).Days + 1;
+            if (nights <= 0) nights = 1;
+            DataTable dt = _iReservationService.ReservationGetRateQueryDetail(from.Date, through.Date.AddDays(1), rateCodeID, rtcID, currency, packageID, nights);
+            if (dt.Rows.Count != nights)
+                dt = _iReservationService.ReservationGetRateQueryDetail(from.Date, through.Date.AddDays(1), rateCodeID, rtcID, currency, packageID, 0);
+            return dt;
+        }
+
+        [HttpGet]
+        public IActionResult GetRateDailyElement(int reservationID, int reservationRateID, string userName)
+        {
+            try
+            {
+                DataTable dtRR = TextUtils.Select($"SELECT * FROM ReservationRate WITH (NOLOCK) WHERE ID = {reservationRateID} AND ReservationID = {reservationID}");
+                DataTable dtR = TextUtils.Select($"SELECT ID, DepartureDate, PackageID, Status FROM Reservation WITH (NOLOCK) WHERE ID = {reservationID}");
+                if (dtRR.Rows.Count == 0 || dtR.Rows.Count == 0)
+                    return Json(new { code = 1, msg = "Reservation rate not found." });
+                DataRow rr = dtRR.Rows[0], r = dtR.Rows[0];
+                string Scalar(string sql) { var t = TextUtils.Select(sql); return t.Rows.Count > 0 ? t.Rows[0][0]?.ToString() ?? "" : ""; }
+
+                string currency = rr["CurrencyID"]?.ToString() ?? "";
+                decimal rate = RdeDec(rr["Rate"]), rateNet = RdeDec(rr["RateAfterTax"]);
+                decimal discRate = RdeDec(rr["DiscountRate"]), discAmount = RdeDec(rr["DiscountAmount"]);
+                string tranCode = rr["TransactionCode"]?.ToString() ?? "";
+                // Rate sau giảm giá (WinForm LoadInfoSearch)
+                decimal rateDis = rate, rateNetDis = rateNet;
+                if (discRate != 0 || discAmount != 0)
+                {
+                    decimal d1 = 0, d2 = 0;
+                    if (discAmount > 0) ReservationBO.GetAmountSource(tranCode, discAmount, true, ref d1, ref d2);
+                    if (discRate != 0)
+                    {
+                        rateDis = rate - (rate * discRate / 100) - d1;
+                        rateNetDis = rateNet - (rateNet * discRate / 100) - discAmount;
+                    }
+                    else
+                    {
+                        rateDis = rate - d1;
+                        rateNetDis = rateNet - discAmount;
+                    }
+                }
+
+                int roomTypeID = RdeInt(rr["RoomTypeID"]), rtcID = RdeInt(rr["RTCID"]), roomID = RdeInt(rr["RoomID"]);
+                int rateCodeID = RdeInt(rr["RateCodeID"]), marketID = RdeInt(rr["MarketID"]), sourceID = RdeInt(rr["SourceID"]);
+                int allotmentID = RdeInt(rr["AllotmentID"]);
+                DateTime rateDate = Convert.ToDateTime(rr["RateDate"]);
+                bool fixedRate = rr["FixedRate"] != DBNull.Value && Convert.ToBoolean(rr["FixedRate"]);
+                bool rateCodeModify = rateCodeID == 0 || Scalar($"SELECT CAST(ISNULL(IsModify,0) AS INT) FROM RateCode WITH (NOLOCK) WHERE ID = {rateCodeID}") == "1";
+                bool packageIncludeRate = TextUtils.Select($@"SELECT TOP 1 1 FROM ReservationPackage rp WITH (NOLOCK)
+                        JOIN Package p WITH (NOLOCK) ON p.ID = rp.PackageID
+                        WHERE rp.ReservationID = {reservationID} AND ISNULL(p.IncludedInRate, 0) = 1").Rows.Count > 0;
+
+                return Json(new
+                {
+                    code = 0,
+                    data = new
+                    {
+                        reservationID,
+                        reservationRateID,
+                        rateDate = rateDate.ToString("yyyy-MM-dd"),
+                        departureDate = Convert.ToDateTime(r["DepartureDate"]).ToString("yyyy-MM-dd"),
+                        businessDate = TextUtils.GetBusinessDate().ToString("yyyy-MM-dd"),
+                        isPastDate = TextUtils.GetBusinessDate().Date > rateDate.Date,
+                        packageID = RdeInt(r["PackageID"]),
+                        adults = RdeInt(rr["NoOfAdult"]),
+                        child = RdeInt(rr["NoOfChild"]),
+                        child1 = RdeInt(rr["NoOfChild1"]),
+                        child2 = RdeInt(rr["NoOfChild2"]),
+                        roomTypeID, rtcID, roomID,
+                        roomType = roomTypeID > 0 ? Scalar($"SELECT Code FROM RoomType WITH (NOLOCK) WHERE ID = {roomTypeID}") : "",
+                        rtc = rtcID > 0 ? Scalar($"SELECT Code FROM RoomType WITH (NOLOCK) WHERE ID = {rtcID}") : "",
+                        roomNo = roomID > 0 ? Scalar($"SELECT RoomNo FROM Room WITH (NOLOCK) WHERE ID = {roomID}") : "",
+                        rateCodeID,
+                        rateCode = rateCodeID > 0 ? Scalar($"SELECT RateCode FROM RateCode WITH (NOLOCK) WHERE ID = {rateCodeID}") : "",
+                        rateCodeModify,
+                        rate, rateNet, rateDis, rateNetDis,
+                        taxInclude = rr["IsTaxInclude"] != DBNull.Value && Convert.ToBoolean(rr["IsTaxInclude"]),
+                        transactionCode = tranCode,
+                        currency,
+                        discRate, discAmount,
+                        discReason = rr["DiscountReason"]?.ToString() ?? "",
+                        fixedRate,
+                        fixedRateByUser = rr["FixedRateByUser"]?.ToString() ?? "",
+                        allotmentID,
+                        allotment = allotmentID > 0 ? Scalar($"SELECT Code FROM Allotment WITH (NOLOCK) WHERE ID = {allotmentID}") : "",
+                        allotmentName = allotmentID > 0 ? Scalar($"SELECT Name FROM Allotment WITH (NOLOCK) WHERE ID = {allotmentID}") : "",
+                        marketID, sourceID,
+                        upgradeBy = rr["UpgradeBy"]?.ToString() ?? "",
+                        upgradeWhy = rr["UpgradeWhy"]?.ToString() ?? "",
+                        packageIncludeRate
+                    },
+                    lists = new
+                    {
+                        roomTypes = TextUtils.Select("SELECT ID, Code FROM RoomType WITH (NOLOCK) ORDER BY Code").AsEnumerable()
+                            .Select(x => new { id = RdeInt(x["ID"]), code = x["Code"]?.ToString() }).ToList(),
+                        markets = TextUtils.Select("SELECT ID, Code, Name FROM Market WITH (NOLOCK) WHERE ISNULL(Inactive,0) = 0 ORDER BY Code").AsEnumerable()
+                            .Select(x => new { id = RdeInt(x["ID"]), code = x["Code"]?.ToString(), name = x["Name"]?.ToString() }).ToList(),
+                        sources = TextUtils.Select("SELECT ID, Code, Name FROM Source WITH (NOLOCK) WHERE ISNULL(Inactive,0) = 0 ORDER BY Code").AsEnumerable()
+                            .Select(x => new { id = RdeInt(x["ID"]), code = x["Code"]?.ToString(), name = x["Name"]?.ToString() }).ToList(),
+                        currencies = TextUtils.Select("SELECT ID FROM Currency WITH (NOLOCK) WHERE ISNULL(Inactive,0) = 0 ORDER BY ID").AsEnumerable()
+                            .Select(x => x["ID"]?.ToString()).ToList(),
+                        approvedBy = TextUtils.Select("SELECT Code, Name FROM Approvedby WITH (NOLOCK) WHERE ISNULL(Inactive,0) = 0 ORDER BY Name").AsEnumerable()
+                            .Select(x => new { code = x["Code"]?.ToString(), name = x["Name"]?.ToString() }).ToList(),
+                        roomChargeVND = Scalar("SELECT KeyValue FROM ConfigSystem WITH (NOLOCK) WHERE KeyName = 'RoomChargeFITVND'"),
+                        roomChargeUSD = Scalar("SELECT KeyValue FROM ConfigSystem WITH (NOLOCK) WHERE KeyName = 'RoomChargeFITUSD'")
+                    }
+                });
+            }
+            catch (Exception ex)
+            {
+                return Json(new { code = 1, msg = ex.Message });
+            }
+        }
+
+        /// <summary>WinForm BindInforAfter: tính Rate (++) / Rate Net theo Transaction Code</summary>
+        [HttpGet]
+        public IActionResult CalcRateDailyAmount(string transactionCode, decimal rate, decimal rateNet, bool taxInclude)
+        {
+            try
+            {
+                var v = RdeBind(transactionCode, rate, rateNet, taxInclude);
+                return Json(new { code = 0, rate = v[0], rateNet = v[1] });
+            }
+            catch (Exception ex)
+            {
+                return Json(new { code = 1, msg = ex.Message });
+            }
+        }
+
+        /// <summary>WinForm txtRateCode Enter → _LoadRateCode: lấy giá theo rate code cho ngày đầu</summary>
+        [HttpGet]
+        public IActionResult LoadRateDailyRateCode(string rateCode, int rtcID, string currency, int packageID, DateTime fromDate, DateTime throughDate,
+            int adults, int child, int child1, int child2)
+        {
+            try
+            {
+                var t = TextUtils.Select($"SELECT ID FROM RateCode WITH (NOLOCK) WHERE RateCode = '{RdeSql((rateCode ?? "").Trim())}'");
+                int rcID = t.Rows.Count > 0 ? RdeInt(t.Rows[0][0]) : 0;
+                if (rcID == 0) return Json(new { code = 2, msg = "Ratecode is not exits. Pls input other ratecode." });
+                if (rtcID == 0 || string.IsNullOrEmpty(currency)) return Json(new { code = 0, rateCodeID = rcID, noRate = true });
+
+                DataTable rbd = RdeRateQuery(fromDate, throughDate, currency, rcID, rtcID, packageID, out _);
+                if (rbd.Rows.Count == 0) return Json(new { code = 1, msg = "Ratecode not available for your requests" });
+
+                string tranCode = rbd.Rows[0]["TransactionCode"]?.ToString() ?? "";
+                var rc = RdeAmountRateCode(rbd, 0, adults, child, child1, child2);
+                var v = RdeBind(tranCode, 0, rc[1], true);
+                bool isModify = rbd.Columns.Contains("IsModify") && rbd.Rows[0]["IsModify"] != DBNull.Value && Convert.ToBoolean(rbd.Rows[0]["IsModify"]);
+                return Json(new { code = 0, rateCodeID = rcID, transactionCode = tranCode, taxInclude = true, rate = v[0], rateNet = v[1], isModify });
+            }
+            catch (Exception ex)
+            {
+                return Json(new { code = 1, msg = ex.Message });
+            }
+        }
+
+        /// <summary>WinForm frmRateDailyElement.btnOK_Click</summary>
+        [HttpPost]
+        public IActionResult SaveRateDailyElement()
+        {
+            var f = Request.Form;
+            string S(string k) => f[k].ToString();
+            DateTime D(string k) => DateTime.Parse(S(k), System.Globalization.CultureInfo.InvariantCulture);
+            bool B(string k) => S(k) == "true" || S(k) == "1";
+
+            int reservationID = RdeInt(S("reservationID"));
+            int reservationRateID = RdeInt(S("reservationRateID"));
+            int userID = RdeInt(S("userID"));
+            string userName = S("userName");
+            DateTime fromDate, throughDate;
+            try { fromDate = D("fromDate"); throughDate = D("throughDate"); }
+            catch { return Json(new { code = 1, msg = "Invalid date." }); }
+
+            DataTable dtRR = TextUtils.Select($"SELECT * FROM ReservationRate WITH (NOLOCK) WHERE ID = {reservationRateID} AND ReservationID = {reservationID}");
+            DataTable dtR = TextUtils.Select($"SELECT ID, DepartureDate, ConfirmationNo, Status FROM Reservation WITH (NOLOCK) WHERE ID = {reservationID}");
+            if (dtRR.Rows.Count == 0 || dtR.Rows.Count == 0) return Json(new { code = 1, msg = "Reservation rate not found." });
+            DataRow old = dtRR.Rows[0];
+            DateTime rateDate = Convert.ToDateTime(old["RateDate"]);
+            DateTime departure = Convert.ToDateTime(dtR.Rows[0]["DepartureDate"]);
+            DateTime busDate = TextUtils.GetBusinessDate().Date;
+            if (busDate > rateDate.Date) return Json(new { code = 1, msg = "Can not change rate of the date before business date." });
+
+            // CheckUpdate
+            string err = "";
+            if (throughDate.Date < fromDate.Date) err += "Update Through >= Reservation Date\n";
+            if (throughDate.Date > departure.Date.AddDays(-1)) err += "Update Through < Departure Date\n";
+            if (err != "") return Json(new { code = 1, msg = err.Trim() });
+
+            int adults = RdeInt(S("adults")), child = RdeInt(S("child")), child1 = RdeInt(S("child1")), child2 = RdeInt(S("child2"));
+            int roomTypeID = RdeInt(S("roomTypeID")), rtcID = RdeInt(S("rtcID")), roomID = RdeInt(S("roomID"));
+            int marketID = RdeInt(S("marketID")), sourceID = RdeInt(S("sourceID")), allotmentID = RdeInt(S("allotmentID"));
+            int packageID = RdeInt(S("packageID"));
+            string currency = S("currency").Trim();
+            string tranCode = S("transactionCode");
+            bool taxInclude = B("taxInclude");
+            bool fixedRate = B("fixedRate");
+            bool isFirstDate = B("isFirstDate");
+            decimal rate = RdeDec(S("rate")), rateNet = RdeDec(S("rateNet"));
+            decimal discRate = RdeDec(S("discRate")), discAmount = RdeDec(S("discAmount"));
+            string discReason = S("discReason").Trim(), approvalBy = S("approvalBy").Trim(), approvalWhy = S("approvalWhy").Trim();
+            string rateCode = S("rateCode").Trim();
+            string Scalar(string sql) { var t = TextUtils.Select(sql); return t.Rows.Count > 0 ? t.Rows[0][0]?.ToString() ?? "" : ""; }
+            string roomTypeCode = roomTypeID > 0 ? Scalar($"SELECT Code FROM RoomType WITH (NOLOCK) WHERE ID = {roomTypeID}") : "";
+            string roomNo = roomID > 0 ? Scalar($"SELECT RoomNo FROM Room WITH (NOLOCK) WHERE ID = {roomID}") : "";
+
+            // Rate code
+            int rateCodeID = 0;
+            DataTable dtRCQ = null;
+            if (rateCode != "")
+            {
+                rateCodeID = RdeInt(Scalar($"SELECT ID FROM RateCode WITH (NOLOCK) WHERE RateCode = '{RdeSql(rateCode)}'"));
+                if (rateCodeID == 0) return Json(new { code = 1, msg = "Ratecode is not exits. Pls input other ratecode." });
+            }
+            if (rateCodeID > 0)
+            {
+                // CheckRateCode
+                dtRCQ = RdeRateQuery(fromDate, throughDate, currency, rateCodeID, rtcID, packageID, out int nights);
+                if (dtRCQ.Rows.Count == 0 || dtRCQ.Rows.Count != nights)
+                    return Json(new { code = 1, msg = "Ratecode not available for your requests" });
+                if (!Convert.ToBoolean(dtRCQ.Rows[0]["IsModify"]))
+                {
+                    var rc = RdeAmountRateCode(dtRCQ, 0, adults, child, child1, child2);
+                    taxInclude = true;
+                    var v = RdeBind(tranCode, 0, rc[1], true);
+                    rate = v[0]; rateNet = v[1];
+                }
+                else
+                {
+                    var v = RdeBind(tranCode, rate, rateNet, taxInclude);
+                    rate = v[0]; rateNet = v[1];
+                }
+            }
+            else
+            {
+                var v = RdeBind(tranCode, rate, rateNet, taxInclude);
+                rate = v[0]; rateNet = v[1];
+            }
+
+            // Fixed rate by user
+            bool oldFixed = old["FixedRate"] != DBNull.Value && Convert.ToBoolean(old["FixedRate"]);
+            string fixedRateByUser = old["FixedRateByUser"]?.ToString() ?? "";
+            if (!oldFixed) { if (fixedRate) fixedRateByUser = userName; }
+            else if (!fixedRate) fixedRateByUser = "";
+
+            decimal oldRate = RdeDec(old["Rate"]);
+            string now = DateTime.Now.ToString("yyyy/MM/dd");
+            string SetCommon(decimal r1, decimal r2) =>
+                $"RTCID = {rtcID}, RoomTypeID = {roomTypeID}, RoomType = '{RdeSql(roomTypeCode)}', RoomID = {roomID}, RoomNo = '{RdeSql(roomNo)}', " +
+                $"RateCodeID = {rateCodeID}, Rate = {RdeNum(r1)}, RateAfterTax = {RdeNum(r2)}, DiscountRate = {RdeNum(discRate)}, DiscountAmount = {RdeNum(discAmount)}, " +
+                $"CurrencyID = '{RdeSql(currency)}', FixedRate = {(fixedRate ? 1 : 0)}, FixedRateByUser = '{RdeSql(fixedRateByUser)}', UserUpdateID = {userID}, " +
+                $"UpdateDate = CONVERT(DATETIME, '{now}'), ChangeRateStatus = 1, NoOfAdult = {adults}, NoOfChild = {child}, NoOfChild1 = {child1}, NoOfChild2 = {child2}, " +
+                $"TransactionCode = '{RdeSql(tranCode)}', AllotmentID = {allotmentID}, MarketID = {marketID}, SourceID = {sourceID}, " +
+                $"UpgradeBy = N'{RdeSql(approvalBy)}', UpgradeWhy = N'{RdeSql(approvalWhy)}', DiscountReason = N'{RdeSql(discReason)}', IsTaxInclude = {(taxInclude ? 1 : 0)} ";
+
+            ProcessTransactions pt = new ProcessTransactions();
+            pt.OpenConnection();
+            pt.BeginTransaction();
+            try
+            {
+                // R.1 Ngày sửa = ngày BB hoặc dòng đầu → cập nhật bảng Reservation
+                if (rateDate.Date == busDate || isFirstDate)
+                {
+                    pt.UpdateCommand($@"UPDATE Reservation WITH (ROWLOCK) SET RoomTypeID = {roomTypeID}, RoomType = '{RdeSql(roomTypeCode)}', RTCID = {rtcID},
+                        RoomID = {roomID}, RoomNo = '{RdeSql(roomNo)}', RateCodeID = {rateCodeID}, RateCode = '{RdeSql(rateCode)}', PackageID = {packageID},
+                        Rate = {RdeNum(rate)}, RateAfterTax = {RdeNum(rateNet)}, NoOfAdult = {adults}, NoOfChild = {child}, NoOfChild1 = {child1}, NoOfChild2 = {child2},
+                        DiscountReason = N'{RdeSql(discReason)}' WHERE ID = {reservationID}");
+                }
+
+                if (rateCodeID == 0)
+                {
+                    // 1. Nhập giá trực tiếp: áp cho cả khoảng Reservation Date → Update Through
+                    pt.UpdateCommand("UPDATE ReservationRate WITH (ROWLOCK) SET " + SetCommon(rate, rateNet) +
+                        $"WHERE ReservationID = {reservationID} AND DATEDIFF(day, RateDate, '{fromDate:yyyy/MM/dd}') <= 0 AND DATEDIFF(day, RateDate, '{throughDate:yyyy/MM/dd}') >= 0");
+                }
+                else
+                {
+                    // 2. Theo Rate code: từng ngày lấy giá của ngày đó
+                    for (int i = 0; i < dtRCQ.Rows.Count; i++)
+                    {
+                        decimal[] rc;
+                        if (!Convert.ToBoolean(dtRCQ.Rows[i]["IsModify"]))
+                            rc = RdeAmountRateCode(dtRCQ, i, adults, child, child1, child2);
+                        else
+                            rc = new[] { rate, rateNet };
+                        DateTime d = Convert.ToDateTime(dtRCQ.Rows[i]["RateDate"]);
+                        pt.UpdateCommand("UPDATE ReservationRate WITH (ROWLOCK) SET " + SetCommon(rc[0], rc[1]) +
+                            $"WHERE ReservationID = {reservationID} AND DATEDIFF(day, RateDate, '{d:yyyy/MM/dd}') = 0");
+                    }
+                }
+
+                // Tính lại tổng tiền theo loại tiền + group
+                pt.DeleteByAttribute("ReservationAmountByCurrency", "ReservationID", reservationID.ToString());
+                ReservationBO.GetAmountByCurrency(reservationID, userID, pt);
+                ReservationUtil.CreateReservationGroup(reservationID, dtR.Rows[0]["ConfirmationNo"]?.ToString() ?? "", userID, "", pt);
+                // RoomRevenue từng ngày
+                if (oldRate != rate)
+                    ReservationBO.GetRoomRevenue(reservationID, pt);
+
+                pt.CommitTransaction();
+            }
+            catch (Exception ex)
+            {
+                pt.RollBack();
+                return Json(new { code = 1, msg = ex.Message });
+            }
+            finally
+            {
+                pt.CloseConnection();
+            }
+
+            // Activity log (như WinForm)
+            try
+            {
+                string date = fromDate.Date != throughDate.Date
+                    ? $" - On. {fromDate:dd/MM/yyyy} - {throughDate:dd/MM/yyyy}"
+                    : $" - On. {throughDate:dd/MM/yyyy}";
+                string oldCur = old["CurrencyID"]?.ToString() ?? "";
+                string Fmt(decimal v, string cur) => cur == "VND" ? v.ToString("#,##0") : v.ToString("#,##0.00");
+                void Log(string change, string ov, string nv)
+                {
+                    ActivityLogBO.Instance.Insert(new ActivityLogModel
+                    {
+                        TableName = "Reservation",
+                        ObjectID = reservationID,
+                        UserID = userID,
+                        UserName = userName,
+                        ChangeDate = DateTime.Now,
+                        Change = change,
+                        OldValue = ov,
+                        NewValue = nv,
+                        Description = "ReservationRate"
+                    });
+                }
+                if (RdeInt(old["NoOfAdult"]) != adults) Log("Adults", old["NoOfAdult"].ToString(), adults + date);
+                if (RdeInt(old["NoOfChild"]) != child) Log("Child", old["NoOfChild"].ToString(), child + date);
+                if (RdeInt(old["NoOfChild1"]) != child1) Log("Child1", old["NoOfChild1"].ToString(), child1 + date);
+                if (RdeInt(old["NoOfChild2"]) != child2) Log("Child2", old["NoOfChild2"].ToString(), child2 + date);
+                if (RdeDec(old["RateAfterTax"]) != rateNet) Log("RateNet", Fmt(RdeDec(old["RateAfterTax"]), oldCur), Fmt(rateNet, currency) + date);
+                if (oldCur != currency) Log("Curr", oldCur, currency + date);
+                if (RdeDec(old["DiscountAmount"]) != discAmount) Log("Disc.Amount", Fmt(RdeDec(old["DiscountAmount"]), oldCur), Fmt(discAmount, currency) + date);
+                if (RdeDec(old["DiscountRate"]) != discRate) Log("Disc.Rate", RdeDec(old["DiscountRate"]).ToString(), discRate + date);
+                int oldRc = RdeInt(old["RateCodeID"]);
+                if (oldRc != rateCodeID)
+                    Log("Rate Code", oldRc > 0 ? Scalar($"SELECT RateCode FROM RateCode WITH (NOLOCK) WHERE ID = {oldRc}") : "", rateCode);
+            }
+            catch { /* log lỗi không chặn kết quả lưu */ }
+
+            return Json(new { code = 0, msg = "Rate was updated successfully", rateCodeID, rate, rateNet, currency });
+        }
+        #endregion
+
+        // Theo WinForm frmRateMultipleRateCode: giá từng ngày của booking (spRateMultipleRateCode).
+        // Các cột ID (RateCode, Market, Source, Allotment, RTC) đổi sang tên như repository lookup của WinForm.
+        [HttpGet]
+        public IActionResult GetMultipleRateCode(int reservationID)
+        {
+            try
+            {
+                if (reservationID <= 0) return Json(new List<object>());
+                DataTable dt = DataTableHelper.getTableData("spRateMultipleRateCode",
+                    new SqlParameter[] { new SqlParameter("@ReservationID", reservationID) });
+
+                Dictionary<string, string> Lookup(string sql)
+                {
+                    var d = new Dictionary<string, string>();
+                    foreach (DataRow r in TextUtils.Select(sql).Rows) d[r[0].ToString()] = r[1]?.ToString() ?? "";
+                    return d;
+                }
+                var rateCodes = Lookup("SELECT ID, RateCode FROM RateCode WITH (NOLOCK)");
+                var markets = Lookup("SELECT ID, Name FROM Market WITH (NOLOCK)");
+                var sources = Lookup("SELECT ID, Name FROM Source WITH (NOLOCK)");
+                var allotments = Lookup("SELECT ID, Code FROM Allotment WITH (NOLOCK)");
+                var roomTypes = Lookup("SELECT ID, Code FROM RoomType WITH (NOLOCK)");
+                string Map(Dictionary<string, string> d, object v) { var k = v?.ToString() ?? ""; return d.TryGetValue(k, out var s) ? s : ""; }
+
+                var result = dt.AsEnumerable().Select(d =>
+                {
+                    var row = dt.Columns.Cast<DataColumn>().ToDictionary(c => c.ColumnName, c => d[c] == DBNull.Value ? null : d[c]);
+                    row["RateCodeName"] = Map(rateCodes, d["RateCode"]);
+                    row["MarketName"] = Map(markets, d["MarketID"]);
+                    row["SourceName"] = Map(sources, d["SourceID"]);
+                    row["AllotmentName"] = Map(allotments, d["AllotmentID"]);
+                    row["RTCName"] = Map(roomTypes, d["RTCID"]);
+                    return row;
+                }).ToList();
+                return Json(result);
+            }
+            catch (Exception ex)
+            {
+                return Json(new { code = 1, msg = ex.Message });
+            }
+        }
+
+        // RSV073: theo WinForm frmReservationAlertDisplay — lấy các alert của booking theo Area
+        // (Check-In / Check-Out / Billing / Reservation) để hiện popup "Alert - Code"
+        [HttpGet]
+        public IActionResult GetReservationAlertsByArea(int reservationID, string area)
+        {
+            try
+            {
+                string[] allowAreas = { "Reservation", "Check-In", "Check-Out", "Billing" };
+                if (reservationID <= 0 || !allowAreas.Contains(area ?? ""))
+                    return Json(new List<object>());
+
+                DataTable dt = TextUtils.Select($@"SELECT a.ID, a.Code, a.Area, a.Description,
+                        ISNULL(u.LoginName, '') AS UserName, ISNULL(r.LastName, '') AS GuestName
+                    FROM ReservationAlerts a WITH (NOLOCK)
+                    LEFT JOIN Users u WITH (NOLOCK) ON u.ID = a.UserUpdateID
+                    LEFT JOIN Reservation r WITH (NOLOCK) ON r.ID = a.ReservationID
+                    WHERE a.ReservationID = {reservationID} AND a.Area = '{area}' AND ISNULL(a.IsActive, 1) = 1
+                    ORDER BY a.ID");
+                var result = dt.AsEnumerable().Select(d => new
+                {
+                    ID = d["ID"]?.ToString(),
+                    Code = d["Code"]?.ToString(),
+                    Area = d["Area"]?.ToString(),
+                    Description = d["Description"]?.ToString(),
+                    UserName = d["UserName"]?.ToString(),
+                    GuestName = d["GuestName"]?.ToString()
+                }).ToList();
+                return Json(result);
+            }
+            catch (Exception ex)
+            {
+                return Json(new { code = 1, msg = ex.Message });
+            }
+        }
+
         [HttpGet]
         public async Task<IActionResult> GetAlertsByReservationID(int reservationID)
         {
@@ -6547,9 +7546,10 @@ namespace Reservation.Controllers
 
                 // ===== INSERT (id == 0) =====
                 var dayNames = new List<string> { "sun", "mon", "tue", "wed", "thu", "fri", "sat" };
-                DateTime currentDate = fromDate;
+                DateTime currentDate = fromDate.Date;
+                int insertedCount = 0, existedCount = 0;
 
-                while (currentDate <= toDate)
+                while (currentDate <= toDate.Date)
                 {
                     string dayName = dayNames[(int)currentDate.DayOfWeek];
 
@@ -6572,10 +7572,21 @@ namespace Reservation.Controllers
                             };
 
                             OverbookingBO.Instance.Insert(overBooking);
+                            insertedCount++;
                         }
+                        else existedCount++;
                     }
 
                     currentDate = currentDate.AddDays(1);
+                }
+
+                // Không lưu được ngày nào → báo lỗi thay vì báo thành công
+                if (insertedCount == 0)
+                {
+                    pt.RollBack();
+                    return Json(new { code = 1, msg = existedCount > 0
+                        ? "Over booking already exists for this room type on the selected date(s)."
+                        : "No date in the selected range matches the selected days." });
                 }
 
                 ActivityLogBO.Instance.Insert(new ActivityLogModel
@@ -6612,7 +7623,7 @@ namespace Reservation.Controllers
             try
             {
 
-                string sqlCommand = $"SELECT UserName,  Convert(varchar,ChangeDate, 108) Time, ChangeDate Date, Change, OldValue, NewValue, Description FROM ActivityLog WITH (NOLOCK)WHERE TableName = 'Overbooking' ORDER BY ChangeDate";
+                string sqlCommand = $"SELECT UserName,  Convert(varchar,ChangeDate, 108) Time, ChangeDate Date, Change, OldValue, NewValue, Description FROM ActivityLog WITH (NOLOCK) WHERE TableName = 'Overbooking' ORDER BY ChangeDate DESC";
                 var data = _iReservationService.ActivityLogOverbooking(sqlCommand);
                 var result = (from d in data.AsEnumerable()
                               select d.Table.Columns.Cast<DataColumn>()

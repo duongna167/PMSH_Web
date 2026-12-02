@@ -493,7 +493,7 @@
                                                                 <input id="roomSelect" readonly
                                                                        class="form-control me-1" />
                                                                 <button type="button"
-                                                                        onclick="openModalSearchRoom(isInitial = true)"
+                                                                        id="btnRoom" onclick="openRoomSearchIfSingle()"
                                                                         class="btn-search-icon">
                                                                     <i class="fa-solid fa-arrow-down"></i>
                                                                 </button>
@@ -509,8 +509,16 @@
                                                         <label class="col-4 col-form-label text-start pe-0"
                                                                for="txtRateAmount">Rate+</label>
                                                         <div class="col-7">
-                                                            <input type="text" id="txtRateAmount" value="0"
-                                                                   class="form-control" style="text-align:right" />
+                                                            <div class="d-flex align-items-center">
+                                                                <input type="text" id="txtRateAmount" value="0"
+                                                                       class="form-control me-1" style="text-align:right" />
+                                                                @* WinForm btnRate: mở Multiple Rate Code (giá từng ngày) — luôn bấm được *@
+                                                                <button type="button" id="btnMultipleRate"
+                                                                        onclick="openMultipleRateCode()"
+                                                                        class="btn-search-icon" title="Rate by date">
+                                                                    <i class="fa-solid fa-arrow-down"></i>
+                                                                </button>
+                                                            </div>
                                                         </div>
                                                     </div>
                                                 </div>
@@ -1272,9 +1280,9 @@
                                                         <label class="col-md-3 col-form-label text-start pe-0"
                                                                for="txtComment">Comments</label>
                                                         <div class="col-md-9">
-                                                            <textarea rows="3"
+                                                            <textarea rows="5"
                                                                       class="form-control specials-section-new-reservation"
-                                                                      id="txtComment"></textarea>
+                                                                      id="txtComment" style="min-height:110px"></textarea>
                                                         </div>
                                                     </div>
                                                 </div>
@@ -1439,6 +1447,7 @@
 @await Html.PartialAsync("ModalNewReservation/ModalSearchCompany")
 @await Html.PartialAsync("ModalNewReservation/ModalSearchContact")
 @await Html.PartialAsync("ModalNewReservation/ModalSearchRoom")
+@await Html.PartialAsync("ModalNewReservation/ModalMultipleRateCode")
 
 @* Khi nhúng qua AJAX từ SearchReservation, trang cha đã có các modal Options — trùng id làm Billing/… bind nhầm DOM ẩn. *@
 @if (ViewBag.SuppressDuplicateReservationOptionPartials as bool? != true)
@@ -1470,6 +1479,19 @@
 <script>
     // Khai báo có guard để tránh reset biến toàn cục của SearchReservation khi form được load vào modal qua AJAX
     if (typeof profileIndividualID === 'undefined') var profileIndividualID = 0;
+    // Màn này được nạp lại (AJAX) vào popup mỗi lần mở booking. Popup con (Search Room, Rate Code, Agent...) đã từng mở
+    // bị chuyển ra <body> và còn nằm lại → trùng id với bản mới → chọn không được / lọc sai / đóng nhầm popup.
+    // Bỏ các bản cũ đó (trừ popup đang mở), chỉ giữ bản mới trong form này.
+    (function () {
+        const pc = document.getElementById('partial-content');
+        const root = pc ? pc.closest('.modal-body') : null;
+        if (!root) return;
+        root.querySelectorAll('.modal[id]').forEach(function (fresh) {
+            document.querySelectorAll('[id="' + fresh.id + '"]').forEach(function (el) {
+                if (el !== fresh && el.parentElement === document.body && !el.classList.contains('show')) el.remove();
+            });
+        });
+    })();
     if (typeof idReservation === 'undefined') var idReservation = 0;
     if (typeof status === 'undefined') var status = '';
     if (typeof reservationStatus === 'undefined') var reservationStatus = 0;
@@ -1660,6 +1682,8 @@
         $('#partial-content, #modalMoreFields').addClass('rsv-readonly');
         // Form chính: mọi ô nhập + nút chọn (mũi tên profile / agent / room / rate...)
         $('#partial-content').find('input, select, textarea, button').not('[type=hidden]').prop('disabled', true);
+        // Nút xem giá từng ngày vẫn bấm được (chỉ xem)
+        $('#btnMultipleRate').prop('disabled', false);
         // More Fields: khóa ô nhập + nút Clear, vẫn để OK / Close để đóng popup
         $('#modalMoreFields .modal-body').find('input, select, textarea').not('[type=hidden]').prop('disabled', true);
         $('#modalMoreFields .modal-body button').each(function () {
@@ -1843,6 +1867,7 @@
         $("#c2").val(result.noOfChild2);
         $("#nights").val(result.noOfNight);
         $("#numRooms").val(result.noOfRoom);
+        if (typeof updateRoomSelect === "function") updateRoomSelect(); // No.Room > 1 → khoá chọn phòng
         // $("#txtRoomType").val(result.roomTypeId);
         $("#txtVIP").val(result.vipId);
         $("#txtRTC").val(result.rtcId);
@@ -2335,11 +2360,19 @@
     function updateRoomSelect() {
         if (parseInt(numRoomsInput.value) > 1) {
             roomSelect.disabled = true;
-            $('#btnRoom').hide();
         } else {
             roomSelect.disabled = false;
-            $('#btnRoom').show();
         }
+    }
+
+    // RSV060: No.Room > 1 thì không cho chọn phòng — phải Split ra còn 1 phòng
+    function openRoomSearchIfSingle() {
+        var n = parseInt($('#numRooms').val(), 10) || 0;
+        if (n > 1) {
+            showToast('Warning', 'No. Room is greater than 1. Please split the reservation before selecting a room.', false);
+            return;
+        }
+        openModalSearchRoom(isInitial = true);
     }
 
     // Hàm giảm số phòng
@@ -2392,6 +2425,71 @@
         const namePattern = /^[A-Z][a-z]*\s[A-Z][a-z]*,\s*[A-Z][a-z]*$/;
         return namePattern.test(name.trim());
     }
+
+    // Mọi ô chọn (select) trên form New Reservation — Room Type, RTC, Sale, Item.Inv...: danh sách dài, ô nằm thấp trong popup → trình duyệt tự bật danh sách LÊN trên.
+    // Thay bằng danh sách tự vẽ luôn thả XUỐNG dưới ô (cuộn bên trong nếu dài), chọn xong vẫn gán vào <select>
+    // gốc + bắn 'change' nên mọi xử lý cũ giữ nguyên. Bàn phím (mũi tên, gõ chữ) vẫn dùng như select thường.
+    (function () {
+        function closeDropDown() {
+            $('#nrSelectDropDown').remove();
+            $(document).off('.nrDropDown');
+            $(window).off('.nrDropDown');
+        }
+        function openDropDown(sel) {
+            closeDropDown();
+            if (sel.disabled) return;
+            const rect = sel.getBoundingClientRect();
+            const spaceBelow = window.innerHeight - rect.bottom - 8;
+            const $list = $('<div id="nrSelectDropDown"></div>').css({
+                position: 'fixed', left: rect.left, top: rect.bottom + 2, minWidth: rect.width,
+                maxHeight: Math.max(120, Math.min(300, spaceBelow)), overflowY: 'auto',
+                background: '#fff', border: '1px solid #9aa5b1', borderRadius: 4,
+                boxShadow: '0 4px 12px rgba(0,0,0,.18)', zIndex: 3000, fontSize: 13
+            });
+            Array.from(sel.options).forEach(function (opt) {
+                const selected = opt.value === sel.value;
+                $('<div></div>').text(opt.text || ' ').attr('data-value', opt.value).css({
+                    padding: '4px 10px', cursor: 'pointer', whiteSpace: 'nowrap',
+                    background: selected ? '#1a73e8' : '', color: selected ? '#fff' : ''
+                }).on('mouseenter', function () { if (!selected) $(this).css('background', '#e8f0fe'); })
+                  .on('mouseleave', function () { if (!selected) $(this).css('background', ''); })
+                  .on('mousedown', function (e) {
+                      e.preventDefault();
+                      const v = $(this).attr('data-value');
+                      closeDropDown();
+                      if (sel.value !== v) $(sel).val(v).trigger('change');
+                      sel.focus();
+                  }).appendTo($list);
+            });
+            $list.appendTo(document.body);
+            const cur = $list.children().filter(function () { return $(this).attr('data-value') === sel.value; })[0];
+            if (cur) cur.scrollIntoView({ block: 'nearest' });
+            // Đóng khi bấm ra ngoài, cuộn trang/popup, đổi kích thước, Esc hoặc rời ô
+            setTimeout(function () {
+                $(document).on('mousedown.nrDropDown', function (e) {
+                    if (!$(e.target).closest('#nrSelectDropDown').length && e.target !== sel) closeDropDown();
+                });
+            }, 0);
+            $(document).on('keydown.nrDropDown', function (e) { if (e.key === 'Escape' || e.key === 'Tab') closeDropDown(); });
+            $(window).on('resize.nrDropDown', closeDropDown);
+            document.addEventListener('scroll', function onScroll(e) {
+                if ($(e.target).closest('#nrSelectDropDown').length) return;
+                document.removeEventListener('scroll', onScroll, true);
+                closeDropDown();
+            }, true);
+        }
+        $(document).off('mousedown.nrSelectDown').on('mousedown.nrSelectDown', '#partial-content select:not([multiple]):not([size]):not(.tomselected)', function (e) {
+            if (e.button !== 0) return;
+            e.preventDefault();          // chặn danh sách mặc định của trình duyệt
+            this.focus();
+            if ($('#nrSelectDropDown').length) closeDropDown(); else openDropDown(this);
+        });
+        $(document).off('blur.nrSelectDown').on('blur.nrSelectDown', '#partial-content select:not([multiple]):not([size]):not(.tomselected)', function () {
+            setTimeout(function () {
+                if (!$('#nrSelectDropDown').is(':hover')) closeDropDown();
+            }, 150);
+        });
+    })();
 
     $('#txtRoomType').change(function () {
         var selectedValue = $(this).val();

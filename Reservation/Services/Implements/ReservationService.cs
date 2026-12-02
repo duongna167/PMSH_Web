@@ -38,7 +38,7 @@ namespace Reservation.Services.Implements
 
                 };
 
-                DataTable myTable = DataTableHelper.getTableData("spSearchzAllForTrans", param);
+                DataTable myTable = DataTableHelper.getTableData("spSearchAllForTrans", param);
                 return myTable;
             }
             catch (SqlException ex)

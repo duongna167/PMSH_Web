@@ -300,7 +300,6 @@
                 await waitForBusinessDate("fromDate");
 
                 self.searchReservation();
-                self.getNumberOfRoom($('#obk_roomType').val());
             });
 
             self.bindEvents();
@@ -358,8 +357,10 @@
             // RoomType change
             $(document).off("change", "#obk_roomType").on("change", "#obk_roomType", function () {
                 var selectedValue = $(this).val();
-                if (selectedValue != 0) {
+                if (selectedValue && selectedValue != 0) {
                     self.getNumberOfRoom(selectedValue);
+                } else {
+                    $('#obk_quantityRoom').val('');
                 }
             });
         },
@@ -380,7 +381,8 @@
 
             $("input[name='obk_dayName']").prop("checked", false);
 
-            const d = moment(data.Date, "DD/MM/YYYY");
+            // Date từ server có thể là "yyyy-MM-ddTHH:mm:ss" hoặc "dd/MM/yyyy" → parse cả hai để tích đúng thứ
+            const d = moment(data.Date, ["YYYY-MM-DDTHH:mm:ss", "YYYY-MM-DD", "DD/MM/YYYY"]);
             const dayMap = ["obk_sun", "obk_mon", "obk_tue", "obk_wed", "obk_thu", "obk_fri", "obk_sat"];
             $("#" + dayMap[d.day()]).prop("checked", true);
 
@@ -407,7 +409,8 @@
         searchReservation: async function () {
             $("#obk_loadingSpinnerForm").show();
 
-            const dateIso = $("#fromDate").val() || dateSystem;
+            // Ô Date dùng data-date-input: giá trị ISO nằm ở input hidden name="fromDate" (không có id #fromDate)
+            const dateIso = $('#obk_modal input[type="hidden"][name="fromDate"]').val() || dateSystem;
 
             $.ajax({
                 url: '/Reservation/SearchOverBooking',
@@ -419,8 +422,9 @@
                 crossDomain: false,
                 headers: { "X-CSRF-TOKEN-HEADERNAME": jQuery("input[name='__RequestVerificationToken']").val() },
                 success: (result) => {
-                    listData = result;
-                    this.initializeDataGridSearch(result);
+                    listData = Array.isArray(result) ? result : [];
+                    this.selectedRowData = null;
+                    this.initializeDataGridSearch(listData);
                 },
                 error: function (xhr, statusText, err) {
                     if (xhr.status == 401) {
@@ -537,6 +541,14 @@
             if ($('#obk_sat').is(':checked')) days.push('sat');
 
             const idOverBooking = $('#obk_idOverBooking').val();
+            if (!$('#obk_roomType').val() || $('#obk_roomType').val() === "0") {
+                showToast('Warning', 'Please select a valid room type', false);
+                return;
+            }
+            if (!idOverBooking && days.length === 0) {
+                showToast('Warning', 'Please select at least one day.', false);
+                return;
+            }
             const roomType = $('#obk_roomType').val();
             const obLevel = $('#obk_obLevel').val();
             const noToSell = $('#obk_noToSell').val();
@@ -566,6 +578,7 @@
                 data: formData,
                 success: (data) => {
                     if (data.code == 0) {
+                        showToast('Success', data.msg, true);
                         this.closeModalNew();
                         this.searchReservation();
                     } else {
@@ -580,14 +593,24 @@
 
         clearForm: function () {
             $('#obk_idOverBooking').val("");
+            // Edit chỉ tích 1 thứ → New phải tích lại đủ 7 ngày, nếu không Save sẽ không có ngày nào được lưu
+            $("input[name='obk_dayName']").prop("checked", true);
             $('#obk_roomType').val(0);
             $('#obk_obLevel').val('');
             $('#obk_noToSell').val('');
 
-            this.getNumberOfRoom($('#obk_roomType').val());
-
-            // your original function call
-            reloadBusinessDate();
+            // Reset đủ các ô (trước đây còn giữ ngày / Type / Quantity của dòng vừa Edit)
+            $("input[name='obk_type']").eq(0).prop("checked", true);
+            $('#obk_quantityRoom').val('');
+            const fromIso = window.dateSystem || dateSystem;
+            if (fromIso && window.UI && UI.setHiddenDate) {
+                UI.setHiddenDate("fromDateNew", fromIso);
+                UI.setHiddenDate("toDateNew", fromIso);
+            }
+            // Chưa chọn Room Type (giá trị 0) → Quantity Room để trống, không lấy tổng số phòng cả khách sạn
+            const rt = $('#obk_roomType').val();
+            if (rt && rt !== "0") this.getNumberOfRoom(rt);
+            // Không gọi reloadBusinessDate() ở đây: hàm đó reset luôn ô Date của màn Search
         },
 
         getActivityLog: function () {
@@ -598,6 +621,10 @@
                 crossDomain: false,
                 headers: { "X-CSRF-TOKEN-HEADERNAME": jQuery("input[name='__RequestVerificationToken']").val() },
                 success: (result) => {
+                    if (!Array.isArray(result)) {
+                        showToast('Error', typeof result === 'string' ? result : 'Cannot load activity log.', false);
+                        result = [];
+                    }
                     this.initializeDataGridActivityLog(result);
                 },
                 error: function (xhr, statusText, err) {
@@ -645,7 +672,8 @@
                 selection: {
                     mode: "single"
                 },
-                height: "100%",
+                height: 520,
+                noDataText: "No data",
                 columns: [
                     { dataField: "UserName", caption: "User", width: 120 },
                     { dataField: "Date", caption: "Date", dataType: "date", format: "dd/MM/yyyy", width: 130 },

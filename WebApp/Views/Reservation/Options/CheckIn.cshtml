@@ -2,13 +2,53 @@
 
 </div>
 <script>
-    function checkIn() {
+    // RSV073: theo WinForm frmReservationAlertDisplay — hiện lần lượt từng alert của booking theo Area
+    // (giống ShowDialog từng alert), xong mới chạy tiếp. Trả về Promise.
+    function showReservationAlerts(rsvId, area) {
+        return new Promise(function (resolve) {
+            if (!rsvId || rsvId <= 0) { resolve(); return; }
+            $.ajax({
+                url: '/Reservation/GetReservationAlertsByArea',
+                type: 'GET',
+                data: { reservationID: rsvId, area: area },
+                success: async function (list) {
+                    if (!Array.isArray(list)) { resolve(); return; }
+                    const esc = s => $('<div>').text(s == null ? '' : String(s)).html();
+                    for (const a of list) {
+                        const code = a.code ?? a.Code ?? '';
+                        const html =
+                            '<div style="text-align:left;font-size:13px">' +
+                            '<div style="display:flex;justify-content:space-between;gap:10px;margin-bottom:8px">' +
+                            '<span>' + esc(a.guestName ?? a.GuestName) + '</span><span>' + esc(a.area ?? a.Area) + '</span></div>' +
+                            '<div style="min-height:90px;white-space:pre-wrap;border:1px solid #dee2e6;border-radius:4px;padding:6px 8px">' +
+                            esc(a.description ?? a.Description) + '</div>' +
+                            '<div style="margin-top:8px;color:#555">' + esc(a.userName ?? a.UserName) + '</div></div>';
+                        await Swal.fire({
+                            title: 'Alert - ' + esc(code),
+                            html: html,
+                            icon: 'warning',
+                            width: 420,
+                            confirmButtonText: 'OK',
+                            allowOutsideClick: false
+                        });
+                    }
+                    resolve();
+                },
+                error: function () { resolve(); }
+            });
+        });
+    }
+
+    async function checkIn() {
         // Lấy lại thông tin từ dòng đang chọn trên grid (biến toàn cục có thể còn của dòng chọn trước → báo nhầm phòng)
         if (typeof syncReservationSelectionFromGrid === 'function') syncReservationSelectionFromGrid();
         if (idReservation == 0) {
             showToast('Warning', 'Please choose a booking first!', false);
             return;
         }
+
+        // RSV073: WinForm hiện alert Area "Check-In" trước các bước kiểm tra
+        await showReservationAlerts(idReservation, 'Check-In');
 
         //  Kiểm tra số phòng
         if (!roomID || roomID <= 0) {
@@ -38,11 +78,8 @@
             return;
         }
 
-        //  Kiểm tra trạng thái phòng: chỉ phòng VC (Vacant Clean Checked) mới được check-in
-        if (String(roomStatus || '').trim().toUpperCase() !== 'VC') {
-            showToast('Warning', 'Please check room status, to make sure is clean or inspected', false);
-            return;
-        }
+        // Trạng thái phòng (VC) do server kiểm tra trong CheckInBooking: room sharer check-in sau
+        // main guest thì phòng đã không còn VC nhưng vẫn được check-in (RSV070)
 
         //  Xác nhận
         if (confirm(`Do you want to Check-in Room ${roomNo} for guest ${lastname}?`)) {

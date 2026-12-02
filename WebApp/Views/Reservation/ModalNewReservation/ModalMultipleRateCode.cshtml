@@ -1,0 +1,597 @@
+<!-- Theo WinForm frmRateMultipleRateCode: giá phòng từng ngày của booking -->
+<style>
+    #modalMultipleRateCode .modal-dialog { max-width: 1100px; }
+    #modalMultipleRateCode .mrc-toolbar { display: flex; gap: 6px; align-items: center; margin-bottom: 8px; }
+    #modalMultipleRateCode .mrc-currency { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+    #modalMultipleRateCode .mrc-currency select { width: 110px; height: 30px; font-size: 13px; padding: 2px 8px; }
+    #gridMultipleRateCode { height: 420px; }
+    /* Cột cố định: không cắt chữ tiêu đề, không xuống dòng */
+    #gridMultipleRateCode .dx-datagrid-headers td,
+    #gridMultipleRateCode .dx-data-row td { white-space: nowrap; }
+</style>
+<div class="modal fade" id="modalMultipleRateCode" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Multiple Rate Code</h5>
+                <button type="button" class="btn-close" onclick="closeMultipleRateCode()"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mrc-toolbar">
+                    <button type="button" class="mui-button mui-button-save" onclick="closeMultipleRateCode()">OK</button>
+                    <button type="button" class="mui-button mui-button-new" onclick="editMultipleRateCode()">Edit</button>
+                    <button type="button" class="mui-button mui-button-search" onclick="exportMultipleRateCode()">Excel</button>
+                    <button type="button" class="mui-button mui-button-close" onclick="closeMultipleRateCode()">Close</button>
+                </div>
+                <div class="mrc-currency">
+                    <label for="mrcCurrency" style="margin:0">Currency</label>
+                    <select id="mrcCurrency" class="form-select form-select-sm" asp-items="ViewBag.cboCurrency"></select>
+                </div>
+                <div id="gridMultipleRateCode" class="gridContainer"></div>
+            </div>
+        </div>
+    </div>
+</div>
+<script>
+    var _mrcReservationID = 0;
+
+    // Popup nằm trong HTML của New Reservation: mỗi lần mở booking lại sinh thêm bản trùng id,
+    // và bản cũ đã bị chuyển ra <body> đứng TRƯỚC popup Reservation → z-index thấp hơn, bị che.
+    // Giữ 1 bản (bản mới nhất trong form Reservation), bỏ bản cũ, rồi đưa xuống cuối <body> để luôn nằm trên.
+    function mrcBringToFront(id) {
+        const all = Array.from(document.querySelectorAll('[id="' + id + '"]'));
+        if (!all.length) return null;
+        const fresh = all.filter(el => el.parentElement !== document.body);
+        const keep = fresh.length ? fresh[fresh.length - 1] : all[all.length - 1];
+        all.forEach(el => { if (el !== keep && !el.classList.contains('show')) el.remove(); });
+        document.body.appendChild(keep);
+        return keep;
+    }
+
+    function openMultipleRateCode() {
+        const rid = Number(typeof idReservation !== 'undefined' ? idReservation : 0) || 0;
+        // WinForm: chỉ mở khi booking đã có (ReservationID > 0)
+        if (rid <= 0) {
+            showToast('Warning', 'Please save the reservation first.', false);
+            return;
+        }
+        _mrcReservationID = rid;
+        mrcBringToFront('modalMultipleRateCode');
+        loadMultipleRateCode();
+        // Lưới dựng lúc popup còn ẩn → đo lại kích thước khi popup đã hiện (tránh cột bị bóp)
+        $('#modalMultipleRateCode').off('shown.bs.modal.mrc').on('shown.bs.modal.mrc', function () {
+            const g = $('#gridMultipleRateCode').dxDataGrid('instance');
+            if (g) g.updateDimensions();
+        });
+        $('#modalMultipleRateCode').modal('show');
+    }
+
+    function closeMultipleRateCode() {
+        $('#modalMultipleRateCode').modal('hide');
+    }
+    var _mrcChanged = false;
+
+    function loadMultipleRateCode() {
+        $.ajax({
+            url: '/Reservation/GetMultipleRateCode',
+            type: 'GET',
+            data: { reservationID: _mrcReservationID },
+            success: function (data) {
+                if (!Array.isArray(data)) {
+                    if (data && data.msg) showToast('Error', data.msg, false);
+                    data = [];
+                }
+                initGridMultipleRateCode(data);
+                // WinForm: Currency chọn sẵn loại tiền (bỏ dòng trống mặc định)
+                const $cur = $('#mrcCurrency');
+                $cur.find('option').filter(function () { return !this.value; }).remove();
+                const cur = (data[0] && data[0].CurrencyID) || 'VND';
+                if ($cur.find('option[value="' + cur + '"]').length) $cur.val(cur);
+                else if ($cur.find('option').length) $cur.prop('selectedIndex', 0);
+            },
+            error: function (xhr) {
+                if (xhr.status == 401 && typeof sessionTimeout === 'function') sessionTimeout();
+                else showToast('Error', 'Cannot load rate by date.', false);
+            }
+        });
+    }
+
+    function initGridMultipleRateCode(data) {
+        // Định dạng tiền theo CurrencyID từng dòng (WinForm: VND không lẻ, ngoại tệ 2 số lẻ)
+        const money = function (field) {
+            return {
+                dataField: field.f, caption: field.c, width: field.w || 120, alignment: 'right',
+                cssClass: field.bold ? 'fw-bold' : '',
+                calculateDisplayValue: function (r) {
+                    const v = Number(r[field.f]) || 0;
+                    const vnd = String(r.CurrencyID || '').toUpperCase() === 'VND';
+                    return v.toLocaleString('en-US', { minimumFractionDigits: vnd ? 0 : 2, maximumFractionDigits: vnd ? 0 : 2 });
+                }
+            };
+        };
+        $('#gridMultipleRateCode').dxDataGrid({
+            dataSource: data,
+            keyExpr: 'ID',
+            showBorders: true,
+            showColumnLines: true,
+            showRowLines: true,
+            // Cột cố định như WinForm: không tự co giãn, không kéo đổi độ rộng / vị trí cột
+            allowColumnResizing: false,
+            allowColumnReordering: false,
+            columnAutoWidth: false,
+            wordWrapEnabled: false,
+            sorting: { mode: 'none' },
+            selection: { mode: 'single' },
+            paging: { enabled: false },
+            scrolling: { mode: 'standard', showScrollbar: 'always', useNative: true },
+            columns: [
+                { dataField: 'Date', caption: 'Date', dataType: 'date', format: 'dd/MM/yy', width: 90 },
+                { dataField: 'dw', caption: 'DW', width: 60, cssClass: 'fw-bold' },
+                { dataField: 'RateCodeName', caption: 'Rate Code', width: 120 },
+                money({ f: 'Rate_Dis', c: 'Rate (++) Dis.', w: 130 }),
+                money({ f: 'RateAfterTax_Dis', c: 'Rate Net Dis.', bold: true, w: 130 }),
+                { dataField: 'CurrencyID', caption: 'Curr.', width: 65 },
+                { dataField: 'RoomType', caption: 'Ro.Type', width: 85 },
+                { dataField: 'RTCName', caption: 'RTC', width: 70 },
+                { dataField: 'Room', caption: 'Room', width: 80 },
+                { dataField: 'NoOfAdult', caption: 'A', width: 45, alignment: 'center' },
+                { dataField: 'NoOfChild', caption: 'C', width: 45, alignment: 'center' },
+                { dataField: 'NoOfChild1', caption: 'C1', width: 50, alignment: 'center' },
+                { dataField: 'NoOfChild2', caption: 'C2', width: 50, alignment: 'center' },
+                money({ f: 'Rate', c: 'Rate (++)' }),
+                money({ f: 'RateAfterTax', c: 'Rate Net', bold: true }),
+                { dataField: 'DiscRate', caption: 'Disc.Rate', width: 95, alignment: 'right', format: '#,##0.00' },
+                money({ f: 'DiscAmount', c: 'Disc.Amount', w: 115 }),
+                { dataField: 'TransactionCode', caption: 'Tran.Code', width: 95 },
+                money({ f: 'RoomRevenueBeforeTax', c: 'Ro.Revenue' }),
+                { dataField: 'MarketName', caption: 'Market', width: 130 },
+                { dataField: 'SourceName', caption: 'Source', width: 130 },
+                { dataField: 'AllotmentName', caption: 'Allotment', width: 110 },
+                { dataField: 'UpgradeBy', caption: 'Upgrade By', width: 120 },
+                { dataField: 'UpgradeWhy', caption: 'Upgrade Why', width: 150 },
+                { dataField: 'DiscountReason', caption: 'Discount Reason', width: 180 }
+            ],
+            onContentReady: function (e) {
+                // WinForm: mặc định chọn dòng đầu
+                if (e.component.getSelectedRowKeys().length === 0 && e.component.totalCount() > 0)
+                    e.component.selectRowsByIndexes([0]);
+            },
+            onRowDblClick: function () { editMultipleRateCode(); }
+        });
+    }
+
+    function editMultipleRateCode() {
+        const grid = $('#gridMultipleRateCode').dxDataGrid('instance');
+        const row = grid ? grid.getSelectedRowsData()[0] : null;
+        if (!row) {
+            showToast('Warning', 'Please choose a date.', false);
+            return;
+        }
+        // WinForm: dòng đầu tiên → _IsFirstDate = true (cập nhật luôn bảng Reservation)
+        const isFirstDate = grid.getRowIndexByKey(row.ID) === 0;
+        openRateDailyElement(_mrcReservationID, row.ID, isFirstDate);
+    }
+
+    function exportMultipleRateCode() {
+        const grid = $('#gridMultipleRateCode').dxDataGrid('instance');
+        if (!grid) return;
+        const workbook = new ExcelJS.Workbook();
+        const worksheet = workbook.addWorksheet('MultipleRateCode');
+        DevExpress.excelExporter.exportDataGrid({ component: grid, worksheet: worksheet, autoFilterEnabled: true })
+            .then(function () {
+                workbook.xlsx.writeBuffer().then(function (buffer) {
+                    saveAs(new Blob([buffer], { type: 'application/octet-stream' }), 'MultipleRateCode.xlsx');
+                });
+            });
+    }
+</script>
+
+<!-- Theo WinForm frmRateDailyElement: sửa giá phòng của một ngày (đến Update Through) -->
+<style>
+    #modalRateDailyElement .modal-dialog { max-width: 600px; }
+    #modalRateDailyElement .rde-grid { display: grid; grid-template-columns: 110px 1fr; gap: 6px 10px; align-items: center; }
+    #modalRateDailyElement .rde-grid > label { margin: 0; text-align: right; white-space: nowrap; }
+    #modalRateDailyElement .rde-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    #modalRateDailyElement .rde-row label { margin: 0; white-space: nowrap; }
+    #modalRateDailyElement input, #modalRateDailyElement select, #modalRateDailyElement textarea { height: 28px; font-size: 13px; padding: 2px 6px; }
+    #modalRateDailyElement textarea { height: 50px; resize: vertical; }
+    #modalRateDailyElement .w-num { width: 48px; text-align: right; }
+    #modalRateDailyElement .w-date { width: 140px; }
+    #modalRateDailyElement .w-code { width: 130px; }
+    #modalRateDailyElement .w-money { width: 130px; text-align: right; }
+    #modalRateDailyElement .rde-main { color: #0d47a1; font-weight: 700; }
+    #modalRateDailyElement .rde-sub { color: #777; font-weight: 400; }
+    #modalRateDailyElement .rde-name { color: #8b1a1a; font-size: 12px; }
+    #modalRateDailyElement b.lbl { font-weight: 700; }
+</style>
+<div class="modal fade" id="modalRateDailyElement" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Rate Daily Element</h5>
+                <button type="button" class="btn-close" onclick="closeRateDailyElement()"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-2" style="display:flex;gap:6px">
+                    <button type="button" id="rdeBtnOK" class="mui-button mui-button-save" onclick="saveRateDailyElement()">OK</button>
+                    <button type="button" class="mui-button mui-button-close" onclick="closeRateDailyElement()">Close</button>
+                </div>
+                <div class="rde-grid">
+                    <label>Reservation Date</label>
+                    <div class="rde-row">
+                        <input type="date" id="rdeFromDate" class="form-control w-date" disabled />
+                        <label for="rdeThroughDate">Update Through</label>
+                        <input type="date" id="rdeThroughDate" class="form-control w-date" />
+                    </div>
+
+                    <label><b class="lbl">Adults</b></label>
+                    <div class="rde-row">
+                        <input id="rdeAdults" class="form-control w-num rde-int" />
+                        <label><b class="lbl">C</b></label><input id="rdeChild" class="form-control w-num rde-int" />
+                        <label><b class="lbl">C1</b></label><input id="rdeChild1" class="form-control w-num rde-int" />
+                        <label><b class="lbl">C2</b></label><input id="rdeChild2" class="form-control w-num rde-int" />
+                    </div>
+
+                    <label><b class="lbl">Room Type</b></label>
+                    <div class="rde-row">
+                        <select id="rdeRoomType" class="form-select w-code"></select>
+                        <label><b class="lbl">RTC</b></label>
+                        <select id="rdeRTC" class="form-select w-code"></select>
+                    </div>
+
+                    <label>Room</label>
+                    <div class="rde-row"><input id="rdeRoomNo" class="form-control w-code" readonly /></div>
+
+                    <label><b class="lbl">Rate Code</b></label>
+                    <div class="rde-row"><input id="rdeRateCode" class="form-control w-code" title="Type rate code then press Enter" /></div>
+
+                    <label><b class="lbl">Rate</b></label>
+                    <div class="rde-row">
+                        <input id="rdeRate" class="form-control w-money" />
+                        <label>++</label>
+                        <input id="rdeRateDis" class="form-control w-money" readonly />
+                        <label class="ms-2"><input type="checkbox" id="rdeFixedRate" style="height:auto" /> Fixed Rate</label>
+                    </div>
+
+                    <label></label>
+                    <div class="rde-row">
+                        <input id="rdeRateNet" class="form-control w-money" />
+                        <label>net</label>
+                        <input id="rdeRateNetDis" class="form-control w-money" readonly />
+                        <label><b class="lbl">Currency</b></label>
+                        <select id="rdeCurrency" class="form-select" style="width:80px"></select>
+                    </div>
+
+                    <label>Disc.Amt</label>
+                    <div class="rde-row">
+                        <input id="rdeDiscRate" class="form-control w-num" style="width:60px" />
+                        <label>%</label>
+                        <input id="rdeDiscAmount" class="form-control w-money" />
+                    </div>
+
+                    <label>Reason</label>
+                    <div class="rde-row"><input id="rdeDiscReason" class="form-control" style="width:260px" /></div>
+
+                    <label><b class="lbl">Allotment</b></label>
+                    <div class="rde-row">
+                        <input id="rdeAllotment" class="form-control w-code" readonly />
+                        <span id="rdeAllotmentName" class="rde-name">...</span>
+                    </div>
+
+                    <label><b class="lbl">Market</b></label>
+                    <div class="rde-row">
+                        <select id="rdeMarket" class="form-select w-code"></select>
+                        <span id="rdeMarketName" class="rde-name"></span>
+                    </div>
+
+                    <label><b class="lbl">Source</b></label>
+                    <div class="rde-row">
+                        <select id="rdeSource" class="form-select w-code"></select>
+                        <span id="rdeSourceName" class="rde-name">...</span>
+                    </div>
+
+                    <label>Approval By</label>
+                    <div class="rde-row">
+                        <select id="rdeApprovalBy" class="form-select" style="width:260px"></select>
+                    </div>
+
+                    <label>Approval Why</label>
+                    <textarea id="rdeApprovalWhy" class="form-control"></textarea>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<script>
+    var _rde = null; // dữ liệu đang sửa
+
+    function rdeFmt(v, cur) {
+        const n = Number(v) || 0;
+        const vnd = String(cur || '').toUpperCase() === 'VND';
+        return n.toLocaleString('en-US', { minimumFractionDigits: vnd ? 0 : 2, maximumFractionDigits: vnd ? 0 : 2 });
+    }
+    function rdeNum(sel) {
+        const s = String($(sel).val() || '').replace(/,/g, '').trim();
+        const n = parseFloat(s);
+        return isNaN(n) ? 0 : n;
+    }
+    function rdeUser() {
+        let name = '';
+        try { name = (localStorage.getItem('Loginname') || '').replace(/"/g, ''); } catch (e) { }
+        let id = 0;
+        try { id = parseInt(localStorage.getItem('userID'), 10) || 0; } catch (e) { }
+        return { name, id };
+    }
+
+    function openRateDailyElement(reservationID, reservationRateID, isFirstDate) {
+        $.ajax({
+            url: '/Reservation/GetRateDailyElement',
+            type: 'GET',
+            data: { reservationID: reservationID, reservationRateID: reservationRateID, userName: rdeUser().name },
+            success: function (res) {
+                if (!res || res.code !== 0) { showToast('Error', (res && res.msg) || 'Cannot load rate.', false); return; }
+                _rde = Object.assign({}, res.data, { isFirstDate: !!isFirstDate, lists: res.lists });
+                mrcBringToFront('modalRateDailyElement');
+                fillRateDailyElement();
+                $('#modalRateDailyElement').modal('show');
+            },
+            error: function () { showToast('Error', 'Cannot load rate.', false); }
+        });
+    }
+
+    function closeRateDailyElement() {
+        $('#modalRateDailyElement').modal('hide');
+    }
+
+    function rdeFillSelect(sel, items, valueFn, textFn, emptyText) {
+        const $s = $(sel).empty();
+        if (emptyText !== undefined) $s.append($('<option>').val('0').text(emptyText));
+        (items || []).forEach(it => $s.append($('<option>').val(valueFn(it)).text(textFn(it))));
+    }
+
+    function fillRateDailyElement() {
+        const d = _rde, L = d.lists || {};
+        rdeFillSelect('#rdeRoomType', L.roomTypes, x => x.id, x => x.code, '');
+        rdeFillSelect('#rdeRTC', L.roomTypes, x => x.id, x => x.code, '');
+        rdeFillSelect('#rdeMarket', L.markets, x => x.id, x => x.code, '');
+        rdeFillSelect('#rdeSource', L.sources, x => x.id, x => x.code, '');
+        rdeFillSelect('#rdeCurrency', L.currencies, x => x, x => x);
+        rdeFillSelect('#rdeApprovalBy', L.approvedBy, x => x.name, x => x.name, '');
+        $('#rdeApprovalBy option[value="0"]').val('');
+
+        $('#rdeFromDate').val(d.rateDate);
+        $('#rdeThroughDate').val(d.rateDate);
+        $('#rdeAdults').val(d.adults); $('#rdeChild').val(d.child); $('#rdeChild1').val(d.child1); $('#rdeChild2').val(d.child2);
+        $('#rdeRoomType').val(String(d.roomTypeID || 0));
+        $('#rdeRTC').val(String(d.rtcID || 0));
+        $('#rdeRoomNo').val(d.roomNo);
+        $('#rdeRateCode').val(d.rateCode);
+        if (d.currency && !$('#rdeCurrency option[value="' + d.currency + '"]').length)
+            $('#rdeCurrency').append($('<option>').val(d.currency).text(d.currency));
+        $('#rdeCurrency').val(d.currency);
+        $('#rdeDiscRate').val(d.discRate);
+        $('#rdeDiscAmount').val(rdeFmt(d.discAmount, d.currency));
+        $('#rdeDiscReason').val(d.discReason);
+        $('#rdeAllotment').val(d.allotment);
+        $('#rdeAllotmentName').text(d.allotment ? d.allotmentName : '...');
+        $('#rdeMarket').val(String(d.marketID || 0)); rdeShowName('#rdeMarket', L.markets, '#rdeMarketName');
+        $('#rdeSource').val(String(d.sourceID || 0)); rdeShowName('#rdeSource', L.sources, '#rdeSourceName');
+        $('#rdeFixedRate').prop('checked', !!d.fixedRate);
+        $('#rdeRateDis').val(rdeFmt(d.rateDis, d.currency));
+        $('#rdeRateNetDis').val(rdeFmt(d.rateNetDis, d.currency));
+        rdeSetRate(d.rate, d.rateNet);
+
+        // Bật/tắt như WinForm LoadInfoSearch
+        $('#modalRateDailyElement').find('input, select, textarea').not('#rdeFromDate, #rdeRoomNo, #rdeRateDis, #rdeRateNetDis, #rdeAllotment').prop('disabled', false);
+        $('#rdeBtnOK').prop('disabled', false);
+        const rateLocked = d.fixedRate || (d.rateCodeID > 0 && !d.rateCodeModify);
+        $('#rdeRate, #rdeRateNet').prop('disabled', rateLocked);
+        if (d.rateCodeID > 0 && !d.rateCodeModify) $('#rdeFixedRate').prop('disabled', true);
+        if (d.packageIncludeRate) $('#rdeCurrency').prop('disabled', true);
+        // Approval chỉ dùng khi RTC khác Room Type
+        if (Number(d.roomTypeID) !== Number(d.rtcID)) {
+            $('#rdeApprovalBy').val(d.upgradeBy || '');
+            if (d.upgradeBy && !$('#rdeApprovalBy').val())
+                $('#rdeApprovalBy').append($('<option>').val(d.upgradeBy).text(d.upgradeBy)).val(d.upgradeBy);
+            $('#rdeApprovalWhy').val(d.upgradeWhy);
+        } else {
+            $('#rdeApprovalBy').val(''); $('#rdeApprovalWhy').val('');
+            $('#rdeApprovalBy, #rdeApprovalWhy').prop('disabled', true);
+        }
+        // Ngày trước business date: chỉ xem
+        if (d.isPastDate) {
+            $('#rdeBtnOK').prop('disabled', true);
+            $('#rdeRate, #rdeRateNet, #rdeAdults, #rdeChild, #rdeChild1, #rdeChild2, #rdeCurrency, #rdeDiscRate, #rdeDiscAmount').prop('disabled', true);
+        }
+    }
+
+    function rdeShowName(sel, list, target) {
+        const id = Number($(sel).val()) || 0;
+        const it = (list || []).find(x => Number(x.id) === id);
+        $(target).text(it ? it.name : '...');
+    }
+
+    // Màu giống WinForm: ô đang nhập (++ hoặc net) chữ xanh đậm, ô còn lại chữ xám
+    function rdeSetRate(rate, rateNet) {
+        $('#rdeRate').val(rdeFmt(rate, $('#rdeCurrency').val()));
+        $('#rdeRateNet').val(rdeFmt(rateNet, $('#rdeCurrency').val()));
+        const inc = !!(_rde && _rde.taxInclude);
+        $('#rdeRate').toggleClass('rde-main', !inc).toggleClass('rde-sub', inc);
+        $('#rdeRateNet').toggleClass('rde-main', inc).toggleClass('rde-sub', !inc);
+    }
+
+    // WinForm BindInforAfter
+    function rdeBind() {
+        if (!_rde) return Promise.resolve();
+        return new Promise(function (resolve) {
+            $.ajax({
+                url: '/Reservation/CalcRateDailyAmount',
+                type: 'GET',
+                data: { transactionCode: _rde.transactionCode || '', rate: rdeNum('#rdeRate'), rateNet: rdeNum('#rdeRateNet'), taxInclude: !!_rde.taxInclude },
+                success: function (r) { if (r && r.code === 0) rdeSetRate(r.rate, r.rateNet); resolve(); },
+                error: function () { resolve(); }
+            });
+        });
+    }
+
+    $(document).off('.rde')
+        // Gõ vào Rate (++) → tính từ trước thuế; gõ vào Net → tính từ sau thuế
+        .on('keydown.rde', '#rdeRate', function (e) { if (e.key !== 'Tab') _rde.taxInclude = false; if (e.key === 'Enter') { e.preventDefault(); rdeBind(); } })
+        .on('keydown.rde', '#rdeRateNet', function (e) { if (e.key !== 'Tab') _rde.taxInclude = true; if (e.key === 'Enter') { e.preventDefault(); rdeBind(); } })
+        .on('blur.rde', '#rdeRate', function () { if (_rde && !_rde.taxInclude) rdeBind(); })
+        .on('blur.rde', '#rdeRateNet', function () { if (_rde && _rde.taxInclude) rdeBind(); })
+        .on('input.rde', '.rde-int', function () { this.value = this.value.replace(/[^0-9]/g, ''); })
+        .on('change.rde', '#rdeMarket', function () { rdeShowName('#rdeMarket', _rde.lists.markets, '#rdeMarketName'); })
+        .on('change.rde', '#rdeSource', function () { rdeShowName('#rdeSource', _rde.lists.sources, '#rdeSourceName'); })
+        // Room Type: RTC theo Room Type, bỏ phòng đã gán (WinForm btnRoomType)
+        .on('change.rde', '#rdeRoomType', function () {
+            $('#rdeRTC').val($(this).val());
+            $('#rdeRoomNo').val(''); _rde.roomID = 0;
+            $('#rdeApprovalBy, #rdeApprovalWhy').prop('disabled', false);
+        })
+        .on('change.rde', '#rdeRTC', function () { $('#rdeApprovalBy, #rdeApprovalWhy').prop('disabled', false); })
+        // Currency: đổi Transaction Code theo loại tiền rồi tính lại
+        .on('change.rde', '#rdeCurrency', function () {
+            const c = $(this).val();
+            if (c === 'USD') _rde.transactionCode = _rde.lists.roomChargeUSD || _rde.transactionCode;
+            else if (c === 'VND') _rde.transactionCode = _rde.lists.roomChargeVND || _rde.transactionCode;
+            rdeBind();
+        })
+        // Fixed Rate (WinForm chkFixedRate_Click)
+        .on('click.rde', '#rdeFixedRate', function () {
+            if (this.checked) { $('#rdeRate, #rdeRateNet').prop('disabled', true); return; }
+            const by = String(_rde.fixedRateByUser || '');
+            if (!_rde.fixedRate || !by || by === rdeUser().name) {
+                $('#rdeRate, #rdeRateNet').prop('disabled', false);
+            } else {
+                this.checked = true;
+                showToast('Warning', 'Fixed rate was set by ' + by + '. You can not unlock it.', false);
+            }
+        })
+        // Rate Code: Enter → lấy giá theo rate code (WinForm txtRateCode_KeyDown)
+        .on('keydown.rde', '#rdeRateCode', function (e) {
+            if (e.key !== 'Enter') return;
+            e.preventDefault();
+            const code = $(this).val().trim();
+            if (!code) { _rde.rateCodeID = 0; if (!$('#rdeFixedRate').is(':checked')) $('#rdeRate, #rdeRateNet').prop('disabled', false); return; }
+            $.ajax({
+                url: '/Reservation/LoadRateDailyRateCode',
+                type: 'GET',
+                data: {
+                    rateCode: code, rtcID: Number($('#rdeRTC').val()) || 0, currency: $('#rdeCurrency').val(), packageID: _rde.packageID || 0,
+                    fromDate: $('#rdeFromDate').val(), throughDate: $('#rdeThroughDate').val(),
+                    adults: rdeNum('#rdeAdults'), child: rdeNum('#rdeChild'), child1: rdeNum('#rdeChild1'), child2: rdeNum('#rdeChild2')
+                },
+                success: function (r) {
+                    if (!r) return;
+                    if (r.code === 2) { showToast('Warning', r.msg, false); $('#rdeRateCode').focus(); return; }
+                    if (r.code !== 0) { showToast('Warning', r.msg, false); $('#rdeRateCode').val(''); _rde.rateCodeID = 0; return; }
+                    _rde.rateCodeID = r.rateCodeID;
+                    $('#rdeRateCode').val(code.toUpperCase());
+                    if (r.noRate) return;
+                    _rde.transactionCode = r.transactionCode; _rde.taxInclude = true;
+                    rdeSetRate(r.rate, r.rateNet);
+                    $('#rdeRate, #rdeRateNet, #rdeFixedRate').prop('disabled', !r.isModify);
+                    $('#rdeCurrency').prop('disabled', true);
+                }
+            });
+        });
+
+    // WinForm _Alert: cảnh báo khi số tiền có vẻ nhập sai loại tiền
+    async function rdeConfirmAmount() {
+        const cur = $('#rdeCurrency').val();
+        const a = _rde.taxInclude ? rdeNum('#rdeRateNet') : rdeNum('#rdeRate');
+        if (a === 0) return true;
+        if ((cur === 'VND' && a <= 5000) || (cur !== 'VND' && a >= 5000)) {
+            const r = await Swal.fire({
+                title: 'Confirm', icon: 'question',
+                text: 'Are you sure you want update room rate with rate: ' + a + ' ' + cur + ' ?',
+                showCancelButton: true, confirmButtonText: 'Yes', cancelButtonText: 'No'
+            });
+            return r.isConfirmed;
+        }
+        return true;
+    }
+
+    async function saveRateDailyElement() {
+        if (!_rde || _rde.isPastDate) return;
+        const from = $('#rdeFromDate').val(), through = $('#rdeThroughDate').val();
+        // WinForm CheckUpdate
+        let msg = '';
+        if (!through || through < from) msg += 'Update Through >= Reservation Date\n';
+        const lastNight = moment(_rde.departureDate).subtract(1, 'days').format('YYYY-MM-DD');
+        if (through && through > lastNight) msg += 'Update Through < Departure Date\n';
+        if (msg) { showToast('Warning', msg.trim().replace(/\n/g, ' '), false); return; }
+
+        if (!(await rdeConfirmAmount())) return;
+        const u = rdeUser();
+        const fd = new FormData();
+        const add = (k, v) => fd.append(k, v == null ? '' : v);
+        add('reservationID', _rde.reservationID);
+        add('reservationRateID', _rde.reservationRateID);
+        add('isFirstDate', _rde.isFirstDate);
+        add('fromDate', from); add('throughDate', through);
+        add('adults', rdeNum('#rdeAdults')); add('child', rdeNum('#rdeChild')); add('child1', rdeNum('#rdeChild1')); add('child2', rdeNum('#rdeChild2'));
+        add('roomTypeID', Number($('#rdeRoomType').val()) || 0);
+        add('rtcID', Number($('#rdeRTC').val()) || 0);
+        add('roomID', _rde.roomID || 0);
+        add('rateCode', $('#rdeRateCode').val().trim());
+        add('rate', rdeNum('#rdeRate')); add('rateNet', rdeNum('#rdeRateNet'));
+        add('taxInclude', !!_rde.taxInclude);
+        add('transactionCode', _rde.transactionCode || '');
+        add('currency', $('#rdeCurrency').val());
+        add('discRate', rdeNum('#rdeDiscRate')); add('discAmount', rdeNum('#rdeDiscAmount'));
+        add('discReason', $('#rdeDiscReason').val());
+        add('fixedRate', $('#rdeFixedRate').is(':checked'));
+        add('allotmentID', _rde.allotmentID || 0);
+        add('marketID', Number($('#rdeMarket').val()) || 0);
+        add('sourceID', Number($('#rdeSource').val()) || 0);
+        add('approvalBy', $('#rdeApprovalBy').val() || '');
+        add('approvalWhy', $('#rdeApprovalWhy').val());
+        add('packageID', _rde.packageID || 0);
+        add('userID', u.id); add('userName', u.name);
+
+        $('#rdeBtnOK').prop('disabled', true);
+        $.ajax({
+            url: '/Reservation/SaveRateDailyElement',
+            type: 'POST',
+            data: fd, processData: false, contentType: false,
+            success: function (r) {
+                if (r && r.code === 0) {
+                    showToast('Success', r.msg, true);
+                    _mrcChanged = true;
+                    const updatedMain = _rde.isFirstDate || _rde.rateDate === _rde.businessDate;
+                    closeRateDailyElement();
+                    loadMultipleRateCode();
+                    if (updatedMain) rdeRefreshReservationForm(r);
+                } else {
+                    showToast('Error', (r && r.msg) || 'Save failed.', false);
+                }
+            },
+            error: function () { showToast('Error', 'Save failed.', false); },
+            complete: function () { $('#rdeBtnOK').prop('disabled', !!(_rde && _rde.isPastDate)); }
+        });
+    }
+
+    // Ngày đầu / ngày BB đã ghi vào bảng Reservation → cập nhật ô Rate, Rate Code, người trên màn Reservation
+    function rdeRefreshReservationForm(r) {
+        // Giá trị cuối cùng do server tính (theo rate code / thuế)
+        const cur = r.currency || $('#rdeCurrency').val();
+        const rate = Number(r.rate) || 0, net = Number(r.rateNet) || 0;
+        const fmt = typeof formatReservationMoney === 'function' ? formatReservationMoney : (v => rdeFmt(v, cur));
+        const nights = parseInt($('#nights').val(), 10) || 1;
+        if ($('#txtRateAmount').length) {
+            $('#txtRateAmount').val(fmt(rate));
+            $('#txtNetAmount').val(fmt(net));
+            $('#txtRateAfterDiscount').val(fmt(rate));
+            $('#txtNetAfterDiscount').val(fmt(net));
+            $('#txtTotal').val(fmt(rate * nights));
+            $('#txtTotalNet').val(fmt(net * nights));
+            $('#txtRateCode').val($('#rdeRateCode').val().trim());
+            $('#txtRateCodeID').val(r.rateCodeID || 0);
+            $('#txtRateCurrency').val(cur);
+            $('#adults').val(rdeNum('#rdeAdults')); $('#c').val(rdeNum('#rdeChild'));
+            $('#c1').val(rdeNum('#rdeChild1')); $('#c2').val(rdeNum('#rdeChild2'));
+        }
+    }
+</script>

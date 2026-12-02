@@ -60,11 +60,11 @@ namespace Profile.Services.Implements
             var dt = TextUtils.Select($@"
             SELECT TOP 1 ID FROM dbo.Reservation WITH (NOLOCK)
             WHERE ProfileIndividualID = {profileId}
-               OR ProfileAgentID = {profileId}
-               OR ProfileCompanyID = {profileId}
-               OR ProfileContactID = {profileId}
-               OR ProfileGroupID = {profileId}
-               OR ProfileSourceID = {profileId}");
+            OR ProfileAgentID = {profileId}
+            OR ProfileCompanyID = {profileId}
+            OR ProfileContactID = {profileId}
+            OR ProfileGroupID = {profileId}
+            OR ProfileSourceID = {profileId}");
             return dt.Rows.Count > 0;
         }
 

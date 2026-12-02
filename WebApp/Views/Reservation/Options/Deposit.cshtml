@@ -9,7 +9,7 @@
                 <div class="search-filter">
                     <div>
                         <button class="mui-button mui-button-new" onclick="openModalDepositRequest();">Request</button>
-                        <button class="mui-button mui-button-edit"> Edit</button>
+                        <button class="mui-button mui-button-edit" onclick="editSelectedDepositRequest();"> Edit</button>
                         <button class="mui-button mui-button-delete" onclick="deleteSelectedDepositRequest();"> Delete</button>
                         <button class="mui-button mui-button-save" onclick="openModalDepositPayment();">
                             Payment</button>
@@ -403,7 +403,7 @@
 
             dataSource: processed, allowColumnResizing: true,
             columns: [
-                { dataField: "rsqID", caption: "ID", visible: false },
+                { dataField: "resqID", caption: "ID", visible: false },
                 { dataField: "type", caption: "Type" },
                 { dataField: "request", caption: "Request", dataType: "number", format: { type: "fixedPoint", precision: 0 } },
                 {
@@ -509,6 +509,8 @@
         });
     }
     function openModalDepositRequest() {
+        editingDepositRsqID = 0;
+        $('#depositModalLabel').text('Deposit Request');
         $('#typeDepositRequest').prop('disabled', false);
         $('#ruleDepositRequest').prop('disabled', false);
         $('#descriptionDepositRequest').prop('disabled', true);
@@ -533,6 +535,8 @@
     }
     function closeDepositRequest() {
         clearDepositRequest();
+        editingDepositRsqID = 0;
+        $('#depositModalLabel').text('Deposit Request');
         $('#modalDepositRequest').modal('hide');
     }
     function clearDepositRequest() {
@@ -558,6 +562,8 @@
     }
 
     function getDepositRule() {
+        // Trả về Promise: xong khi danh sách rule đã nạp vào ô chọn (Edit cần chờ để chọn đúng rule)
+        return new Promise(function (resolveRule) {
         $.ajax({
             url: '/Reservation/GetDepositRule',
             type: 'get',
@@ -596,14 +602,67 @@
                     }
 
                 });
+                resolveRule();
 
             },
             error: function (xhr, statusText, err) {
+                resolveRule();
                 if (xhr.status == 401) {
                     sessionTimeout();
                 }
             }
         });
+        });
+    }
+
+    // Edit: chỉ sửa được khi request chưa thanh toán lần nào (Paid = 0)
+    var editingDepositRsqID = 0;
+    async function editSelectedDepositRequest() {
+        const grid = $("#gridContainerDepositRequest").dxDataGrid("instance");
+        const row = grid ? grid.getSelectedRowsData()[0] : null;
+        const reqId = row ? parseInt(row.resqID || row.rsqID || row.ResqID, 10) || 0 : 0;
+        if (!row || !reqId) {
+            showToast('Warning', 'Please select a request row to edit.', false);
+            return;
+        }
+        if ((parseLocalizedNumber(row.paidAmount) || 0) !== 0) {
+            showToast('Warning', 'Cannot edit: this request already has paid amount.', false);
+            return;
+        }
+        if (!(reservationStatus == 0 || reservationStatus == 5)) {
+            showToast("Warning", "Please choose booking has status Reservation or Due In", false);
+            return;
+        }
+        let r;
+        try {
+            r = await $.ajax({ url: '/Reservation/GetDepositRequestForEdit', type: 'GET', data: { id: reqId } });
+        } catch (e) { r = null; }
+        if (!r || r.code !== 0) { showToast('Error', (r && r.msg) || 'Cannot load deposit request.', false); return; }
+        if ((Number(r.paidAmount) || 0) !== 0) {
+            showToast('Warning', 'Cannot edit: this request already has paid amount.', false);
+            return;
+        }
+
+        clearDepositRequest();
+        await getDepositRule();
+        editingDepositRsqID = r.id;
+        $('#depositModalLabel').text('Deposit Request - Edit');
+        $('#typeDepositRequest').val(String(r.chargeType));
+        // Chọn rule không chạy lại tính tiền theo rule (giữ số tiền đã lưu)
+        const ruleEl = document.getElementById('ruleDepositRequest');
+        const ruleVal = String(r.depositRuleID || 0);
+        if (ruleEl && ruleEl.tomselect) ruleEl.tomselect.setValue(ruleVal, true);
+        else $('#ruleDepositRequest').val(ruleVal);
+        $('#descriptionDepositRequest').val(row.comment || '');
+        $('#amountDepositRequest').val(formatDepositMoney(r.amount));
+        if (typeof UI !== 'undefined' && UI.setHiddenDate) UI.setHiddenDate('dueDateDepositRequest', r.dueDate);
+        $('#currencyDepositRequest').val(r.currencyID || 'VND');
+        // Theo rule: có rule thì số tiền / ngày do rule quyết định (giống lúc tạo)
+        if (Number(r.depositRuleID) > 0) {
+            $('#amountDepositRequest').prop('disabled', true);
+            $('[data-date-input][data-name="dueDateDepositRequest"] .date-ui, input[name="dueDateDepositRequest"]').prop('disabled', true);
+        }
+        $('#modalDepositRequest').modal('show');
     }
     
     function getDepositRuleByID(id) {
@@ -683,6 +742,7 @@
         formData.append('amount', parseLocalizedNumber($('#amountDepositRequest').val()).toString());
         formData.append('curencyID', $('#currencyDepositRequest').val());
         formData.append('requestType', 1);
+        formData.append('rsqID', editingDepositRsqID || 0);
 
         formData.append('userID', userID);
 
@@ -695,6 +755,9 @@
             data: formData,
             success: function (data) {
                 if (data.code == 0) {
+                    // Lưu xong: đóng popup Deposit Request + clear input
+                    closeDepositRequest();
+                    showToast("Success", "Saved successfully.", true);
                     GetDepositRequestByReservationID(idReservation);
                 } else {
                     showToast('Error', data.msg, false);
@@ -764,7 +827,7 @@
 
     }
     function clearDepositPayment() {
-        $('#transactionDepositPayment').val(0);
+        document.querySelectorAll('[id="transactionDepositPayment"]').forEach(function (el) { if (el.tomselect) el.tomselect.clear(true); else el.value = ""; });
         $('#amountDepositPayment').val('');
         $('#referenceDepositPayment').val('');
         $('#supplementDepositPayment').val('');
@@ -781,14 +844,17 @@
             crossDomain: false,
             headers: { "X-CSRF-TOKEN-HEADERNAME": jQuery("input[name='__RequestVerificationToken']").val() },
             success: function (result) {
-                $('#transactionDepositPayment').empty();
-                var html = `<option value='0'></option>`;
-                if (result.length > 0) {
-                    for (var i = 0; i < result.length; i++) {
-                        html += `<option value='${result[i].id}'>${result[i].description}</option>`
-                    }
-                }
-                $('#transactionDepositPayment').append(html);
+                // Trans Type dùng TomSelect: danh sách luôn thả xuống dưới ô chọn
+                const items = (Array.isArray(result) ? result : []).map(r => ({ value: String(r.id), text: r.description }));
+                initTomSelect('[id="transactionDepositPayment"]', { placeholder: "" });
+                document.querySelectorAll('[id="transactionDepositPayment"]').forEach(function (el) {
+                    const ts = el.tomselect;
+                    if (!ts) return;
+                    ts.clear(true);
+                    ts.clearOptions();
+                    ts.addOptions(items);
+                    ts.refreshOptions(false);
+                });
             },
             error: function (xhr, statusText, err) {
                 if (xhr.status == 401) {
@@ -811,7 +877,7 @@
             return;
         }
 
-        const transCode = $('#transactionDepositPayment').val();
+        const transCode = $('#modalDepositPayment.show #transactionDepositPayment').val() || $('#transactionDepositPayment').val();
         if (!transCode || transCode === '0') {
             showToast('Warning', 'Please select transaction type.', false);
             return;
@@ -933,18 +999,17 @@
             return;
         }
         const row = grid.getSelectedRowsData()[0];
-        if (!row || !row.rsqID) {
+        const reqId = row ? (row.resqID || row.rsqID || row.ResqID) : 0;
+        if (!row || !reqId) {
             showToast('Warning', 'Please select a request row to delete.', false);
             return;
         }
-        const id = parseInt(row.rsqID, 10) || 0;
+        const id = parseInt(reqId, 10) || 0;
         if (!id) {
             showToast('Warning', 'Invalid request id.', false);
             return;
         }
-        if (!confirm('Delete selected deposit request?')) return;
-
-        $.ajax({
+        const doDelete = function () { $.ajax({
             url: '/Reservation/DeleteDepositRequest',
             type: 'POST',
             dataType: 'json',
@@ -962,6 +1027,10 @@
                 const msg = xhr?.responseJSON?.msg || xhr?.responseJSON?.message || xhr?.statusText || 'Delete failed.';
                 showToast('Error', msg, false);
             }
-        });
+        }); };
+        if (typeof Swal !== "undefined") {
+            Swal.fire({ title: "Delete selected deposit request?", icon: "question", showCancelButton: true, confirmButtonText: "Yes", cancelButtonText: "No" })
+                .then(r => { if (r.isConfirmed) doDelete(); });
+        } else if (confirm("Delete selected deposit request?")) doDelete();
     }
 </script>

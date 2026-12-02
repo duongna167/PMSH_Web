@@ -2,6 +2,10 @@
     Layout = null;
 }
 
+<style>
+    /* Cột Num of Room / Rate Code nhập được: nền vàng nhạt */
+    #ngrRes_gridContainerRoom td.ngr-input-col { background: #fff8db; cursor: text; }
+</style>
 <div class="modal fade" id="ngrRes_mainModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static" data-bs-keyboard="false">
     <div class="modal-dialog modal-4by3 modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content">
@@ -255,11 +259,8 @@
             $(ngrRes_selectors.modal)
                 .off("shown.bs.modal.ngrRes")
                 .on("shown.bs.modal.ngrRes", function () {
-                    if (!ngrRes_gridInstance) {
-                        searchRoomAvailable();
-                    } else {
-                        ngrRes_gridInstance.updateDimensions();
-                    }
+                    // Vào chức năng là hiện ngay bảng phòng trống (Book from: Availability) theo Arrival/Departure
+                    searchRoomAvailable();
                 });
 
             $(ngrRes_selectors.modal)
@@ -269,7 +270,9 @@
                 });
         }
 
-        function open() {
+        async function open() {
+            // Chờ business date tải xong, nếu không Arrival/Departure rỗng → bảng phòng trống không có dữ liệu
+            try { if (window.businessDateReady) await window.businessDateReady; } catch (e) { }
             init();
             refresh();
 
@@ -432,7 +435,11 @@
                     dataField: "NumofRoom",
                     caption: "Num of Room",
                     alignment: "right",
-                    width: 110
+                    width: 110,
+                    dataType: "number",
+                    editorOptions: { min: 0, format: "#0" },
+                    // Cột cần nhập: tô nền vàng nhạt để người dùng biết gõ số phòng vào đây
+                    cssClass: "ngr-input-col"
                 }
             ];
 
@@ -500,9 +507,30 @@
                 const firstName = nameTokens[0];
                 const middleName = nameTokens.slice(1).join(" ");
 
-                if (typeof CreateProfile === "function") {
-                    CreateProfile(input, lastName, firstName, middleName);
-                }
+                // Tạo profile mới và gán ID vào ô Name của màn này (hàm CreateProfile dùng chung gán vào ô khác)
+                const fd = new FormData();
+                let uid = 0;
+                try { uid = JSON.parse(localStorage.getItem("userID")) || 0; } catch (e) { }
+                fd.append("AccountIndividual", input);
+                fd.append("LastNameIndivdual", lastName);
+                fd.append("FirstNameIndividual", firstName);
+                fd.append("MiddleNameIndividual", middleName);
+                fd.append("userID", uid);
+                $.ajax({
+                    url: "/Profile/SaveProfileInReservation",
+                    type: "POST",
+                    processData: false,
+                    contentType: false,
+                    data: fd,
+                    success: function (data) {
+                        if (data && data.code == 0) {
+                            $(ngrRes_selectors.profileId).val(data.id);
+                            $(ngrRes_selectors.nameText).data("picked", input);
+                        } else {
+                            showToast("Error", (data && data.msg) || "Cannot create profile.", false);
+                        }
+                    }
+                });
             } else {
                 $(ngrRes_selectors.errorMessage).removeClass("d-none");
                 $(ngrRes_selectors.nameText).removeClass("is-valid").addClass("is-invalid");
@@ -572,7 +600,7 @@
             }
         }
 
-        function saveGroupReservation() {
+        async function saveGroupReservation() {
             const grid = $(ngrRes_selectors.grid).dxDataGrid("instance");
             if (!grid) {
                 showToast("Error", "No room data available to save.", false);
@@ -581,7 +609,21 @@
 
             const userName = JSON.parse(localStorage.getItem("Loginname"));
             const userID = JSON.parse(localStorage.getItem("userID"));
-            const gridData = grid.getVisibleRows().map(function (r) { return r.data; });
+
+            // Ô đang gõ dở (Num of Room / Rate Code) phải được ghi vào lưới trước khi lấy dữ liệu
+            try { await grid.closeEditCell(); } catch (e) { }
+            try { if (grid.hasEditData()) await grid.saveEditData(); } catch (e) { }
+
+            // Lấy toàn bộ dòng (không chỉ trang đang xem)
+            const allRows = (grid.option("dataSource") || []);
+            const gridData = (Array.isArray(allRows) ? allRows : grid.getVisibleRows().map(function (r) { return r.data; }))
+                .filter(function (r) { return r && r.rowType !== "header"; });
+
+            if (!gridData.some(function (r) { return (parseInt(r.NumofRoom, 10) || 0) > 0; })) {
+                showToast("Warning", "Please enter Num of Room for at least one room type.", false);
+                return;
+            }
+            $(ngrRes_selectors.btnSave).prop("disabled", true);
 
             const formData = new FormData();
             formData.append("lastName", $(ngrRes_selectors.nameText).val());
@@ -607,12 +649,17 @@
                 data: formData,
                 success: function (data) {
                     if (data.code === 0) {
+                        showToast("Success", data.msg, true);
+                        close();
                     } else {
                         showToast("Error", data.msg, false);
                     }
                 },
                 error: function () {
                     showToast("Error", "An error occurred while saving the group booking.", false);
+                },
+                complete: function () {
+                    $(ngrRes_selectors.btnSave).prop("disabled", false);
                 }
             });
         }

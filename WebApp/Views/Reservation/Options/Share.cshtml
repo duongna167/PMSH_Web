@@ -16,6 +16,10 @@
             </div>
             <div class="modal-body">
                 <div class="py-2">
+                    <button type="button" class="mui-button mui-button-new" onclick="shareRateAction(1)">Entire</button>
+                    <button type="button" class="mui-button mui-button-new" onclick="shareRateAction(2)">Split</button>
+                    <button type="button" class="mui-button mui-button-new" onclick="openShareCombine()">Combine</button>
+                    <button type="button" class="mui-button mui-button-new" onclick="shareBreak()">Break Shr</button>
                     <button type="button" class="mui-button mui-button-search" onclick="openShareReservation()">Resv</button>
                     <button type="button" class="mui-button mui-button-new" onclick="closeModalShare()">OK</button>
                     <button type="button" class="mui-button mui-button-close" onclick="closeModalShare()">Close</button>
@@ -36,7 +40,143 @@
         </div>
     </div>
 </div>
+<!-- Share Combine (WinForm frmShareCombine) -->
+<style>
+    #modalShareCombine .modal-dialog { max-width: 460px; }
+    #modalShareCombine .shc-form { display: grid; grid-template-columns: 120px 1fr; gap: 8px 10px; align-items: center; padding: 10px 6px; }
+    #modalShareCombine .shc-form > label { margin: 0; text-align: right; white-space: nowrap; }
+    #modalShareCombine .shc-form input[type=text], #modalShareCombine .shc-form select { height: 28px; font-size: 13px; padding: 2px 8px; }
+    #modalShareCombine .shc-num { width: 52px; text-align: right; }
+    #modalShareCombine .shc-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    #modalShareCombine .shc-hint { grid-column: 2; font-size: 11px; color: #6c757d; margin-top: -4px; }
+</style>
+<div class="modal fade" id="modalShareCombine" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1" aria-labelledby="shareCombineTitle" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header"><h5 class="modal-title" id="shareCombineTitle">Share Combine</h5></div>
+            <div class="modal-body">
+                <div>
+                    <button type="button" class="mui-button mui-button-new" onclick="saveShareCombine()">OK</button>
+                    <button type="button" class="mui-button mui-button-close" onclick="$('#modalShareCombine').modal('hide')">Close</button>
+                </div>
+                <div class="shc-form">
+                    <label>From</label>
+                    <div class="shc-row">
+                        <label class="m-0"><input type="radio" name="shcFrom" value="profile" checked> Profile</label>
+                        <label class="m-0 ms-3"><input type="radio" name="shcFrom" value="reservation"> Reservation</label>
+                    </div>
+
+                    <label for="shcName">Name</label>
+                    <div class="shc-row">
+                        <input type="hidden" id="shcProfileID" value="0">
+                        <input type="hidden" id="shcFromReservationID" value="0">
+                        <input type="text" id="shcName" class="form-control form-control-sm" style="flex:1" autocomplete="off">
+                        <button type="button" class="btn btn-sm btn-outline-secondary" onclick="shcPickName()">...</button>
+                    </div>
+                    <div class="shc-hint">Input Name: eg. LastName MiddleName, FirstName, Mr.</div>
+
+                    <label for="shcAdults">Adults</label>
+                    <div class="shc-row"><input type="text" id="shcAdults" class="form-control form-control-sm shc-num" value="0"></div>
+
+                    <label for="shcChild">Child</label>
+                    <div class="shc-row">
+                        <input type="text" id="shcChild" class="form-control form-control-sm shc-num" value="0">
+                        <label for="shcChild1" class="m-0 ms-2">Child1</label>
+                        <input type="text" id="shcChild1" class="form-control form-control-sm shc-num" value="0">
+                        <label for="shcChild2" class="m-0 ms-2">Child2</label>
+                        <input type="text" id="shcChild2" class="form-control form-control-sm shc-num" value="0">
+                    </div>
+
+                    <label for="shcPayment">Payment Category</label>
+                    <select id="shcPayment" class="form-select form-select-sm"></select>
+
+                    <label for="shcCreditCard">Credit Card No</label>
+                    <input type="text" id="shcCreditCard" class="form-control form-control-sm">
+
+                    <label for="shcExpiration">Expiration Date</label>
+                    <input type="date" id="shcExpiration" class="form-control form-control-sm" disabled>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
 <script>
+    // ===== Combine (WinForm frmShare.btnCombine_Click → frmShareCombine) =====
+    function openShareCombine() {
+        var g = $("#gridContainerReservationDetail").dxDataGrid('instance');
+        if (!g || g.totalCount() <= 0 || !shareCurrentID) { showToast('Warning', 'Please choose booking', false); return; }
+        $('input[name="shcFrom"][value="profile"]').prop('checked', true);
+        $('#shcProfileID, #shcFromReservationID').val(0);
+        $('#shcName, #shcCreditCard, #shcExpiration').val('');
+        $('#shcAdults, #shcChild, #shcChild1, #shcChild2').val('0');
+        $('#shcExpiration').prop('disabled', true);
+        $('#shcName').removeData('picked');
+        $.get('/Reservation/GetTransactionPayment', { profileID: 0 }, function (list) {
+            var html = '<option value=""></option>';
+            (Array.isArray(list) ? list : []).forEach(function (t) {
+                var code = t.code || t.Code || '', des = t.description || t.Description || '';
+                html += '<option value="' + $('<div>').text(code).html() + '">' + $('<div>').text(code + ' - ' + des).html() + '</option>';
+            });
+            $('#shcPayment').html(html);
+        });
+        var el = document.getElementById('modalShareCombine');
+        if (el && el.parentElement !== document.body) document.body.appendChild(el);
+        $('#modalShareCombine').modal('show');
+    }
+    $(document).off('input.shc', '#shcCreditCard').on('input.shc', '#shcCreditCard', function () {
+        $('#shcExpiration').prop('disabled', $.trim(this.value) === '');
+    });
+    // Sửa tên sau khi đã chọn Profile → coi như nhập tên mới (tạo Profile mới như WinForm)
+    $(document).off('input.shc', '#shcName').on('input.shc', '#shcName', function () {
+        if ($(this).val() !== ($(this).data('picked') || '')) $('#shcProfileID').val(0);
+    });
+    $(document).off('input.shc', '#shcAdults, #shcChild, #shcChild1, #shcChild2')
+        .on('input.shc', '#shcAdults, #shcChild, #shcChild1, #shcChild2', function () { this.value = this.value.replace(/\D/g, ''); });
+    $(document).off('change.shc', 'input[name="shcFrom"]').on('change.shc', 'input[name="shcFrom"]', function () {
+        $('#shcProfileID, #shcFromReservationID').val(0);
+        $('#shcName').val('').removeData('picked');
+    });
+    function shcPickName() {
+        var from = $('input[name="shcFrom"]:checked').val();
+        if (from === 'profile') {
+            if (typeof openProSearch !== 'function') return;
+            openProSearch(function (p) {
+                if (!p) return;
+                var acc = p.account || p.Account || '';
+                $('#shcProfileID').val(p.id || p.ID || 0);
+                $('#shcName').val(acc).data('picked', acc);
+            });
+        } else {
+            // Chọn booking có sẵn: cần form WinForm frmShareCombineReservation
+            showToast('Warning', 'Combine from Reservation is not available on web yet.', false);
+        }
+    }
+    function saveShareCombine() {
+        var from = $('input[name="shcFrom"]:checked').val();
+        if ($.trim($('#shcName').val()) === '') { showToast('Warning', 'Choose first Guest', false); return; }
+        var data = {
+            reservationID: shareCurrentID,
+            from: from,
+            profileID: $('#shcProfileID').val() || 0,
+            name: $('#shcName').val(),
+            adults: $('#shcAdults').val() || 0,
+            child: $('#shcChild').val() || 0,
+            child1: $('#shcChild1').val() || 0,
+            child2: $('#shcChild2').val() || 0,
+            fromReservationID: $('#shcFromReservationID').val() || 0,
+            userID: JSON.parse(localStorage.getItem('userID') || '0'),
+            userName: JSON.parse(localStorage.getItem('Loginname') || '""')
+        };
+        $.post('/Reservation/ShareCombine', data, function (r) {
+            if (r && r.code == 0) {
+                $('#modalShareCombine').modal('hide');
+                showToast('Success', 'Successfully', true);
+                searchShare(shareRootID);
+                if (typeof searchReservation === 'function') searchReservation();
+            } else showToast('Warning', (r && r.msg) || 'Error', false);
+        });
+    }
+
     function openModalShare() {
         if (idReservation === 0) {
             showToast('Warning', 'Please choose booking', false);
@@ -49,12 +189,16 @@
     function closeModalShare() {
         $('#modalShare').modal('hide');
     }
-    function searchShare() {
+    // Booking đang thao tác trong popup Share (WinForm: đổi theo dòng chọn ở Share Reservation Details)
+    var shareCurrentID = 0;
+    var shareRootID = 0;
+    function searchShare(rootId) {
+        shareRootID = rootId || idReservation;
         $.ajax({
             url: '/Reservation/SearchShare',
             type: 'get',
             dataType: 'json',
-            data: { reservationID: idReservation },
+            data: { reservationID: shareRootID },
             crossDomain: false,
             headers: { "X-CSRF-TOKEN-HEADERNAME": jQuery("input[name='__RequestVerificationToken']").val() },
             success: function (result) {
@@ -128,7 +272,81 @@
             { dataField: 'RateCode', caption: 'Rate Code', width: 120 },
             { dataField: 'Rate', caption: 'Rate', width: 130, alignment: 'right', calculateCellValue: function (r) { return shareMoney(r.Rate); } },
             { dataField: 'CurrencyID', caption: 'Currency', width: 90 }
-        ], { keyExpr: 'ID', onRowDblClick: function () { openShareReservation(); } }));
+        ], {
+            keyExpr: 'ID',
+            onRowDblClick: function () { openShareReservation(); },
+            // Chọn khách → cập nhật tiêu đề + Nightly Rate Details của khách đó (như WinForm grdShareDetail_CellClick)
+            onSelectionChanged: function (e) {
+                var row = e.selectedRowsData[0];
+                if (!row) return;
+                shareCurrentID = parseInt(row.ID, 10) || 0;
+                $('#shareModalTitle').text('Share Confirmation No:' + (row.ConfirmationNo || ''));
+                loadShareRateDetail(shareCurrentID);
+            }
+        }));
+    }
+    function loadShareRateDetail(id) {
+        if (!id) return;
+        $.get('/Reservation/SearchShare', { reservationID: id }, function (r) {
+            if (r && r.code == 0) initializeDataGridShareRateDetail(r.resultRateDetail || []);
+        });
+    }
+    function shareConfirm(text, ok) {
+        if (window.Swal) {
+            Swal.fire({ icon: 'question', title: 'Confirmation', text: text, showCancelButton: true, confirmButtonText: 'Yes', cancelButtonText: 'No' })
+                .then(function (r) { if (r.isConfirmed) ok(); });
+        } else if (confirm(text)) ok();
+    }
+    // Entire (1) / Split (2) — WinForm btnEntire_Click / btnSplit_Click
+    function shareRateAction(type) {
+        if (!shareCurrentID) { showToast('Warning', 'Please choose booking', false); return; }
+        var text = type === 1 ? 'Are you sure you want to Charge full rate for this Guest?'
+                              : 'Are you sure you want to Charge all sharing guests?';
+        shareConfirm(text, function () {
+            $.post('/Reservation/ShareRateAction', { reservationID: shareCurrentID, type: type }, function (r) {
+                if (r && r.code == 0) { showToast('Success', 'Successfully', true); searchShare(shareRootID); }
+                else showToast('Warning', (r && r.msg) || 'Error', false);
+            });
+        });
+    }
+    // Break Shr — WinForm btnBreakShare_Click
+    function shareBreak() {
+        var g = $("#gridContainerReservationDetail").dxDataGrid('instance');
+        var row = g ? g.getSelectedRowsData()[0] : null;
+        if (!row) { showToast('Warning', 'Please choose booking', false); return; }
+        var rid = parseInt(row.ID, 10) || 0;
+        // Lần 1 hỏi server trạng thái: 3 = Reserved/Due In cần xác nhận; 2 = đã Check In → Room Move
+        $.post('/Reservation/BreakShare', { reservationID: rid, confirmed: false }, function (r) {
+            if (r && r.code == 3) {
+                shareConfirm('Are you sure you want to Break Share this Room?', function () {
+                    $.post('/Reservation/BreakShare', { reservationID: rid, confirmed: true }, function (r2) {
+                        if (r2 && r2.code == 0) {
+                            showToast('Success', 'Successfully', true);
+                            searchShare(shareRootID);
+                            if (typeof searchReservation === 'function') searchReservation();
+                        } else showToast('Warning', (r2 && r2.msg) || 'Error', false);
+                    });
+                });
+            } else if (r && r.code == 2) {
+                shareConfirm('if you wish to break the share. Select OK to break the share and move the guest to the new room.', function () {
+                    shareOpenRoomMove(rid);
+                });
+            } else showToast('Warning', (r && r.msg) || 'Error', false);
+        });
+    }
+    // Mở Room Move cho đúng khách: chọn dòng của khách trên lưới Search Reservation rồi mở Room Move
+    function shareOpenRoomMove(rid) {
+        var grid = $("#gridContainer").dxDataGrid('instance');
+        var items = grid ? (grid.getDataSource() ? grid.getDataSource().items() : []) : [];
+        var item = items.find(function (x) { return String(x.ID || x.id) === String(rid); });
+        if (!grid || !item || typeof openRoomMove !== 'function') {
+            showToast('Warning', 'Please select this guest in the reservation list and use Room Move.', false);
+            return;
+        }
+        grid.selectRows([grid.keyOf(item)], false).then(function () {
+            closeModalShare();
+            openRoomMove();
+        });
     }
     // Resv: mở form reservation của dòng đang chọn trong Share Reservation Details
     function openShareReservation() {

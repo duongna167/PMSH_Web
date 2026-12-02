@@ -253,10 +253,30 @@
         $('#txtRTC').val(0);
         $('#clearRoomNo').hide();
     }
+    // Popup nằm trong HTML New Reservation: mỗi lần mở booking sinh thêm bản trùng id (#modalRoom, #gridContainerSearchRoom...).
+    // Bản đang hiện và bản code đọc/đóng khác nhau → double-click không chọn được phòng, lọc Room Type không ăn.
+    // Giữ 1 bản (bản mới nhất trong form), bỏ bản cũ, đưa xuống cuối <body> để luôn nằm trên.
+    function srBringToFront() {
+        const all = Array.from(document.querySelectorAll('[id="modalRoom"]'));
+        if (!all.length) return;
+        const fresh = all.filter(el => el.parentElement !== document.body);
+        const keep = fresh.length ? fresh[fresh.length - 1] : all[all.length - 1];
+        all.forEach(el => { if (el !== keep && !el.classList.contains('show')) el.remove(); });
+        document.body.appendChild(keep);
+    }
+
     async function openModalSearchRoom() {
+        srBringToFront();
         $('#roomTypeSearch').val($('#txtRoomType').val());
-        $('#fromSearch').val($('#arrival').val());
-        $('#toSearch').val($('#departure').val());
+        // Ngày lấy theo booking, đồng bộ cả ô hiển thị
+        const arrIso = $('#arrival').val(), depIso = $('#departure').val();
+        if (typeof UI !== 'undefined' && UI.setHiddenDate) {
+            if (arrIso) UI.setHiddenDate('fromSearch', arrIso);
+            if (depIso) UI.setHiddenDate('toSearch', depIso);
+        } else {
+            $('#fromSearch').val(arrIso);
+            $('#toSearch').val(depIso);
+        }
         $('#modalRoom').modal('show');
         await getAllRooms(isInitial = true);
     }
@@ -272,6 +292,8 @@
         $('#smokingSearch').val('');
         $('#fromSearch').val('');
         $('#toSearch').val('');
-        reloadBusinessDate();
+        // Chỉ nạp lại 2 ô ngày của popup (gọi không tham số sẽ reset cả Arrival/Departure của booking)
+        reloadBusinessDate('fromSearch');
+        reloadBusinessDate('toSearch');
     }
 </script>

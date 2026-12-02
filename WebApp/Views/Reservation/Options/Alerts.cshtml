@@ -1,6 +1,14 @@
 @* modal alert*@
-<div class="modal fade modal-xl" id="modalAlerts" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1" aria-labelledby="staticBackdropLabel" aria-hidden="true">
-    <div class="modal-dialog">
+<style>
+    /* Popup Alerts: khung 4:3 (rộng 640 x cao ~480), nằm giữa màn hình */
+    #modalAlerts .modal-dialog { max-width: 640px; width: calc(100% - 32px); }
+    #modalAlerts #gridContainerAlerts { height: 360px; }
+    /* CSS chung (reservation.css) đặt mọi popup sát mép trên (margin-top 15px) → ghi đè để Alerts / New Alert nằm giữa màn hình */
+    #modalAlerts .modal-dialog.modal-dialog-centered,
+    #modalNewAlert .modal-dialog.modal-dialog-centered { margin: 1.75rem auto; min-height: calc(100% - 3.5rem); }
+</style>
+<div class="modal fade" id="modalAlerts" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1" aria-labelledby="staticBackdropLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
 
             <div class="modal-header">
@@ -24,7 +32,7 @@
 </div>
 @* Modal new alert *@
 <div class="modal fade modal" id="modalNewAlert" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1" aria-labelledby="staticBackdropLabel" aria-hidden="true">
-    <div class="modal-dialog" >
+    <div class="modal-dialog modal-dialog-centered" >
         <div class="modal-content" style="border:1px solid #bcbcbc">
 
             <div class="modal-header">
@@ -37,58 +45,55 @@
                     <button class="mui-button mui-button-save" onclick="SaveAlert();"> Save</button>
                     <button class="mui-button mui-button-close" data-bs-dismiss="modal">Close</button>
                 </div>
-                <form id="formContainer">
-                    <div class="container-fluid p-0">
-
-                        <div class="row mb-3 align-items-center">
-                            <label>Code</label>
-                            <div class="row" style="margin-left:1px;margin-right:2px;justify-content:space-between">
-                                <input id="codeAlertNew" class="col-md-10" />
-                                <button type="button" id="btnSearchAlert" onclick="openModalAlertSetUp()" class="col-md-2" data-tooltip="Search alert setup"><i class="fa-solid fa-arrow-down text-dark"></i></button>
-
-                            </div>
+                <style>
+                    /* New Alert: nhãn và ô nhập cùng một hàng */
+                    #modalNewAlert .modal-dialog { max-width: 460px; }
+                    #modalNewAlert .alert-form { display: grid; grid-template-columns: 110px 1fr; gap: 8px 10px; align-items: center; }
+                    #modalNewAlert .alert-form > label { margin: 0; text-align: right; white-space: nowrap; }
+                    #modalNewAlert .alert-form input[type=text], #modalNewAlert .alert-form input[type=number], #modalNewAlert .alert-form select { width: 100%; height: 30px; min-width: 0; }
+                    #modalNewAlert .alert-code { display: flex; gap: 4px; }
+                    #modalNewAlert .alert-code input { flex: 1 1 auto; }
+                    #modalNewAlert .alert-code button { flex: 0 0 34px; height: 30px; }
+                    #modalNewAlert .alert-form #warningDayAlert { width: 80px; text-align: right; }
+                    #modalNewAlert .alert-check { display: flex; align-items: center; gap: 8px; }
+                    #modalNewAlert .alert-check input[type=checkbox] { width: 15px; height: 15px; margin: 0; flex: 0 0 auto; cursor: pointer; }
+                    #modalNewAlert .alert-check label { margin: 0; line-height: 1; cursor: pointer; }
+                </style>
+                <form id="formContainer" onsubmit="return false;">
+                    <div class="alert-form">
+                        <label for="codeAlertNew">Code</label>
+                        <div class="alert-code">
+                            <input id="codeAlertNew" type="text" class="form-control form-control-sm" />
+                            <button type="button" id="btnSearchAlert" onclick="openModalAlertSetUp()" data-tooltip="Search alert setup"><i class="fa-solid fa-arrow-down text-dark"></i></button>
                         </div>
 
-                        <div class="row mb-3 align-items-center">
-                            <label>Area</label>
-                            <div class="row" style="margin-left:1px;margin-right:2px;justify-content:space-between">
-                                <select id="areaNewAlert">
-                                    <option value="Reservation">Reservation</option>
-                                    <option value="Check-In">Check-In</option>
-                                    <option value="Check-Out">Check-Out</option>
-                                    <option value="Billing">Billing</option>
+                        <label for="areaNewAlert">Area</label>
+                        <select id="areaNewAlert">
+                            <option value="Reservation">Reservation</option>
+                            <option value="Check-In">Check-In</option>
+                            <option value="Check-Out">Check-Out</option>
+                            <option value="Billing">Billing</option>
+                        </select>
 
-                                </select>
-                            </div>
-                        </div>
-                        <div class="mb-3 alert-check">
+                        <span></span>
+                        <div class="alert-check">
                             <input id="includeAlert" type="checkbox" />
                             <label for="includeAlert">Include Roomsharer</label>
                         </div>
-                        <div class="mb-3 alert-check">
+
+                        <span></span>
+                        <div class="alert-check">
                             <input id="activeAlert" type="checkbox" />
                             <label for="activeAlert">Is Active</label>
                         </div>
-                        <style>
-                            /* Checkbox và chữ canh giữa trên cùng một hàng */
-                            .alert-check { display: flex; align-items: center; gap: 8px; }
-                            .alert-check input[type=checkbox] { width: 15px; height: 15px; margin: 0; flex: 0 0 auto; cursor: pointer; }
-                            .alert-check label { margin: 0; line-height: 1; cursor: pointer; }
-                        </style>
-                        <div class="row mb-3 align-items-center">
-                            <label>Warning Day</label>
-                            <div class="row" style="margin-left:1px;margin-right:2px;justify-content:space-between">
-                                <input id="warningDayAlert" type="number" style="text-align:right" />
-                            </div>
-                        </div>
-                        <div class="row mb-3 align-items-center">
-                            <label>Description</label>
-                            <div class="row" style="margin-left:1px;margin-right:2px;justify-content:space-between">
-                                <input id="descriptionAlert" type="text" />
-                            </div>
-                        </div>
-                        <input type="hidden" id="alertEditID" value="0" />
+
+                        <label for="warningDayAlert">Warning Day</label>
+                        <div><input id="warningDayAlert" type="number" class="form-control form-control-sm" /></div>
+
+                        <label for="descriptionAlert">Description</label>
+                        <input id="descriptionAlert" type="text" class="form-control form-control-sm" />
                     </div>
+                    <input type="hidden" id="alertEditID" value="0" />
                 </form>
             </div>
 

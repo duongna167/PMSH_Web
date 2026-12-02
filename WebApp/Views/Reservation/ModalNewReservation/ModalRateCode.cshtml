@@ -267,15 +267,23 @@
 <script>
     async function openModalRateCode() {
         await window.initDateInputs();
-        $('#arrivalRateCode').val($('#arrival').val());
-        $('#departureRateCode').val($('#departure').val());
+        // Lấy ngày của booking (ô ngày dùng input hidden yyyy-MM-dd) → đồng bộ cả ô hiển thị
+        const arrIso = $('#arrival').val(), depIso = $('#departure').val();
+        if (typeof UI !== 'undefined' && UI.setHiddenDate) {
+            if (arrIso) UI.setHiddenDate('arrivalRateCode', arrIso);
+            if (depIso) UI.setHiddenDate('departureRateCode', depIso);
+        } else {
+            $('#arrivalRateCode').val(arrIso);
+            $('#departureRateCode').val(depIso);
+        }
         $('#adultsRateCode').val($('#adults').val());
         $('#cRateCode').val($('#c').val());
         $('#c1RateCode').val($('#c1').val());
         $('#c2RateCode').val($('#c2').val());
         $('#numRoomsRateCode').val($('#numRooms').val());
-        await ReservationRateQueryDetail(isInitial = true);
+        // Mở popup ngay, dữ liệu nạp sau (có spinner) → không phải chờ mới thấy popup
         $('#modalRateCode').modal('show');
+        await ReservationRateQueryDetail(isInitial = true);
 
     }
     function closeModalRateCode() {
@@ -303,9 +311,13 @@
                 else {
                     el.value = "";
                 }
-
-                reloadBusinessDate();        // Set Modal Title and Show
             });
+        // Trước đây gọi reloadBusinessDate() cho MỌI ô ngày trên trang, lặp theo từng ô → chậm và
+        // reset luôn Arrival/Departure của booking. Chỉ nạp lại 2 ô ngày của popup Rate Code.
+        if (typeof reloadBusinessDate === 'function') {
+            reloadBusinessDate('arrivalRateCode');
+            reloadBusinessDate('departureRateCode');
+        }
 
         // reset default values
         document.querySelector('input[name="func"][value="0"]').checked = true;
@@ -375,7 +387,10 @@
     }
 
     function initializeDataGridSearchRateCode(data) {
-        $("#gridContainerRateCode").dxDataGrid({
+        // Search lại: tạo lưới mới để cột (loại phòng) dựng lại đúng theo dữ liệu mới
+        const $rcGrid = $("#gridContainerRateCode");
+        if ($rcGrid.data("dxDataGrid")) { $rcGrid.dxDataGrid("dispose"); $rcGrid.empty(); }
+        $rcGrid.dxDataGrid({
             dataSource: data,
             allowColumnResizing: true,
             columnAutoWidth: true,
@@ -398,80 +413,39 @@
             selection: {
                 mode: "single"
             },
-            onContentReady: function (e) {
-                // Tìm và ẩn cột RateCodeID
-                var column = e.component.columnOption("RateCodeID");
-                if (column) {
-                    e.component.columnOption("RateCodeID", "visible", false);
-                }
-                var columnCurr = e.component.columnOption("Curr");
-                if (columnCurr) {
-                    e.component.columnOption("Curr", "visible", false);
-                }
-                var columnIndividualOnly = e.component.columnOption("IndividualOnly");
-                if (columnIndividualOnly) {
-                    e.component.columnOption("IndividualOnly", "visible", false);
-                }
-                var columnMaxLOS = e.component.columnOption("MaxLOS");
-                if (columnMaxLOS) {
-                    e.component.columnOption("MaxLOS", "visible", false);
-                }
-                var columnMaxNoOfRoom = e.component.columnOption("MaxNoOfRoom");
-                if (columnMaxNoOfRoom) {
-                    e.component.columnOption("MaxNoOfRoom", "visible", false);
-                }
-                var columnMinLOS = e.component.columnOption("MinLOS");
-                if (columnMinLOS) {
-                    e.component.columnOption("MinLOS", "visible", false);
-                }
-                var columnMinNoOfRoom = e.component.columnOption("MinNoOfRoom");
-                if (columnMinNoOfRoom) {
-                    e.component.columnOption("MinNoOfRoom", "visible", false);
-                }
-                var columnNegotiated = e.component.columnOption("Negotiated");
-                if (columnNegotiated) {
-                    e.component.columnOption("Negotiated", "visible", false);
-                }
-                var columnPkg = e.component.columnOption("Pkg");
-                if (columnPkg) {
-                    e.component.columnOption("Pkg", "visible", false);
-                }
-                var columnPackageID = e.component.columnOption("PackageID");
-                if (columnPackageID) {
-                    e.component.columnOption("PackageID", "visible", false);
-                }
-                var columns = e.component.getVisibleColumns();
+            // Cấu hình cột 1 lần khi tạo lưới. Trước đây chỉnh cột trong onContentReady → mỗi lần chỉnh
+            // lưới vẽ lại → onContentReady chạy lại → lặp liên tục, lưới rất chậm và không double-click được.
+            customizeColumns: function (columns) {
+                const hiddenCols = ["RateCodeID","Curr","IndividualOnly","MaxLOS","MaxNoOfRoom","MinLOS","MinNoOfRoom","Negotiated","Pkg","PackageID"];
                 columns.forEach(function (column) {
-                    if (column.dataField === "RateCode") {
-                        // Căn trái và không định dạng cho cột RateCode
-                        e.component.columnOption(column.dataField, {
-                            alignment: "left",
-                            format: null
-                        });
+                    if (hiddenCols.indexOf(column.dataField) >= 0) {
+                        column.visible = false;
+                    }
+                    else if (column.dataField === "RateCode") {
+                        column.alignment = "left";
+                        column.format = null;
                     }
                     else {
-                        // Căn phải và định dạng số với dấu phẩy, không thập phân
-                        e.component.columnOption(column.dataField, {
-                            alignment: "right",
-                            customizeText: function (cellInfo) {
-                                // Chuyển đổi giá trị chuỗi thành số và làm tròn
-                                var value = parseFloat(cellInfo.value);
-                                if (!isNaN(value)) {
-                                    return Math.round(value).toLocaleString('en-US', {
-                                        minimumFractionDigits: 0,
-                                        maximumFractionDigits: 0
-                                    });
-                                }
-                                return cellInfo.value || ''; // Giữ nguyên nếu không phải số
+                        column.alignment = "right";
+                        column.customizeText = function (cellInfo) {
+                            var value = parseFloat(cellInfo.value);
+                            if (!isNaN(value)) {
+                                return Math.round(value).toLocaleString('en-US', {
+                                    minimumFractionDigits: 0,
+                                    maximumFractionDigits: 0
+                                });
                             }
-                        });
+                            return cellInfo.value || '';
+                        };
                     }
                 });
             },
             onCellDblClick: function (e) {
 
+                if (e.rowType !== "data" || !e.column) return;
                 if (e.column.dataField !== "RateCode") {
-                    if (e.value != '') {
+                    // Ô trống (loại phòng không có giá cho rate code này) thì không chọn
+                    if (e.value !== null && e.value !== undefined && String(e.value).trim() !== '') {
                         var rowData = e.data;
                         var columnName = e.column.dataField;
                         var matchingOption = $('#txtRoomType option').filter(function () {
