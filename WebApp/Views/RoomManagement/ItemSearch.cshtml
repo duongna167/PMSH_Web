@@ -57,6 +57,7 @@
 
             <div class="modal-body">
                 <div class="py-2 d-flex gap-2">
+                    <button type="button" id="ils_btnOk" class="mui-button mui-button-save">OK</button>
                     <button type="button" id="ils_btnSave" class="mui-button mui-button-save">Save</button>
                     <button type="button" class="mui-button mui-button-close" data-bs-dismiss="modal">Close</button>
                 </div>
@@ -234,7 +235,8 @@
             $("#ils_btnNew").on("click", () => self.openNew());
             $("#ils_btnEdit").on("click", () => self.openEdit());
             $("#ils_btnDelete").on("click", () => self.confirmDelete());
-            $("#ils_btnSave").on("click", () => self.save());
+            $("#ils_btnOk").on("click", () => self.save(true));
+            $("#ils_btnSave").on("click", () => self.save(false));
             $("#ils_btnDailyInv").on("click", function () {
                 ModalManager.load("/RoomManagement/ItemDailyInventory", "idi_modal", "openModalItemDailyInv");
             });
@@ -377,7 +379,7 @@
             }).fail(function () { showToast("Error", "Unable to load item.", false); });
         },
 
-        save: function () {
+        save: function (closeAfter) {
             const self = this;
             const num = sel => { const v = $(sel).val(); return v === "" ? null : parseInt(v, 10); };
 
@@ -406,7 +408,14 @@
                 headers: { "X-CSRF-TOKEN-HEADERNAME": jQuery("input[name='__RequestVerificationToken']").val() },
                 success: function (res) {
                     if (res.success) {
-                        $("#ils_itemModal").modal("hide");
+                        if (closeAfter) {
+                            $("#ils_itemModal").modal("hide");
+                        } else {
+                            // ở lại form: giữ ID vừa lưu để lần Save sau là cập nhật, không thêm trùng
+                            if (res.id) { $("#ils_id").val(res.id); $("#ils_itemModalLabel").text("Edit Item"); }
+                            ValidationAdapter.clear("#ils_form");
+                            showToast("Success", "Saved successfully!", true);
+                        }
                         self.reloadGrid();
                     } else if (res.errors && res.errors.length) {
                         ValidationAdapter.apply(res.errors, "#ils_form");

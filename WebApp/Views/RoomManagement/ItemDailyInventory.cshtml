@@ -65,6 +65,7 @@
 
             <div class="modal-body">
                 <div class="py-2 d-flex gap-2">
+                    <button type="button" id="idi_btnOk" class="mui-button mui-button-save">OK</button>
                     <button type="button" id="idi_btnSave" class="mui-button mui-button-save">Save</button>
                     <button type="button" class="mui-button mui-button-close" data-bs-dismiss="modal">Close</button>
                 </div>
@@ -163,7 +164,8 @@
             $("#idi_btnPrev").on("click", () => self.shiftDate(-15));
             $("#idi_btnNext").on("click", () => self.shiftDate(15));
             $("#idi_btnLoad").on("click", () => self.openLoad());
-            $("#idi_btnSave").on("click", () => self.saveLoad());
+            $("#idi_btnOk").on("click", () => self.saveLoad(true));
+            $("#idi_btnSave").on("click", () => self.saveLoad(false));
             $("#idi_loadGroup").on("change", () => self.fillItems());
         },
 
@@ -328,7 +330,7 @@
             $("#idi_loadModal").modal("show");
         },
 
-        saveLoad: function () {
+        saveLoad: function (closeAfter) {
             const self = this;
             const q = $("#idi_quantity").val();
             const payload = {
@@ -346,7 +348,8 @@
                 headers: { "X-CSRF-TOKEN-HEADERNAME": jQuery("input[name='__RequestVerificationToken']").val() },
                 success: function (res) {
                     if (res.success) {
-                        $("#idi_loadModal").modal("hide");
+                        if (closeAfter) $("#idi_loadModal").modal("hide");
+                        else showToast("Success", "Saved successfully!", true);
                         self.reloadGrid();
                     } else if (res.errors && res.errors.length) {
                         ValidationAdapter.apply(res.errors, "#idi_form");

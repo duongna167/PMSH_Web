@@ -214,6 +214,7 @@
             <div class="modal-body">
 
                 <div class="search-filter">
+                    <button type="button" id="rms_btnOkPopup" class="mui-button mui-button-new">OK</button>
                     <button id="rms_btnSavePopup" class="mui-button mui-button-new">Save</button>
                     <button id="rms_btnClearPopup" class="mui-button mui-button-new">Clear</button>
                     <button type="button" class="mui-button mui-button-new" data-bs-dismiss="modal">Close</button>
@@ -515,7 +516,10 @@
             // save popup
             $(document).off("click.rms", "#rms_btnSavePopup");
             $(document).on("click.rms", "#rms_btnSavePopup", function () {
-                self.savePopup();
+                self.savePopup(false);
+            });
+            $(document).off("click.rms", "#rms_btnOkPopup").on("click.rms", "#rms_btnOkPopup", function () {
+                self.savePopup(true);
             });
 
             // export
@@ -810,7 +814,7 @@
             this.logGrid = $("#rms_logGridContainer").dxDataGrid("instance");
         },
 
-        savePopup: function () {
+        savePopup: function (closeAfter) {
             const self = this;
 
             $("#rms_loadingSpinner").show();
@@ -878,7 +882,8 @@
                 headers: { "X-CSRF-TOKEN-HEADERNAME": jQuery("input[name='__RequestVerificationToken']").val() },
                 success: function (response) {
                     if (response.success) {
-                        $("#rms_popupChangeStatus").modal("hide");
+                        if (closeAfter) $("#rms_popupChangeStatus").modal("hide");
+                        else showToast("Success", "Saved successfully!", true);
                         self.search();
                     } else {
                         showToast('Error', response.message, false);

@@ -114,6 +114,7 @@
             <div class="modal-body">
 
                 <div class="search-filter">
+                    <button type="button" id="adp_btnOk" class="mui-button mui-button-new">OK</button>
                     <button id="adp_btnSave" class="mui-button mui-button-search">Save</button>
                     <button class="mui-button mui-button-new" data-bs-dismiss="modal">Close</button>
                 </div>
@@ -333,7 +334,8 @@
 
             $("#adp_btnDelete").off().on("click", deleteRow);
 
-            $("#adp_btnSave").off().on("click", saveRow);
+            $("#adp_btnOk").off().on("click", function () { saveRow(true); });
+            $("#adp_btnSave").off().on("click", function () { saveRow(false); });
 
             $("#adp_btnExportExcel").off().on("click", exportExcel);
         }
@@ -407,7 +409,8 @@
                 });
         }
 
-        function saveRow() {
+        // closeAfter = true: nút OK (lưu rồi đóng); false: nút Save (lưu và ở lại form)
+        function saveRow(closeAfter) {
 
             const payload = {
                 ID: $("#adp_txtid").val(),
@@ -422,7 +425,12 @@
                 payload,
                 function (res) {
                     if (res.success) {
-                        modalForm.hide();
+                        if (closeAfter) {
+                            modalForm.hide();
+                        } else {
+                            showToast("Success", "Saved successfully!", true);
+                            if (!payload.ID) resetForm(); // thêm mới: làm trống form để không lưu trùng
+                        }
                         loadGridData();
                     }
                     else{
