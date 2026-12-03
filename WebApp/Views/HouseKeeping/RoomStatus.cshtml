@@ -8,22 +8,58 @@
 }
 
 <style>
-    /* Hàng Room Type / Zone / From Room / To Room: nhãn ôm sát chữ, không dùng cột nhãn cố định */
-    #rms_modal .search-filter .rms-room-filter {
-        display: grid;
-        grid-template-columns: max-content minmax(0, 1fr);
-        align-items: center;
-        column-gap: 8px;
-        margin-left: 0;
-        margin-right: 0;
+    /* Filter chia 4 nhóm có khung và tiêu đề, giống màn Room Status của WinForms */
+    #rms_modal .rms-filter {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        align-items: stretch;
     }
-    #rms_modal .search-filter .rms-room-filter > * {
-        width: auto;
-        max-width: none;
-        min-width: 0;
+    #rms_modal .rms-group {
+        border: 1px solid #d5d5d5;
+        border-radius: 4px;
         margin: 0;
-        padding: 0;
+        padding: 4px 12px 10px;
+        flex: 1 0 auto; /* chia đều phần rộng dư cho các khung, lấp kín hàng */
+        min-width: 0;
     }
+    #rms_modal .rms-group legend {
+        float: none;
+        width: auto;
+        margin: 0;
+        padding: 0 4px;
+        font-size: 13px;
+        font-weight: 600;
+    }
+    #rms_modal .rms-checks {
+        display: grid;
+        grid-auto-flow: column;
+        grid-auto-columns: max-content;
+        column-gap: 16px;
+        row-gap: 8px;
+        justify-content: start;
+    }
+    #rms_modal .rms-rows-3 { grid-template-rows: repeat(3, auto); }
+    #rms_modal .rms-rows-4 { grid-template-rows: repeat(4, auto); }
+    #rms_modal .rms-check {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        margin: 0;
+        font-size: 13px;
+        white-space: nowrap;
+        cursor: pointer;
+    }
+    #rms_modal .rms-check input { margin: 0; flex: 0 0 auto; }
+    #rms_modal .rms-room {
+        display: grid;
+        grid-template-columns: max-content minmax(170px, 1fr);
+        column-gap: 8px;
+        row-gap: 6px;
+        align-items: center;
+    }
+    #rms_modal .rms-room > label { margin: 0; text-align: right; font-size: 13px; white-space: nowrap; }
+    #rms_modal .rms-room > div { min-width: 0; }
 </style>
 
 <!-- =========================
@@ -61,296 +97,91 @@
                     <button class="mui-button mui-button-new" data-bs-dismiss="modal"aria-label="Close">Close</button>
 
                 </div>
-                <!-- CARD = FILTER + GRID -->
+                <!-- FILTER: 4 nhóm Room Status / FO Status / Reservation Status / Room (bố cục như WinForms) -->
                 <div class="rms-card mb-2 mt-1">
-                    <!-- FILTER PANEL (ERP BS5 layout) -->
-                    <div class="mt-1 flex-shrink-0">
-                        <div class="row g-2 mt-1 align-items-center">
-
-                            <!-- Room Status -->
-                            <div class="col-12">
-                                <div class="row g-1 align-items-center">
-                                    <label class="col-12 col-md-2 text-md-end mb-0 fw-semibold text-nowrap">
-                                        Room Status:
-                                    </label>
-
-                                    <div class="col-12 col-md-10">
-                                        <div class="d-flex flex-wrap gap-2">
-
-                                            <div class="form-check form-check-inline mb-0">
-                                                <input class="rms_include-option"
-                                                       type="checkbox"
-                                                       id="rms_cleannon"
-                                                       checked>
-                                                <label class="form-check-label" for="rms_cleannon">Clean Non-Checked</label>
-                                            </div>
-
-                                            <div class="form-check form-check-inline mb-0">
-                                                <input class="rms_include-option"
-                                                       type="checkbox"
-                                                       id="rms_clean"
-                                                       checked>
-                                                <label class="form-check-label" for="rms_clean">Clean</label>
-                                            </div>
-
-                                            <div class="form-check form-check-inline mb-0">
-                                                <input class="rms_include-option"
-                                                       type="checkbox"
-                                                       id="rms_dirty"
-                                                       checked>
-                                                <label class="form-check-label" for="rms_dirty">Dirty</label>
-                                            </div>
-
-                                            <div class="form-check form-check-inline mb-0">
-                                                <input class="rms_include-option"
-                                                       type="checkbox"
-                                                       id="rms_pickup"
-                                                       checked>
-                                                <label class="form-check-label" for="rms_pickup">Pickup</label>
-                                            </div>
-
-                                            <div class="form-check form-check-inline mb-0">
-                                                <input class="rms_include-option"
-                                                       type="checkbox"
-                                                       id="rms_oocheck"
-                                                       checked>
-                                                <label class="form-check-label" for="rms_oocheck">OO</label>
-                                            </div>
-
-                                            <div class="form-check form-check-inline mb-0">
-                                                <input class="rms_include-option"
-                                                       type="checkbox"
-                                                       id="rms_oscheck"
-                                                       checked>
-                                                <label class="form-check-label" for="rms_oscheck">OS</label>
-                                            </div>
-
-                                        </div>
-                                    </div>
+                    <div class="rms-filter">
+                        <fieldset class="rms-group">
+                            <legend>Room Status</legend>
+                            <div class="rms-checks rms-rows-3">
+                            <label class="rms-check"><input type="checkbox" class="rms_include-option" id="rms_cleannon" checked><span>Clean Non-Checked</span></label>
+                            <label class="rms-check"><input type="checkbox" class="rms_include-option" id="rms_clean" checked><span>Clean</span></label>
+                            <label class="rms-check"><input type="checkbox" class="rms_include-option" id="rms_dirty" checked><span>Dirty</span></label>
+                            <label class="rms-check"><input type="checkbox" class="rms_include-option" id="rms_pickup" checked><span>Pickup</span></label>
+                            <label class="rms-check"><input type="checkbox" class="rms_include-option" id="rms_oocheck" checked><span>OO</span></label>
+                            <label class="rms-check"><input type="checkbox" class="rms_include-option" id="rms_oscheck" checked><span>OS</span></label>
+                            </div>
+                        </fieldset>
+                        <fieldset class="rms-group">
+                            <legend>FO Status</legend>
+                            <div class="rms-checks rms-rows-4">
+                            <label class="rms-check"><input type="checkbox" class="rms_include-option" id="rms_vacant" checked><span>Vacant</span></label>
+                            <label class="rms-check"><input type="checkbox" class="rms_include-option" id="rms_occupied" checked><span>Occupied</span></label>
+                            </div>
+                        </fieldset>
+                        <fieldset class="rms-group">
+                            <legend>Reservation Status</legend>
+                            <div class="rms-checks rms-rows-4">
+                            <label class="rms-check"><input type="checkbox" class="rms_include-option" id="rms_arrivals" checked><span>Arrivals</span></label>
+                            <label class="rms-check"><input type="checkbox" class="rms_include-option" id="rms_arrived" checked><span>Arrived</span></label>
+                            <label class="rms-check"><input type="checkbox" class="rms_include-option" id="rms_stayover" checked><span>Stayover</span></label>
+                            <label class="rms-check"><input type="checkbox" class="rms_include-option" id="rms_dayuse" checked><span>DayUse</span></label>
+                            <label class="rms-check"><input type="checkbox" class="rms_include-option" id="rms_dueout" checked><span>Due Out</span></label>
+                            <label class="rms-check"><input type="checkbox" class="rms_include-option" id="rms_departed" checked><span>Departed</span></label>
+                            <label class="rms-check"><input type="checkbox" class="rms_include-option" id="rms_notReserved" checked><span>NotReserved</span></label>
+                            <label class="rms-check"><input type="checkbox" class="rms_include-option" id="rms_departuredarr" checked><span>Departured/Arrival</span></label>
+                            </div>
+                        </fieldset>
+                        <fieldset class="rms-group">
+                            <legend>Room</legend>
+                            <div class="rms-room">
+                                <label for="rms_roomtype">Room Type</label>
+                                <div>
+                                    <select data-single-choice id="rms_roomtype" class="tomselect-custom" multiple>
+                                        @foreach (var item in roomtypeList)
+                                        {
+                                            <option value="@item.Code">@item.Code</option>
+                                        }
+                                    </select>
+                                </div>
+                                <label for="rms_zone">Zone</label>
+                                <div>
+                                    <select data-single-choice id="rms_zone" class="tomselect-custom" multiple>
+                                        @foreach (var item in zoneList)
+                                        {
+                                            <option value="@item.Code">@item.Code</option>
+                                        }
+                                    </select>
+                                </div>
+                                <label for="rms_roomfrom">From Room</label>
+                                <div>
+                                    <select id="rms_roomfrom" class="tomselect-custom">
+                                        <option value=""></option>
+                                        @foreach (var item in roomList)
+                                        {
+                                            <option value="@item.RoomNo">@item.RoomNo</option>
+                                        }
+                                    </select>
+                                </div>
+                                <label for="rms_roomto">To Room</label>
+                                <div>
+                                    <select id="rms_roomto" class="tomselect-custom">
+                                        <option value=""></option>
+                                        @foreach (var item in roomList)
+                                        {
+                                            <option value="@item.RoomNo">@item.RoomNo</option>
+                                        }
+                                    </select>
                                 </div>
                             </div>
-
-                            <!-- FO Status -->
-                            <div class="col-12">
-                                <div class="row g-1 align-items-center">
-                                    <label class="col-12 col-md-2 text-md-end mb-0 fw-semibold text-nowrap">
-                                        FO Status:
-                                    </label>
-
-                                    <div class="col-12 col-md-10">
-                                        <div class="d-flex flex-wrap gap-2">
-
-                                            <div class="form-check form-check-inline mb-0">
-                                                <input class="rms_include-option"
-                                                       type="checkbox"
-                                                       id="rms_vacant"
-                                                       checked>
-                                                <label class="form-check-label" for="rms_vacant">Vacant</label>
-                                            </div>
-
-                                            <div class="form-check form-check-inline mb-0">
-                                                <input class="rms_include-option"
-                                                       type="checkbox"
-                                                       id="rms_occupied"
-                                                       checked>
-                                                <label class="form-check-label" for="rms_occupied">Occupied</label>
-                                            </div>
-
-                                        </div>
-                                    </div>
-                                </div>
+                        </fieldset>
+                        <fieldset class="rms-group">
+                            <legend>Change Status</legend>
+                            <div class="rms-checks rms-rows-3">
+                                <label class="rms-check"><input type="checkbox" class="rms_change-option" id="rms_cleannonup" name="rms_masterllioup"><span>Clean Non-Checked</span></label>
+                                <label class="rms-check"><input type="checkbox" class="rms_change-option" id="rms_dirtyup" name="rms_masterllioup"><span>Dirty</span></label>
+                                <label class="rms-check"><input type="checkbox" class="rms_change-option" id="rms_cleanup" name="rms_masterllioup" checked><span>Clean</span></label>
                             </div>
-
-                            <!-- Reservation Status -->
-                            <div class="col-12">
-                                <div class="row g-1 align-items-center">
-                                    <label class="col-12 col-md-2 text-md-end mb-0 fw-semibold text-nowrap">
-                                        Reservation Status:
-                                    </label>
-
-                                    <div class="col-12 col-md-10">
-                                        <div class="d-flex flex-wrap gap-2">
-
-                                            <div class="form-check form-check-inline mb-0">
-                                                <input class="rms_include-option"
-                                                       type="checkbox"
-                                                       id="rms_arrivals"
-                                                       checked>
-                                                <label class="form-check-label" for="rms_arrivals">Arrivals</label>
-                                            </div>
-
-                                            <div class="form-check form-check-inline mb-0">
-                                                <input class="rms_include-option"
-                                                       type="checkbox"
-                                                       id="rms_arrived"
-                                                       checked>
-                                                <label class="form-check-label" for="rms_arrived">Arrived</label>
-                                            </div>
-
-                                            <div class="form-check form-check-inline mb-0">
-                                                <input class="rms_include-option"
-                                                       type="checkbox"
-                                                       id="rms_stayover"
-                                                       checked>
-                                                <label class="form-check-label" for="rms_stayover">Stayover</label>
-                                            </div>
-
-                                            <div class="form-check form-check-inline mb-0">
-                                                <input class="rms_include-option"
-                                                       type="checkbox"
-                                                       id="rms_dayuse"
-                                                       checked>
-                                                <label class="form-check-label" for="rms_dayuse">DayUse</label>
-                                            </div>
-
-                                            <div class="form-check form-check-inline mb-0">
-                                                <input class="rms_include-option"
-                                                       type="checkbox"
-                                                       id="rms_dueout"
-                                                       checked>
-                                                <label class="form-check-label" for="rms_dueout">Due Out</label>
-                                            </div>
-
-                                            <div class="form-check form-check-inline mb-0">
-                                                <input class="rms_include-option"
-                                                       type="checkbox"
-                                                       id="rms_departed"
-                                                       checked>
-                                                <label class="form-check-label" for="rms_departed">Departed</label>
-                                            </div>
-
-                                            <div class="form-check form-check-inline mb-0">
-                                                <input class="rms_include-option"
-                                                       type="checkbox"
-                                                       id="rms_notReserved"
-                                                       checked>
-                                                <label class="form-check-label" for="rms_notReserved">NotReserved</label>
-                                            </div>
-
-                                            <div class="form-check form-check-inline mb-0">
-                                                <input class="rms_include-option"
-                                                       type="checkbox"
-                                                       id="rms_departuredarr"
-                                                       checked>
-                                                <label class="form-check-label" for="rms_departuredarr">Departured/Arrival</label>
-                                            </div>
-
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <!-- Room Type -->
-                            <div class="col-12 col-sm-6 col-md-6 col-lg-3">
-                                <div class="row g-1 align-items-center rms-room-filter">
-                                    <label class="col-4 text-md-end mb-0 text-nowrap">
-                                        Room Type
-                                    </label>
-                                    <div class="col-8">
-                                        <select data-single-choice id="rms_roomtype" class="tomselect-custom" multiple>
-                                            @foreach (var item in roomtypeList)
-                                            {
-                                                <option value="@item.Code">@item.Code</option>
-                                            }
-                                        </select>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <!-- Zone -->
-                            <div class="col-12 col-sm-6 col-md-6 col-lg-3">
-                                <div class="row g-1 align-items-center rms-room-filter">
-                                    <label class="col-4 text-md-end mb-0 text-nowrap">
-                                        Zone
-                                    </label>
-                                    <div class="col-8">
-                                        <select data-single-choice id="rms_zone" class="tomselect-custom" multiple>
-                                            @foreach (var item in zoneList)
-                                            {
-                                                <option value="@item.Code">@item.Code</option>
-                                            }
-                                        </select>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <!-- From Room -->
-                            <div class="col-12 col-sm-6 col-md-6 col-lg-3">
-                                <div class="row g-1 align-items-center rms-room-filter">
-                                    <label class="col-4 text-md-end mb-0 text-nowrap">
-                                        From Room
-                                    </label>
-                                    <div class="col-8">
-                                        <select id="rms_roomfrom" class="tomselect-custom">
-                                            <option value=""></option>
-                                            @foreach (var item in roomList)
-                                            {
-                                                <option value="@item.RoomNo">@item.RoomNo</option>
-                                            }
-                                        </select>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <!-- To Room -->
-                            <div class="col-12 col-sm-6 col-md-6 col-lg-3">
-                                <div class="row g-1 align-items-center rms-room-filter">
-                                    <label class="col-4 text-md-end mb-0 text-nowrap">
-                                        To Room
-                                    </label>
-                                    <div class="col-8">
-                                        <select id="rms_roomto" class="tomselect-custom">
-                                            <option value=""></option>
-                                            @foreach (var item in roomList)
-                                            {
-                                                <option value="@item.RoomNo">@item.RoomNo</option>
-                                            }
-                                        </select>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <!-- Change Status (inline) -->
-                            <div class="col-12">
-                                <div class="row g-1 align-items-center">
-                                    <label class="col-12 col-md-2 text-md-end mb-0 fw-semibold text-nowrap">
-                                        Change Status:
-                                    </label>
-
-                                    <div class="col-12 col-md-10">
-                                        <div class="d-flex flex-wrap gap-2">
-
-                                            <div class="form-check form-check-inline mb-0">
-                                                <input 
-                                                       type="checkbox"
-                                                       id="rms_cleannonup"
-                                                       name="rms_masterllioup">
-                                                <label class="form-check-label" for="rms_cleannonup">Clean Non-Checked</label>
-                                            </div>
-
-                                            <div class="form-check form-check-inline mb-0">
-                                                <input 
-                                                       type="checkbox"
-                                                       id="rms_dirtyup"
-                                                       name="rms_masterllioup">
-                                                <label class="form-check-label" for="rms_dirtyup">Dirty</label>
-                                            </div>
-
-                                            <div class="form-check form-check-inline mb-0">
-                                                <input 
-                                                       type="checkbox"
-                                                       id="rms_cleanup"
-                                                       name="rms_masterllioup"
-                                                       checked>
-                                                <label class="form-check-label" for="rms_cleanup">Clean</label>
-                                            </div>
-
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-
-                        </div>
+                        </fieldset>
                     </div>
                 </div>
             </div>
