@@ -138,32 +138,18 @@
         box-shadow: none;
     }
 
-    /* Progress bar container */
-    .progress-bar-container {
-        width: 50%;
-        max-width: 600px;
-        background: rgba(255, 255, 255, 0.1);
-        border-radius: 10px;
-        overflow: hidden;
-        margin-bottom: 20px;
+    /* Lớp trong suốt khi đang chạy: không che bảng, chỉ chặn bấm sang chỗ khác làm đứt quy trình */
+    #naBlocker {
+        display: none;
+        position: fixed;
+        inset: 0;
+        z-index: 1050;
+        background: transparent;
+        cursor: progress;
     }
 
-    /* Progress bar */
-    .progress-bar {
-        width: 0%;
-        height: 30px;
-        background: #009444;
-        transition: width 0.3s ease;
-        text-align: center;
-        line-height: 30px;
-        color: #FFFFFF;
-        font-weight: bold;
-    }
-
-    /* Progress text */
-    .progress-text {
-        color: #000000;
-        font-size: 1.5rem;
+    .nightaudit-table_nightaudit .fa-spinner.fa-spin {
+        font-size: 18px;
     }
 
     .nightaudit-table_nightaudit th,
@@ -285,20 +271,7 @@
         </tr>
     </table>
 
-    <!-- Bootstrap Modal for Progress -->
-    <div class="modal fade" id="progressModal" tabindex="-1" aria-labelledby="progressModalLabel" aria-hidden="true"
-        data-bs-backdrop="static" data-bs-keyboard="false">
-        <div class="modal-dialog modal-dialog-centered">
-            <div class="modal-content">
-                <div class="modal-body">
-                    <div class="progress-bar-container">
-                        <div class="progress-bar" id="progressBar">0%</div>
-                    </div>
-                    <div class="progress-text" id="progressText">Starting Night Audit...</div>
-                </div>
-            </div>
-        </div>
-    </div>
+    <div id="naBlocker"></div>
 </div>
 @await Html.PartialAsync("FormNotice/NotCheckIn")
 @await Html.PartialAsync("FormNotice/NotCheckOut")
@@ -308,7 +281,6 @@
         getBusinessDate();
     });
 
-    var formattedNextDate;
     function getBusinessDate() {
         return $.ajax({
             url: '/Reservation/GetBusinessDate',
@@ -317,15 +289,8 @@
             crossDomain: false,
             headers: { "X-CSRF-TOKEN-HEADERNAME": jQuery("input[name='__RequestVerificationToken']").val() },
             success: function (result) {
-                const businessDate = new Date(result);
                 const [year, month, day] = result.split('T')[0].split('-');
                 $('#value').text(`${day}/${month}/${year}`);
-                var businessDateNext = new Date(businessDate);
-                businessDateNext.setDate(businessDate.getDate() + 1);
-                const nextYear = businessDateNext.getFullYear();
-                const nextMonth = String(businessDateNext.getMonth() + 1).padStart(2, '0');
-                const nextDay = String(businessDateNext.getDate()).padStart(2, '0');
-                formattedNextDate = `${nextDay}/${nextMonth}/${nextYear}`;
             },
             error: function (xhr, statusText, err) {
                 if (xhr.status == 401) {
@@ -335,27 +300,58 @@
         });
     }
 
-    let currentTask = 0;
     const totalTasks = 12;
 
-    function updateProgress(taskNumber, taskName) {
-        currentTask = taskNumber;
-        const progress = Math.round((currentTask / totalTasks) * 100);
-        $('#progressBar').css('width', `${progress}%`).text(`${progress}%`);
-        $('#progressText').text(`Processing: ${taskName}`);
+    // Cuộn tới dòng đang chạy để luôn nhìn thấy biểu tượng tải
+    function updateProgress(taskNumber) {
+        const cell = document.getElementById('status' + taskNumber);
+        if (cell) cell.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+
+    function warnBeforeLeaving(e) {
+        e.preventDefault();
+        e.returnValue = '';
     }
 
     function showProgressOverlay() {
-        $('#progressModal').modal('show');
+        if (document.activeElement) document.activeElement.blur();
+        $('#naBlocker').show();
         $('#start, #close').prop('disabled', true);
+        window.addEventListener('beforeunload', warnBeforeLeaving);
     }
 
     function hideProgressOverlay() {
-        $('#progressModal').modal('hide');
+        $('#naBlocker').hide();
         $('#start, #close').prop('disabled', false);
+        window.removeEventListener('beforeunload', warnBeforeLeaving);
+        // Bước bị dừng giữa chừng (vd còn khách chưa check in/out) không được để quay mãi
+        for (let i = 1; i <= totalTasks; i++) {
+            if ($(`#status${i} .fa-spinner`).length) {
+                setProcess('process' + i, '<i class="fa-solid fa-circle-xmark"></i>');
+                setStatus('status' + i, 'Fail');
+            }
+        }
+        refreshBusinessDate();
+    }
+
+    // Lấy lại ngày nghiệp vụ từ server để cập nhật cả dòng dưới tiêu đề và thanh trên cùng
+    function refreshBusinessDate() {
+        getBusinessDate().done(function (result) {
+            const [year, month, day] = result.split('T')[0].split('-');
+            const text = `${day}/${month}/${year}`;
+            localStorage.setItem("businessDate", JSON.stringify(text));
+            $("#businessDate").text(`Business Date : ${text}`);
+        });
     }
 
     function setProcess(id, icon) {
+        // Đang chạy: biểu tượng tải nằm ở cột Status của đúng dòng đó
+        if (icon.indexOf('fa-spinner') >= 0) {
+            $('#' + id).text('...');
+            $('#' + id.replace('process', 'status')).removeClass('status-success status-fail')
+                .html('<i class="fa-solid fa-spinner fa-spin"></i>');
+            return;
+        }
         $('#' + id).empty();
         $('#' + id).append(icon);
     }
@@ -858,9 +854,6 @@
                 if (data.code == 0) {
                     setProcess('process12', '<i class="fa-solid fa-circle-check"></i>');
                     setStatus('status12', 'Success');
-                    localStorage.setItem("businessDate", JSON.stringify(formattedNextDate));
-                    const businessDateF = JSON.parse(localStorage.getItem("businessDate"));
-                    $("#businessDate").text(`Business Date : ${businessDateF}`);
                     Swal.fire({ title: 'Night Audit Complete!', icon: 'success', confirmButtonText: 'OK' });
                 } else {
                     setProcess('process12', '<i class="fa-solid fa-circle-xmark"></i>');
