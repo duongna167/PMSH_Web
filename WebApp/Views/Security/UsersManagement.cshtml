@@ -280,6 +280,7 @@
             </div>
             <div class="modal-body p-3">
                 <div class="d-flex justify-content-start mb-3 gap-2 pt-2">
+                    <button type="button" class="mui-button mui-button-search" data-save-close-for="ousm_btnSaveAtt">OK</button>
                     <button id="ousm_btnSaveAtt" class="mui-button mui-button-search">Save</button>
                     <button type="button" id="ousm_btnClosePopup" class="mui-button mui-button-new" data-bs-dismiss="modal">Close</button>
                 </div>
@@ -712,11 +713,7 @@
                     });
                 });
 
-            $(document)
-                .off("click.ousm", "#ousm_btnSaveAtt")
-                .on("click.ousm", "#ousm_btnSaveAtt", function () {
-                    self.saveForm();
-                });
+            FormModal.bindSave("ousm_btnSaveAtt", closeAfterSave => self.saveForm(closeAfterSave));
 
             $(document)
                 .off("keydown.ousm")
@@ -747,6 +744,7 @@
                 .off("hidden.bs.modal.ousm")
                 .on("hidden.bs.modal.ousm", function () {
                     self.closeSelectMenu();
+                    self.clearForm();
                     if ($("#ousm_modal").hasClass("show")) {
                         $("body").addClass("modal-open");
                     }
@@ -883,7 +881,7 @@
                     }
                 });
             },
-        saveForm: function () {
+        saveForm: function (closeAfterSave) {
           const self = this;
 
             // Lấy value trước
@@ -1003,7 +1001,7 @@
                 IsShow: true
             };
 
-            $.ajax({
+            return $.ajax({
                 url: "/UsersManagement/UpdateUsersManagement",
                 type: "POST",
                 data: data,
@@ -1013,9 +1011,9 @@
                 },
                 success: function (response) {
                     if (response.success) {
-                        $("#ousm_popupNewGrid").modal("hide");
+                        if (closeAfterSave) $("#ousm_popupNewGrid").modal("hide");
+                        else FormModal.keepSavedRecord("#ousm_txtid", response.data?.id);
                         self.usersManagementData();
-                        self.clearForm();
                     } else {
                         showToast("Warning", response.message, false);
                     }
@@ -1277,6 +1275,7 @@
 
                 filterRow: { visible: true, applyFilter: "auto" },
                 headerFilter: { visible: true },
+                onRowDblClick: function (e) { pmshEditGridRow(e, "#ousm_btnEditUsermana"); },
                 selection: { mode: "single" },
                 showBorders: true,
 

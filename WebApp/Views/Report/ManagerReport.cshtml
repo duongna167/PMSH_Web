@@ -109,12 +109,12 @@
     .mgr-check {
         display: flex;
         align-items: center;
+        column-gap: 3px;
     }
     .mgr-check .form-check-input {
         margin: 0;
     }
     .mgr-check .form-check-label {
-        margin-left: 6px;
         white-space: nowrap;
     }
 </style>
@@ -186,14 +186,12 @@
     </div>
 </div>
 
-<div id="loadingSpinner" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%, -50%); z-index:1000; text-align:center;">
-    <i class="fa-solid fa-spinner fa-spin"></i>
-    <div id="loadingSpinnerText" style="margin-top:8px; font-size:13px;">Đang tải…</div>
+<div id="mgrLoadingSpinner" class="rpt-loading-spinner" role="status" aria-label="Đang tải báo cáo"
+     style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%, -50%); z-index:1000; pointer-events:none;">
+    <i class="fa-solid fa-spinner fa-spin fa-lg" aria-hidden="true"></i>
 </div>
 
 <script>
- 
-
     $(document).ready(function () {
         window.initDateInputs();
         document.getElementById("reportTitle").innerText = '@ViewBag.ReportTitle';
@@ -201,7 +199,7 @@
             var on = $(this).is(":checked");
             $("#noOfDays").prop("disabled", !on);
             if (on && !$("#noOfDays").val()) $("#noOfDays").val(5);
-            if (!on) $("#noOfDays").val("");
+            if (!on) $("#noOfDays").val("");
         });
         initializeDataGrid([]);
     });
@@ -209,51 +207,48 @@
     function managerDate() {
         return $("#businessDate").val() || $("[data-name='businessDate'] .date-ui").val() || "";
     }
-    function managerParams(recalc) {
-        return {
-            businessDate: managerDate(),
-            currency: $("#currency").val() || "VND",
-            recalc: recalc ? 1 : 0
-        };
-    }
-    function fetchManagerReport(recalc) {
-        return $.ajax({
+    $(document).off("click", "#btnPrint").on("click", "#btnPrint", function () {
+        const button = this;
+        const spinner = document.getElementById("mgrLoadingSpinner");
+        if (!spinner || button.disabled) return;
+
+        button.disabled = true;
+        $(spinner).show();
+        const request = $.ajax({
             url: "/Report/ManagerReport",
             type: "GET",
-            timeout: recalc ? 360000 : 30000,
+            timeout: 120000,
+            global: false,
             headers: { "X-CSRF-TOKEN-HEADERNAME": $('input[name="__RequestVerificationToken"]').val() },
-            data: managerParams(recalc)
+            data: {
+                businessDate: managerDate(),
+                currency: $("#currency").val() || "VND",
+                recalc: 1
+            }
         });
-    }
-    var _mgrRunToken = 0;
-    $(document).off("click", "#btnPrint").on("click", "#btnPrint", function () {
-        var token = ++_mgrRunToken;
-        function isActiveMgrView() {
-            return token === _mgrRunToken && !!document.getElementById("includeTax");
-        }
-        $("#loadingSpinnerText").text("Đang tải…");
-        $("#loadingSpinner").show();
-        fetchManagerReport(false)
-            .then(function (preview) {
-                if (!isActiveMgrView()) return $.Deferred().reject(null, "abort").promise();
-                if (Array.isArray(preview) && preview.length) initializeDataGrid(preview);
-                $("#loadingSpinnerText").text("Đang tính theo ngày / View By đã chọn…");
-                return fetchManagerReport(true);
+        const pendingReportRequests = window._pmshReportXhrs;
+        if (pendingReportRequests) pendingReportRequests.push(request);
+
+        request
+            .always(function () {
+                $(spinner).hide();
+                button.disabled = false;
+                if (pendingReportRequests && pendingReportRequests === window._pmshReportXhrs) {
+                    const index = pendingReportRequests.indexOf(request);
+                    if (index !== -1) pendingReportRequests.splice(index, 1);
+                }
             })
-            .then(function (result) {
-                if (!isActiveMgrView()) return;
+            .done(function (result) {
+                if (!spinner.isConnected) return;
                 if (!Array.isArray(result)) {
                     alert((result && result.error) ? result.error : "Không thể tải báo cáo.");
                     return;
                 }
                 initializeDataGrid(result);
             })
-            .fail(function (xhr, status) {
-                if (status === "abort" || (xhr && xhr.statusText === "abort") || !isActiveMgrView()) return;
+            .fail(function (_, status) {
+                if (status === "abort" || !spinner.isConnected) return;
                 alert("Không thể tải báo cáo.");
-            })
-            .always(function () {
-                if (isActiveMgrView()) $("#loadingSpinner").hide();
             });
     });
 

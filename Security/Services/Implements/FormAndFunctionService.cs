@@ -218,7 +218,7 @@ namespace Security.Services.Implements
                     {
                         model.CreatedBy = userName;
                         model.CreatedDate = now;
-                        FormAndFunctionDataBO.Instance.Insert(model);
+                        id = (int)FormAndFunctionDataBO.Instance.Insert(model);
                     }
                 }
                 else
@@ -242,12 +242,12 @@ namespace Security.Services.Implements
                     {
                         model.CreatedBy = userName;
                         model.CreatedDate = now;
-                        FormAndFunctionBO.Instance.Insert(model);
+                        id = (int)FormAndFunctionBO.Instance.Insert(model);
                     }
                 }
                 pt.CommitTransaction();
                 UserMappingService.InvalidateCatalog();
-                return OpResult.Ok("Successfully.");
+                return OpResult.Ok("Successfully.", new { id });
             }
             catch (Exception ex)
             {
@@ -375,7 +375,7 @@ namespace Security.Services.Implements
                     {
                         model.CreatedBy = userName;
                         model.CreatedDate = now;
-                        FormAndFunctionDataGroupBO.Instance.Insert(model);
+                        id = (int)FormAndFunctionDataGroupBO.Instance.Insert(model);
                     }
                 }
                 else
@@ -404,11 +404,11 @@ namespace Security.Services.Implements
                     {
                         model.CreatedBy = userName;
                         model.CreatedDate = now;
-                        FormAndFunctionGroupBO.Instance.Insert(model);
+                        id = (int)FormAndFunctionGroupBO.Instance.Insert(model);
                     }
                 }
                 UserMappingService.InvalidateCatalog();
-                return OpResult.Ok("Successfully.");
+                return OpResult.Ok("Successfully.", new { id });
             }
             catch (Exception ex)
             {

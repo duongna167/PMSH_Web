@@ -1182,7 +1182,7 @@ namespace Administration.Controllers
                     model.CreatedDate = DateTime.Now;
                     model.UpdatedDate = DateTime.Now;
 
-                    PersonInChargeBO.Instance.Insert(model);
+                    model.ID = (int)PersonInChargeBO.Instance.Insert(model);
                     message = "Insert successfully!";
                 }
                 else
@@ -1209,7 +1209,7 @@ namespace Administration.Controllers
                 return Json(new { success = false, message });
             }
 
-            return Json(new { success = true, message });
+            return Json(new { success = true, message, id = model.ID });
         }
         [HttpPost]
         public IActionResult DeletePersonInCharge(int id)
@@ -1306,7 +1306,7 @@ namespace Administration.Controllers
                     model.UpdateDate = auditDateTime;
                     model.UpdatedDate = auditDateTime;
 
-                    PersonInChargeGroupBO.Instance.Insert(model);
+                    model.ID = (int)PersonInChargeGroupBO.Instance.Insert(model);
                     message = "Insert successfully!";
                 }
                 else
@@ -1335,7 +1335,7 @@ namespace Administration.Controllers
                 return Json(new { success = false, message });
             }
 
-            return Json(new { success = true, message });
+            return Json(new { success = true, message, id = model.ID });
         }
         [HttpPost]
         public IActionResult DeletePersonInChargeGroup(int id)
@@ -1416,7 +1416,7 @@ namespace Administration.Controllers
                     model.UpdateDate = DateTime.Now;
                     model.UpdatedDate = DateTime.Now;
 
-                    PersonInChargeZoneBO.Instance.Insert(model);
+                    model.ID = (int)PersonInChargeZoneBO.Instance.Insert(model);
                     message = "Insert successfully!";
                 }
                 else
@@ -1445,7 +1445,7 @@ namespace Administration.Controllers
                 return Json(new { success = false, message });
             }
 
-            return Json(new { success = true, message });
+            return Json(new { success = true, message, id = model.ID });
         }
         [HttpPost]
         public IActionResult DeletePersonInChargeZone(int id)
@@ -1526,7 +1526,7 @@ namespace Administration.Controllers
                     model.UpdateDate = DateTime.Now;
                     model.UpdatedDate = DateTime.Now;
 
-                    ApprovedbyBO.Instance.Insert(model);
+                    model.ID = (int)ApprovedbyBO.Instance.Insert(model);
                     message = "Insert successfully!";
                 }
                 else
@@ -1555,7 +1555,7 @@ namespace Administration.Controllers
                 return Json(new { success = false, message });
             }
 
-            return Json(new { success = true, message });
+            return Json(new { success = true, message, id = model.ID });
         }
         [HttpPost]
         public IActionResult DeleteApprovedby(int id)
@@ -1655,7 +1655,7 @@ namespace Administration.Controllers
                 {
                     model.CreateDate = DateTime.Now;
                     model.UpdateDate = DateTime.Now;
-                    DepositRuleBO.Instance.Insert(model);
+                    model.ID = (int)DepositRuleBO.Instance.Insert(model);
                     message = $"Successfully Insert Deposit Rule: {model.Code}";
                 }
                 else
@@ -1678,7 +1678,7 @@ namespace Administration.Controllers
                 message = ex.Message;
                 return Json(new { success = false, message });
             }
-            return Json(new { success = true, message });
+            return Json(new { success = true, message, id = model.ID });
         }
         [HttpPost]
         public IActionResult DepositRuleDelete(int id)
@@ -1785,7 +1785,7 @@ namespace Administration.Controllers
                 {
                     model.CreateDate = DateTime.Now;
                     model.UpdateDate = DateTime.Now;
-                    CancellationRuleBO.Instance.Insert(model);
+                    model.ID = (int)CancellationRuleBO.Instance.Insert(model);
                     message = $"Successfully Insert Deposit Rule: {model.Code}";
                 }
                 else
@@ -1809,7 +1809,7 @@ namespace Administration.Controllers
                 return Json(new { success = false, message });
             }
 
-            return Json(new { success = true, message });
+            return Json(new { success = true, message, id = model.ID });
         }
         [HttpPost]
         public IActionResult CancellationRuleDelete(int id)
@@ -1892,7 +1892,7 @@ namespace Administration.Controllers
                     model.UpdateDate = auditDateTime;
                     model.UpdatedDate = auditDateTime;
 
-                    CityBO.Instance.Insert(model);
+                    model.ID = (int)CityBO.Instance.Insert(model);
                     message = "Insert successfully!";
                 }
                 else
@@ -1921,7 +1921,7 @@ namespace Administration.Controllers
                 return Json(new { success = false, message });
             }
 
-            return Json(new { success = true, message });
+            return Json(new { success = true, message, id = model.ID });
         }
         [HttpPost]
         public IActionResult DeleteCity(int id)
@@ -1999,7 +1999,7 @@ namespace Administration.Controllers
                     model.UpdateDate = auditDateTime;
                     model.UpdatedDate = auditDateTime;
 
-                    CountryBO.Instance.Insert(model);
+                    model.ID = (int)CountryBO.Instance.Insert(model);
                     message = "Insert successfully!";
                 }
                 else
@@ -2028,7 +2028,7 @@ namespace Administration.Controllers
                 return Json(new { success = false, message });
             }
 
-            return Json(new { success = true, message });
+            return Json(new { success = true, message, id = model.ID });
         }
         [HttpPost]
         public IActionResult DeleteCountry(int id)
@@ -2106,7 +2106,7 @@ namespace Administration.Controllers
                     model.UpdateDate = auditDateTime;
                     model.UpdatedDate = auditDateTime;
 
-                    LanguageBO.Instance.Insert(model);
+                    model.ID = (int)LanguageBO.Instance.Insert(model);
                     message = "Insert successfully!";
                 }
                 else
@@ -2135,7 +2135,7 @@ namespace Administration.Controllers
                 return Json(new { success = false, message });
             }
 
-            return Json(new { success = true, message });
+            return Json(new { success = true, message, id = model.ID });
         }
         [HttpPost]
         public IActionResult DeleteLanguage(int id)
@@ -2215,7 +2215,7 @@ namespace Administration.Controllers
                     model.UpdateDate = auditDateTime;
                     model.UpdatedDate = auditDateTime;
 
-                    NationalityBO.Instance.Insert(model);
+                    model.ID = (int)NationalityBO.Instance.Insert(model);
                     message = "Insert successfully!";
                 }
                 else
@@ -2244,7 +2244,7 @@ namespace Administration.Controllers
                 return Json(new { success = false, message });
             }
 
-            return Json(new { success = true, message });
+            return Json(new { success = true, message, id = model.ID });
         }
         [HttpPost]
         public IActionResult DeleteNationality(int id)
@@ -2322,7 +2322,7 @@ namespace Administration.Controllers
                     model.UpdateDate = auditDateTime;
                     model.UpdatedDate = auditDateTime;
 
-                    TitleBO.Instance.Insert(model);
+                    model.ID = (int)TitleBO.Instance.Insert(model);
                     message = "Insert successfully!";
                 }
                 else
@@ -2351,7 +2351,7 @@ namespace Administration.Controllers
                 return Json(new { success = false, message });
             }
 
-            return Json(new { success = true, message });
+            return Json(new { success = true, message, id = model.ID });
         }
         [HttpPost]
         public IActionResult DeleteTitle(int id)
@@ -2429,7 +2429,7 @@ namespace Administration.Controllers
                     model.UpdateDate = auditDateTime;
                     model.UpdatedDate = auditDateTime;
 
-                    TerritoryBO.Instance.Insert(model);
+                    model.ID = (int)TerritoryBO.Instance.Insert(model);
                     message = "Insert successfully!";
                 }
                 else
@@ -2458,7 +2458,7 @@ namespace Administration.Controllers
                 return Json(new { success = false, message });
             }
 
-            return Json(new { success = true, message });
+            return Json(new { success = true, message, id = model.ID });
         }
         [HttpPost]
         public IActionResult DeleteTerritory(int id)
@@ -2539,7 +2539,7 @@ namespace Administration.Controllers
                     model.UpdateDate = auditDateTime;
                     model.UpdatedDate = auditDateTime;
 
-                    StateBO.Instance.Insert(model);
+                    model.ID = (int)StateBO.Instance.Insert(model);
                     message = "Insert successfully!";
                 }
                 else
@@ -2568,7 +2568,7 @@ namespace Administration.Controllers
                 return Json(new { success = false, message });
             }
 
-            return Json(new { success = true, message });
+            return Json(new { success = true, message, id = model.ID });
         }
         [HttpPost]
         public IActionResult DeleteState(int id)
@@ -2646,7 +2646,7 @@ namespace Administration.Controllers
                     model.UpdateDate = auditDateTime;
                     model.UpdatedDate = auditDateTime;
 
-                    VIPBO.Instance.Insert(model);
+                    model.ID = (int)VIPBO.Instance.Insert(model);
                     message = "Insert successfully!";
                 }
                 else
@@ -2675,7 +2675,7 @@ namespace Administration.Controllers
                 return Json(new { success = false, message });
             }
 
-            return Json(new { success = true, message });
+            return Json(new { success = true, message, id = model.ID });
         }
         [HttpPost]
         public IActionResult DeleteVIP(int id)
@@ -2779,7 +2779,7 @@ namespace Administration.Controllers
                     model.UpdateDate = auditDateTime;
                     model.UpdatedDate = auditDateTime;
 
-                    MarketBO.Instance.Insert(model);
+                    model.ID = (int)MarketBO.Instance.Insert(model);
                     message = "Insert successfully!";
                 }
                 else
@@ -2808,7 +2808,7 @@ namespace Administration.Controllers
                 return Json(new { success = false, message });
             }
 
-            return Json(new { success = true, message });
+            return Json(new { success = true, message, id = model.ID });
         }
         [HttpPost]
         public IActionResult DeleteMarket(int id)
@@ -2886,7 +2886,7 @@ namespace Administration.Controllers
                     model.UpdateDate = auditDateTime;
                     model.UpdatedDate = auditDateTime;
 
-                    MarketTypeBO.Instance.Insert(model);
+                    model.ID = (int)MarketTypeBO.Instance.Insert(model);
                     message = "Insert successfully!";
                 }
                 else
@@ -2915,7 +2915,7 @@ namespace Administration.Controllers
                 return Json(new { success = false, message });
             }
 
-            return Json(new { success = true, message });
+            return Json(new { success = true, message, id = model.ID });
         }
         [HttpPost]
         public IActionResult DeleteMarketType(int id)
@@ -2994,7 +2994,7 @@ namespace Administration.Controllers
                     model.UpdateDate = auditDateTime;
                     model.UpdatedDate = auditDateTime;
 
-                    PickupDropPlaceBO.Instance.Insert(model);
+                    model.ID = (int)PickupDropPlaceBO.Instance.Insert(model);
                     message = "Insert successfully!";
                 }
                 else
@@ -3023,7 +3023,7 @@ namespace Administration.Controllers
                 return Json(new { success = false, message });
             }
 
-            return Json(new { success = true, message });
+            return Json(new { success = true, message, id = model.ID });
         }
         [HttpPost]
         public IActionResult DeletePickupDropPlace(int id)
@@ -3101,7 +3101,7 @@ namespace Administration.Controllers
                     model.UpdateDate = auditDateTime;
                     model.UpdatedDate = auditDateTime;
 
-                    TransportTypeBO.Instance.Insert(model);
+                    model.ID = (int)TransportTypeBO.Instance.Insert(model);
                     message = "Insert successfully!";
                 }
                 else
@@ -3130,7 +3130,7 @@ namespace Administration.Controllers
                 return Json(new { success = false, message });
             }
 
-            return Json(new { success = true, message });
+            return Json(new { success = true, message, id = model.ID });
         }
         [HttpPost]
         public IActionResult DeleteTransportType(int id)
@@ -3208,7 +3208,7 @@ namespace Administration.Controllers
                     model.CreateDate = auditDateTime;
                     model.UpdateDate = auditDateTime;
 
-                    ReservationTypeBO.Instance.Insert(model);
+                    model.ID = (int)ReservationTypeBO.Instance.Insert(model);
                     message = "Insert successfully!";
                 }
                 else
@@ -3234,7 +3234,7 @@ namespace Administration.Controllers
                 return Json(new { success = false, message });
             }
 
-            return Json(new { success = true, message });
+            return Json(new { success = true, message, id = model.ID });
         }
         [HttpPost]
         public IActionResult DeleteReservationType(int id)
@@ -3312,7 +3312,7 @@ namespace Administration.Controllers
                     model.UpdateDate = auditDateTime;
                     model.UpdatedDate = auditDateTime;
 
-                    ReasonBO.Instance.Insert(model);
+                    model.ID = (int)ReasonBO.Instance.Insert(model);
                     message = "Insert successfully!";
                 }
                 else
@@ -3341,7 +3341,7 @@ namespace Administration.Controllers
                 return Json(new { success = false, message });
             }
 
-            return Json(new { success = true, message });
+            return Json(new { success = true, message, id = model.ID });
         }
         [HttpPost]
         public IActionResult DeleteReason(int id)
@@ -3419,7 +3419,7 @@ namespace Administration.Controllers
                     model.UpdateDate = auditDateTime;
                     model.UpdatedDate = auditDateTime;
 
-                    OriginBO.Instance.Insert(model);
+                    model.ID = (int)OriginBO.Instance.Insert(model);
                     message = "Insert successfully!";
                 }
                 else
@@ -3448,7 +3448,7 @@ namespace Administration.Controllers
                 return Json(new { success = false, message });
             }
 
-            return Json(new { success = true, message });
+            return Json(new { success = true, message, id = model.ID });
         }
         [HttpPost]
         public IActionResult DeleteOrigin(int id)
@@ -3529,7 +3529,7 @@ namespace Administration.Controllers
                     model.UpdateDate = auditDateTime;
                     model.UpdatedDate = auditDateTime;
 
-                    SourceBO.Instance.Insert(model);
+                    model.ID = (int)SourceBO.Instance.Insert(model);
                     message = "Insert successfully!";
                 }
                 else
@@ -3558,7 +3558,7 @@ namespace Administration.Controllers
                 return Json(new { success = false, message });
             }
 
-            return Json(new { success = true, message });
+            return Json(new { success = true, message, id = model.ID });
         }
         [HttpPost]
         public IActionResult DeleteSource(int id)
@@ -3637,7 +3637,7 @@ namespace Administration.Controllers
                     model.UpdateDate = auditDateTime;
                     model.UpdatedDate = auditDateTime;
 
-                    AlertsSetupBO.Instance.Insert(model);
+                    model.ID = (int)AlertsSetupBO.Instance.Insert(model);
                     message = "Insert successfully!";
                 }
                 else
@@ -3666,7 +3666,7 @@ namespace Administration.Controllers
                 return Json(new { success = false, message });
             }
 
-            return Json(new { success = true, message });
+            return Json(new { success = true, message, id = model.ID });
         }
         [HttpPost]
         public IActionResult DeleteAlertsSetup(int id)
@@ -3747,7 +3747,7 @@ namespace Administration.Controllers
                     model.UpdateDate = auditDateTime;
                     model.UpdatedDate = auditDateTime;
 
-                    CommentBO.Instance.Insert(model);
+                    model.ID = (int)CommentBO.Instance.Insert(model);
                     message = "Insert successfully!";
                 }
                 else
@@ -3776,7 +3776,7 @@ namespace Administration.Controllers
                 return Json(new { success = false, message });
             }
 
-            return Json(new { success = true, message });
+            return Json(new { success = true, message, id = model.ID });
         }
         [HttpPost]
         public IActionResult DeleteComment(int id)
@@ -3852,7 +3852,7 @@ namespace Administration.Controllers
                     model.UpdateDate = auditDateTime;
                     model.UpdatedDate = auditDateTime;
 
-                    CommentTypeBO.Instance.Insert(model);
+                    model.ID = (int)CommentTypeBO.Instance.Insert(model);
                     message = "Insert successfully!";
                 }
                 else
@@ -3881,7 +3881,7 @@ namespace Administration.Controllers
                 return Json(new { success = false, message });
             }
 
-            return Json(new { success = true, message });
+            return Json(new { success = true, message, id = model.ID });
         }
         [HttpPost]
         public IActionResult DeleteCommentType(int id)
@@ -3959,7 +3959,7 @@ namespace Administration.Controllers
                     model.UpdateDate = auditDateTime;
                     model.UpdatedDate = auditDateTime;
 
-                    SeasonBO.Instance.Insert(model);
+                    model.ID = (int)SeasonBO.Instance.Insert(model);
                     message = "Insert successfully!";
                 }
                 else
@@ -3988,7 +3988,7 @@ namespace Administration.Controllers
                 return Json(new { success = false, message });
             }
 
-            return Json(new { success = true, message });
+            return Json(new { success = true, message, id = model.ID });
         }
         [HttpPost]
         public IActionResult DeleteSeason(int id)
@@ -4067,7 +4067,7 @@ namespace Administration.Controllers
                     model.UpdateDate = auditDateTime;
                     model.UpdatedDate = auditDateTime;
 
-                    ZoneBO.Instance.Insert(model);
+                    model.ID = (int)ZoneBO.Instance.Insert(model);
                     message = "Insert successfully!";
                 }
                 else
@@ -4096,7 +4096,7 @@ namespace Administration.Controllers
                 return Json(new { success = false, message });
             }
 
-            return Json(new { success = true, message });
+            return Json(new { success = true, message, id = model.ID });
         }
         [HttpPost]
         public IActionResult DeleteZone(int id)
@@ -4174,7 +4174,7 @@ namespace Administration.Controllers
                     model.UpdateDate = auditDateTime;
                     model.UpdatedDate = auditDateTime;
 
-                    DepartmentBO.Instance.Insert(model);
+                    model.ID = (int)DepartmentBO.Instance.Insert(model);
                     message = "Insert successfully!";
                 }
                 else
@@ -4203,7 +4203,7 @@ namespace Administration.Controllers
                 return Json(new { success = false, message });
             }
 
-            return Json(new { success = true, message });
+            return Json(new { success = true, message, id = model.ID });
         }
         [HttpPost]
         public IActionResult DeleteDepartment(int id)
@@ -4283,7 +4283,7 @@ namespace Administration.Controllers
                 {
                     model.CreateDate = auditDateTime;
                     model.UpdateDate = auditDateTime;
-                    OccupancyBO.Instance.Insert(model);
+                    model.ID = (int)OccupancyBO.Instance.Insert(model);
                     message = "Insert successfully.";
                 }
                 else
@@ -4298,7 +4298,7 @@ namespace Administration.Controllers
                     OccupancyBO.Instance.Update(model);
                     message = "Update successfully.";
                 }
-                return Json(new { success = true, message = message });
+                return Json(new { success = true, message = message, id = model.ID });
             }
             catch (Exception ex)
             {
@@ -4465,7 +4465,7 @@ namespace Administration.Controllers
                 {
                     model.CreatedDate = DateTime.Now;
                     model.UpdatedDate = DateTime.Now;
-                    ConfirmationTempBO.Instance.Insert(model);
+                    model.ID = (int)ConfirmationTempBO.Instance.Insert(model);
                     message = $"Insert \"{model.LetterName}\" successfully.";
                 }
                 else
@@ -4670,7 +4670,7 @@ namespace Administration.Controllers
                 {
                     model.CreatedDate = auditDateTime;
                     model.UpdatedDate = auditDateTime;
-                    PropertyTypeBO.Instance.Insert(model);
+                    model.ID = (int)PropertyTypeBO.Instance.Insert(model);
                     message = "Insert successfully.";
                 }
                 else
@@ -4685,7 +4685,7 @@ namespace Administration.Controllers
                     PropertyTypeBO.Instance.Update(model);
                     message = "Update successfully.";
                 }
-                return Json(new { success = true, message = message });
+                return Json(new { success = true, message = message, id = model.ID });
             }
             catch (Exception ex)
             {
@@ -4780,7 +4780,7 @@ namespace Administration.Controllers
                 {
                     model.CreatedDate = DateTime.Now;
                     model.UpdatedDate = DateTime.Now;
-                    PropertyBO.Instance.Insert(model);
+                    model.ID = (int)PropertyBO.Instance.Insert(model);
                     message = "Insert successfully.";
                 }
                 else
@@ -4795,7 +4795,7 @@ namespace Administration.Controllers
                     PropertyBO.Instance.Update(model);
                     message = "Update successfully.";
                 }
-                return Json(new { success = true, message = message });
+                return Json(new { success = true, message = message, id = model.ID });
             }
             catch (Exception ex)
             {
@@ -4922,7 +4922,7 @@ namespace Administration.Controllers
                     {
                         model.CreatedDate = DateTime.Now;
                         model.UpdatedDate = DateTime.Now;
-                        PropertyPermissionBO.Instance.Insert(model);
+                        model.ID = (int)PropertyPermissionBO.Instance.Insert(model);
                     }
                     else
                     {
@@ -4940,7 +4940,12 @@ namespace Administration.Controllers
                     }
                 }
 
-                return Json(new { success = true, message = "Successfully saved permissions!" });
+                return Json(new
+                {
+                    success = true,
+                    message = "Successfully saved permissions!",
+                    data = listModels.Select(model => new { id = model.ID, userId = model.UserID, propertyId = model.PropertyID })
+                });
             }
             catch (Exception ex)
             {
@@ -5038,7 +5043,7 @@ namespace Administration.Controllers
                     model.UpdateDate = auditDateTime;
                     model.UpdatedDate = auditDateTime;
 
-                    PackageForecastGroupBO.Instance.Insert(model);
+                    model.ID = (int)PackageForecastGroupBO.Instance.Insert(model);
                     message = "Insert successfully!";
                 }
                 else
@@ -5067,7 +5072,7 @@ namespace Administration.Controllers
                 return Json(new { success = false, message });
             }
 
-            return Json(new { success = true, message });
+            return Json(new { success = true, message, id = model.ID });
         }
         [HttpPost]
         public IActionResult DeletePackageForecastGroup(int id)
@@ -5145,7 +5150,7 @@ namespace Administration.Controllers
                     model.UpdateDate = auditDateTime;
                     model.UpdatedDate = auditDateTime;
 
-                    PreferenceGroupBO.Instance.Insert(model);
+                    model.ID = (int)PreferenceGroupBO.Instance.Insert(model);
                     message = "Insert successfully!";
                 }
                 else
@@ -5174,7 +5179,7 @@ namespace Administration.Controllers
                 return Json(new { success = false, message });
             }
 
-            return Json(new { success = true, message });
+            return Json(new { success = true, message, id = model.ID });
         }
         [HttpPost]
         public IActionResult DeletePreferenceGroup(int id)
@@ -5641,7 +5646,7 @@ namespace Administration.Controllers
                     model.UpdateDate = auditDateTime;
                     model.UpdatedDate = auditDateTime;
 
-                    PriorityBO.Instance.Insert(model);
+                    model.ID = (int)PriorityBO.Instance.Insert(model);
                     message = "Insert successfully!";
                 }
                 else
@@ -5670,7 +5675,7 @@ namespace Administration.Controllers
                 return Json(new { success = false, message });
             }
 
-            return Json(new { success = true, message });
+            return Json(new { success = true, message, id = model.ID });
         }
         [HttpPost]
         public IActionResult DeletePriority(int id)
@@ -5748,7 +5753,7 @@ namespace Administration.Controllers
                     model.UpdateDate = auditDateTime;
                     model.UpdatedDate = auditDateTime;
 
-                    PromotionBO.Instance.Insert(model);
+                    model.ID = (int)PromotionBO.Instance.Insert(model);
                     message = "Insert successfully!";
                 }
                 else
@@ -5777,7 +5782,7 @@ namespace Administration.Controllers
                 return Json(new { success = false, message });
             }
 
-            return Json(new { success = true, message });
+            return Json(new { success = true, message, id = model.ID });
         }
         [HttpPost]
         public IActionResult DeletePromotion(int id)
@@ -6041,9 +6046,9 @@ namespace Administration.Controllers
                     model.UserUpdateID = userId;
                     model.CreateDate = auditDateTime;
                     model.UpdateDate = auditDateTime;
-                    RoomBO.Instance.Insert(model);
+                    model.ID = (int)RoomBO.Instance.Insert(model);
                     _iAdministrationService.AdjustRoomInventory(model.RoomTypeID, 0);
-                    return Json(new { success = true, message = "Insert successfully." });
+                    return Json(new { success = true, message = "Insert successfully.", id = model.ID });
                 }
 
                 if (RoomBO.Instance.FindByPrimaryKey(model.ID) is not RoomModel old || old.ID == 0)
@@ -6081,7 +6086,7 @@ namespace Administration.Controllers
                     _iAdministrationService.AdjustRoomInventory(oldTypeId, 1);
                     _iAdministrationService.AdjustRoomInventory(model.RoomTypeID, 0);
                 }
-                return Json(new { success = true, message = "Update successfully." });
+                return Json(new { success = true, message = "Update successfully.", id = model.ID });
             }
             catch (Exception ex)
             {

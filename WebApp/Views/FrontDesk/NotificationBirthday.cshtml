@@ -11,6 +11,7 @@
             <div class="modal-body">
                 <div class="search-filter">
                     <div>
+                        <button type="button" id="nfb_btnExcel" class="mui-button mui-button-new">Excel</button>
                         <button type="button" class="mui-button mui-button-new" data-bs-dismiss="modal">Close</button>
                     </div>
                 </div>
@@ -22,19 +23,29 @@
     </div>
 </div>
 <script>
+    function nfbFmtDob(v) {
+        if (!v) return "";
+        var d = v instanceof Date ? v : new Date(v);
+        if (isNaN(d.getTime())) return "";
+        var dd = String(d.getDate()).padStart(2, "0");
+        var mm = String(d.getMonth() + 1).padStart(2, "0");
+        return dd + "/" + mm + "/" + d.getFullYear();
+    }
     window.openModalNotificationBirthday = function () {
         $.get("/Notification/BirthdayData", function (result) {
             if (typeof result === "string") {
                 if (window.showToast) showToast("Error", result, false);
                 return;
             }
+            var rows = Array.isArray(result) ? result : [];
+            $("#notif_birthdayCount").text(rows.length);
             var $grid = $("#nfb_grid");
             if ($grid.data("dxDataGrid")) {
                 $grid.dxDataGrid("dispose");
                 $grid.empty();
             }
             $grid.dxDataGrid({
-                dataSource: result || [],
+                dataSource: rows,
                 height: "100%",
                 paging: { enabled: false },
                 pager: { visible: false },
@@ -50,4 +61,33 @@
             if (grid) grid.updateDimensions();
         });
     };
+    $(document).off("click.nfbExcel", "#nfb_btnExcel").on("click.nfbExcel", "#nfb_btnExcel", function () {
+        var grid = $("#nfb_grid").data("dxDataGrid");
+        if (!grid) return;
+        var workbook = new ExcelJS.Workbook();
+        var ws = workbook.addWorksheet("Birthday");
+        var companyName = localStorage.getItem("CompanyName") || "";
+        ws.addRow([companyName]);
+        ws.mergeCells("A1:C1");
+        var title = ws.addRow(["Birthday"]);
+        ws.mergeCells("A2:C2");
+        title.font = { bold: true, size: 14 };
+        if (typeof DevExpress !== "undefined" && DevExpress.excelExporter) {
+            DevExpress.excelExporter.exportDataGrid({
+                component: grid, worksheet: ws, autoFilterEnabled: true, topLeftCell: { row: 4, column: 1 }
+            }).then(function () {
+                workbook.xlsx.writeBuffer().then(function (buffer) {
+                    saveAs(new Blob([buffer], { type: "application/octet-stream" }), "Birthday.xlsx");
+                });
+            });
+            return;
+        }
+        ws.addRow(["Name", "Date of Birth", "Nationality"]);
+        (grid.option("dataSource") || []).forEach(function (r) {
+            ws.addRow([r.name || "", nfbFmtDob(r.dateOfBirth), r.nationality || ""]);
+        });
+        workbook.xlsx.writeBuffer().then(function (buffer) {
+            saveAs(new Blob([buffer], { type: "application/octet-stream" }), "Birthday.xlsx");
+        });
+    });
 </script>

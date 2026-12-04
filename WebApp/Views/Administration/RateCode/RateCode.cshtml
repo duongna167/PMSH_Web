@@ -97,6 +97,17 @@
     </div>
 </div>
 
+<style>
+    @@media (min-width: 768px) {
+        #rtCode_formItem > .row > .col-form-label {
+            width: 10rem;
+        }
+        #rtCode_sequence {
+            width: 50%;
+        }
+    }
+</style>
+
 <!-- UPSERT MODAL (XL per requirement) -->
 <div class="modal fade" id="rtCode_modalUpsert" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-child-lg">
@@ -106,29 +117,30 @@
                 <h6 class="modal-title" id="rtCode_upsertTitle">New Rate Code</h6>
             </div>
 
-            <div class="modal-body mb-2">
+            <div class="modal-body pmsh-compact-form-body">
 
                 <div class="search-filter">
+                    <button type="button" class="mui-button mui-button-save" data-save-close-for="rtCode_btnSaveItem">OK</button>
                     <button id="rtCode_btnSaveItem" type="button" class="mui-button mui-button-save">Save</button>
                     <button id="rtCode_btnCloseUpsert" type="button" class="mui-button mui-button-close"
                             data-bs-dismiss="modal">Close</button>
                 </div>
 
-                <form id="rtCode_formItem" novalidate>
+                <form id="rtCode_formItem" class="pmsh-compact-form-fields" novalidate>
                     <input type="hidden" id="rtCode_itemId" name="rtCode_itemId" value="0" />
 
-                    <div class="row g-1 align-items-center">
+                    <div class="row gx-1 align-items-center">
                         <label for="rtCode_rateCode" class="col-md-3 col-form-label col-form-label-sm text-start">
                             Rate Code <span class="text-danger">*</span>
                         </label>
-                        <div class="col-md-6">
+                        <div class="col-md-3">
                             <input type="text" id="rtCode_rateCode" name="txtRateCode"
                                    class="form-control form-control-sm" />
                             <div class="invalid-feedback"></div>
                         </div>
                     </div>
 
-                    <div class="row g-1 align-items-center mt-1">
+                    <div class="row gx-1 align-items-center">
                         <label for="rtCode_description" class="col-md-3 col-form-label col-form-label-sm text-start">
                             Description
                         </label>
@@ -139,7 +151,7 @@
                         </div>
                     </div>
 
-                    <div class="row g-1 align-items-center mt-1">
+                    <div class="row gx-1 align-items-center">
                         <label for="rtCode_rateClassId" class="col-md-3 col-form-label col-form-label-sm text-start">
                             Rate Class <span class="text-danger">*</span>
                         </label>
@@ -156,7 +168,7 @@
                         </div>
                     </div>
 
-                    <div class="row g-1 align-items-center mt-1">
+                    <div class="row gx-1 align-items-center">
                         <label for="rtCode_rateCategoryId" class="col-md-3 col-form-label col-form-label-sm text-start">
                             Rate Category <span class="text-danger">*</span>
                         </label>
@@ -173,7 +185,7 @@
                         </div>
                     </div>
 
-                    <div class="row g-1 align-items-center mt-1">
+                    <div class="row gx-1 align-items-center">
                         <label for="rtCode_sequence" class="col-md-3 col-form-label col-form-label-sm text-start">
                             Sequence
                         </label>
@@ -184,7 +196,7 @@
                         </div>
                     </div>
 
-                    <div class="row g-1 align-items-center mt-1">
+                    <div class="row gx-1 align-items-center">
                         <label class="col-md-3 col-form-label col-form-label-sm text-start">
                             Default Display
                         </label>
@@ -203,7 +215,7 @@
                         </div>
                     </div>
 
-                    <div class="row g-1 align-items-center mt-1">
+                    <div class="row gx-1 align-items-center">
                         <label class="col-md-3 col-form-label col-form-label-sm text-start">
                             Properties
                         </label>
@@ -240,11 +252,46 @@
     </div>
 </div>
 
+<div class="modal fade" id="rtCode_modalHistory" tabindex="-1" aria-labelledby="rtCode_historyTitle" aria-hidden="true">
+    <div class="modal-dialog modal-lg-4by3 modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="rtCode_historyTitle">User Activity Log Rate Code</h5>
+            </div>
+            <div class="modal-body">
+                <div class="search-filter">
+                    <button type="button" class="mui-button mui-button-close" data-bs-dismiss="modal">Close</button>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-sm table-bordered align-middle mb-0" aria-labelledby="rtCode_historyTitle">
+                        <thead class="table-light">
+                            <tr>
+                                <th scope="col">RateCode</th>
+                                <th scope="col">User</th>
+                                <th scope="col">Time</th>
+                                <th scope="col">Date</th>
+                                <th scope="col">Change</th>
+                                <th scope="col">Old Value</th>
+                                <th scope="col">New Value</th>
+                                <th scope="col">Description</th>
+                            </tr>
+                        </thead>
+                        <tbody id="rtCode_historyRows"></tbody>
+                    </table>
+                </div>
+                <p class="px-2 py-2 mb-0" id="rtCode_historyStatus" role="status"></p>
+            </div>
+        </div>
+    </div>
+</div>
+
 <script>
     var rtCode_Module = (function () {
 
         let mainModal = null;
         let upsertModal = null;
+        let historyModal = null;
+        let historyRequest = null;
 
         let gridInstance = null;
         let selectedRow = null;
@@ -252,6 +299,9 @@
         const sel = {
             modalMain: "#rtCode_modalMain",
             modalUpsert: "#rtCode_modalUpsert",
+            modalHistory: "#rtCode_modalHistory",
+            historyRows: "#rtCode_historyRows",
+            historyStatus: "#rtCode_historyStatus",
 
             btnView: "#rtCode_btnView",
             btnNew: "#rtCode_btnNew",
@@ -287,6 +337,11 @@
         function init() {
             mainModal = bootstrap.Modal.getOrCreateInstance(document.querySelector(sel.modalMain), { backdrop: "static" });
             upsertModal = bootstrap.Modal.getOrCreateInstance(document.querySelector(sel.modalUpsert), { backdrop: "static" });
+
+            historyModal = bootstrap.Modal.getOrCreateInstance(document.querySelector(sel.modalHistory), { backdrop: "static" });
+            $(sel.modalHistory).off("hide.bs.modal.rtCode").on("hide.bs.modal.rtCode", function () {
+                historyRequest?.abort();
+            });
 
             $(sel.modalMain).off("shown.bs.modal.rtCode").on("shown.bs.modal.rtCode", function () {
                 bindEvents();
@@ -333,15 +388,55 @@
             });
 
             $(document).off("click.rtCode", sel.btnHistory).on("click.rtCode", sel.btnHistory, function () {
-                showToast("Warning", "History: not implemented in provided code.", false);
+                openHistory();
             });
 
             $(document).off("click.rtCode", sel.btnClose).on("click.rtCode", sel.btnClose, function () {
                 mainModal.hide();
             });
 
-            $(document).off("click.rtCode", sel.btnSave).on("click.rtCode", sel.btnSave, function () {
-                save();
+            FormModal.bindSave("rtCode_btnSaveItem", save);
+        }
+
+        function openHistory() {
+            if (!selectedRow) {
+                showToast("Warning", "Select a Rate Code to view its history.", false);
+                return;
+            }
+
+            const { id, rateCode } = selectedRow;
+            const rows = $(sel.historyRows).empty();
+            const status = $(sel.historyStatus).text("Loading history...").show();
+            historyRequest?.abort();
+            historyModal.show();
+
+            historyRequest = $.ajax({
+                url: "/Administration/RateCode/History",
+                method: "GET",
+                data: { id },
+                dataType: "json"
+            }).done(function (entries) {
+                if (!entries.length) {
+                    status.text("No history recorded for this Rate Code.");
+                    return;
+                }
+
+                const fragment = document.createDocumentFragment();
+                entries.forEach(function (entry) {
+                    const row = document.createElement("tr");
+                    const values = [rateCode, entry.userName, entry.time, entry.date, entry.change,
+                        entry.oldValue, entry.newValue, entry.description];
+                    values.forEach(function (value) {
+                        row.insertCell().textContent = value ?? "";
+                    });
+                    fragment.appendChild(row);
+                });
+                rows.append(fragment);
+                status.hide();
+            }).fail(function (_, requestStatus) {
+                if (requestStatus !== "abort") status.text("Could not load Rate Code history.");
+            }).always(function () {
+                historyRequest = null;
             });
         }
 
@@ -405,6 +500,7 @@
 
                 allowColumnResizing: true,
                 columnAutoWidth: true,
+                onRowDblClick: function (e) { pmshEditGridRow(e, "#rtCode_btnEdit"); },
                 selection: { mode: "single" },
 
                 filterRow: { visible: true, applyFilter: "auto" },
@@ -502,7 +598,7 @@
             });
         }
 
-        function save() {
+        function save(closeAfterSave) {
             const payload = {
                 id: parseInt($(sel.itemId).val()) || 0,
                 rateCode: $(sel.rateCode).val(),
@@ -516,14 +612,12 @@
                 active: $(sel.active).is(":checked"),
                 negotiated: $(sel.negotiated).is(":checked"),
                 individualOnly: $(sel.individualOnly).is(":checked"),
-                isModifiable: $(sel.isModifiable).is(":checked"),
-
-                userID: parseInt(localStorage.getItem("userID")) || 0
+                isModifiable: $(sel.isModifiable).is(":checked")
             };
 
             showLoading(true);
 
-            $.ajax({
+            return $.ajax({
                 url: "/Administration/RateCode/Save",
                 type: "POST",
                 contentType: "application/json",
@@ -532,7 +626,11 @@
                     showLoading(false);
 
                     if (res?.success) {
-                        upsertModal.hide();
+                        if (closeAfterSave) {
+                            upsertModal.hide();
+                        } else {
+                            FormModal.keepSavedRecord(sel.itemId, res.id ?? res.data?.id);
+                        }
                         reloadGrid();
                     } else {
                         if (typeof window.applyValidationErrors === "function") {

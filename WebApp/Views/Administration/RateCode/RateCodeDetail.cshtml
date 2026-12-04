@@ -19,6 +19,9 @@
         max-height: 90vh;
         margin: 5vh auto;
     }
+    #rtCD_modalMain .rtCD-dialog {
+        min-height: 0;
+    }
     #rtCD_modalMain .rtCD-dialog .modal-content,
     #rtCD_modalUpsert .rtCD-dialog .modal-content {
         height: 90vh;
@@ -217,8 +220,8 @@
             <div class="modal-body">
 
                 <div class="search-filter">
+                    <button type="button" class="mui-button mui-button-save" data-save-close-for="rtCD_btnSave">OK</button>
                     <button id="rtCD_btnSave" type="button" class="mui-button mui-button-save">Save</button>
-                    <button id="rtCD_btnSaveClose" type="button" class="mui-button mui-button-save">Save and Close</button>
                     <button type="button" data-bs-dismiss="modal" class="mui-button mui-button-close">Close</button>
                 </div>
 
@@ -847,11 +850,11 @@
                                         </div>
 
                                         <div class="col-12 col-lg-6 d-flex align-items-center">
-                                            <div class="form-check me-3 mb-0">
+                                            <div class="form-check me-3 mb-0 align-items-center gap-1">
                                                 <input type="checkbox" id="rtCD_printRate">
                                                 <label class="form-check-label" for="rtCD_printRate">Print Rate</label>
                                             </div>
-                                            <div class="form-check mb-0">
+                                            <div class="form-check mb-0 align-items-center gap-1">
                                                 <input type="checkbox" id="rtCD_discount">
                                                 <label class="form-check-label" for="rtCD_discount">Discount</label>
                                             </div>
@@ -917,8 +920,7 @@
 
         let selectedRateCodesRow = null;   // from left grid
         let selectedGroupedRow = null;     // from grouped grid
-        let selectedDetailId = null;       // from bottom grid selection
-        let suppressLeftGridCascade = false;
+        let loadVersion = 0;
 
         const sel = {
             modalMain: "#rtCD_modalMain",
@@ -954,7 +956,6 @@
             form: "#rtCD_form",
             upsertTitle: "#rtCD_upsertTitle",
             btnSave: "#rtCD_btnSave",
-            btnSaveClose: "#rtCD_btnSaveClose",
 
             modalDetailId: "#rtCD_modalDetailId",
             rateCode: "#rtCD_rateCode",
@@ -1045,13 +1046,7 @@
                 mainModal.hide();
             });
 
-            $(document).off("click.rtCD", sel.btnSave).on("click.rtCD", sel.btnSave, function () {
-                save(false);
-            });
-
-            $(document).off("click.rtCD", sel.btnSaveClose).on("click.rtCD", sel.btnSaveClose, function () {
-                save(true);
-            });
+            FormModal.bindSave("rtCD_btnSave", save);
 
             $(document).off("click.rtCD", sel.btnEditFull).on("click.rtCD", sel.btnEditFull, function () {
                 openEditFull();
@@ -1079,6 +1074,8 @@
         }
 
         function cleanup() {
+            loadVersion++;
+            showLoading(false);
             $(document).off(".rtCD");
             destroyGrid(sel.gridRateCodes, gridRateCodes); gridRateCodes = null;
             destroyGrid(sel.gridGrouped, gridGrouped); gridGrouped = null;
@@ -1087,7 +1084,6 @@
 
             selectedRateCodesRow = null;
             selectedGroupedRow = null;
-            selectedDetailId = null;
         }
 
         function showLoading(on) {
@@ -1188,13 +1184,13 @@
             };
         }
 
-        async function mergeHighlightDetail(details, highlightId) {
+        async function mergeHighlightDetail(details, highlightId, rateCodeId) {
             const hid = parseInt(highlightId, 10);
             if (!hid || !Array.isArray(details)) return details || [];
             if (details.some(d => parseInt(d.id, 10) === hid)) return details;
             try {
                 const gr = await $.getJSON("/Administration/RateCode/GetRateCodeDetailById", { id: hid });
-                if (gr?.success && gr.data) {
+                if (gr?.success && Number(gr.data?.rateCodeID ?? gr.data?.RateCodeID) === Number(rateCodeId)) {
                     const row = mapDetailModelToGridRow(gr.data, gr.rateCode);
                     if (row) return [row, ...details];
                 }
@@ -1202,7 +1198,33 @@
             return details;
         }
 
-        async function reloadAll(isInitial = false, opts) {
+        async function loadRateCodeRows(rateCode, version, opts = {}) {
+            renderGrouped([], null);
+            renderDetails([]);
+            if (!rateCode?.idRateCode) return;
+
+            const result = await apiRateCodeGroupDataByID(rateCode.idRateCode);
+            if (version !== loadVersion) return;
+
+            const grouped = Array.isArray(result) ? result : [];
+            const groupRow = pickAnchorGroupedRow(grouped, opts.anchorGroup);
+            if (!groupRow) return;
+
+            const resultDetails = await apiGetDetails(groupRow);
+            if (version !== loadVersion) return;
+
+            let details = Array.isArray(resultDetails) ? resultDetails : [];
+            if (opts.highlightDetailId) {
+                details = await mergeHighlightDetail(details, opts.highlightDetailId, rateCode.idRateCode);
+                if (version !== loadVersion) return;
+            }
+
+            renderGrouped(grouped, groupRow);
+            renderDetails(details, opts.highlightDetailId);
+        }
+
+        async function reloadAll(isInitial = false, opts = {}) {
+            const version = ++loadVersion;
             try {
                 showLoading(true);
 
@@ -1214,52 +1236,28 @@
                         }
                     } catch { }
                 }
+                if (version !== loadVersion) return;
 
-                const rateCodes = await apiGetAllRateCodeDetail();
+                const result = await apiGetAllRateCodeDetail();
+                if (version !== loadVersion) return;
 
-                if (!Array.isArray(rateCodes) || !rateCodes.length) {
-                    renderAllGrids([], [], []);
+                const rateCodes = Array.isArray(result) ? result : [];
+                const preferredId = Number(opts.preferredRateCodeId);
+                const rateCode = rateCodes.find(row => Number(row.idRateCode) === preferredId) ?? rateCodes[0] ?? null;
+                renderRateCodes(rateCodes, rateCode);
+                await loadRateCodeRows(rateCode, version, opts);
+                if (version === loadVersion && !rateCode) {
                     showToast("Warning", "No Rate Code data found.", false);
-                    return;
                 }
-
-                const pref = opts && opts.preferredRateCodeId ? parseInt(opts.preferredRateCodeId, 10) : 0;
-                const targetRateCodeId = pref > 0 && rateCodes.some(r => r.idRateCode === pref)
-                    ? pref
-                    : rateCodes[0].idRateCode;
-
-                let grouped = await apiRateCodeGroupDataByID(targetRateCodeId);
-                grouped = Array.isArray(grouped) ? grouped : [];
-
-                const anchor = opts && opts.anchorGroup ? opts.anchorGroup : null;
-                const groupRow = pickAnchorGroupedRow(grouped, anchor);
-
-                let details = groupRow ? await apiGetDetails(groupRow) : [];
-                details = Array.isArray(details) ? details : [];
-
-                if (opts && opts.highlightDetailId) {
-                    details = await mergeHighlightDetail(details, opts.highlightDetailId);
-                }
-
-                renderAllGrids(rateCodes, grouped, details);
-
-                if (gridRateCodes && targetRateCodeId) {
-                    suppressLeftGridCascade = true;
-                    try {
-                        gridRateCodes.selectRows([targetRateCodeId], false);
-                    } catch (e) {
-                        console.error(e);
-                    } finally {
-                        suppressLeftGridCascade = false;
-                    }
-                }
-
             } catch (err) {
+                if (version !== loadVersion) return;
                 console.error(err);
-                renderAllGrids([], [], []);
+                renderRateCodes([], null);
+                renderGrouped([], null);
+                renderDetails([]);
                 showToast("Error", "The report could not be loaded.", false);
             } finally {
-                showLoading(false);
+                if (version === loadVersion) showLoading(false);
             }
         }
 
@@ -1271,18 +1269,14 @@
             $(containerSelector).empty();
         }
 
-        function renderAllGrids(rateCodes, grouped, details) {
-            renderRateCodes(rateCodes);
-            renderGrouped(grouped);
-            renderDetails(details);
-        }
-
-        function renderRateCodes(data) {
+        function renderRateCodes(data, rateCode) {
             destroyGrid(sel.gridRateCodes, gridRateCodes);
+            selectedRateCodesRow = rateCode;
 
             gridRateCodes = $(sel.gridRateCodes).dxDataGrid({
                 dataSource: data,
                 keyExpr: "idRateCode",
+                selectedRowKeys: rateCode ? [rateCode.idRateCode] : [],
                 showBorders: true,
                 width: "100%",
                 height: "100%",
@@ -1304,39 +1298,35 @@
                     { dataField: "endDate", caption: "End Date", dataType: "date", format: "dd/MM/yyyy", width: 80 }
                 ],
                 onSelectionChanged: async function (e) {
-                    const row = e.selectedRowsData[0] || null;
+                    if (e.component !== gridRateCodes) return;
+                    const row = e.selectedRowsData[0] ?? null;
+                    if (row?.idRateCode === selectedRateCodesRow?.idRateCode) return;
+
                     selectedRateCodesRow = row;
-
-                    if (!row?.idRateCode) return;
-
-                    if (suppressLeftGridCascade) return;
-
+                    const version = ++loadVersion;
                     try {
                         showLoading(true);
-                        const newGrouped = await apiRateCodeGroupDataByID(row.idRateCode);
-                        if (gridGrouped) gridGrouped.option("dataSource", newGrouped || []);
-
-                        const firstGroup = Array.isArray(newGrouped) && newGrouped.length ? newGrouped[0] : null;
-                        const newDetails = firstGroup ? await apiGetDetails(firstGroup) : [];
-                        if (gridDetails) gridDetails.option("dataSource", newDetails || []);
-
-                        selectedGroupedRow = firstGroup || null;
-                        selectedDetailId = null;
+                        await loadRateCodeRows(row, version);
                     } catch (err) {
+                        if (version !== loadVersion) return;
                         console.error(err);
                         showToast("Error", "Unable to load group/details.", false);
                     } finally {
-                        showLoading(false);
+                        if (version === loadVersion) showLoading(false);
                     }
                 }
             }).dxDataGrid("instance");
         }
 
-        function renderGrouped(data) {
+        function renderGrouped(data, groupRow) {
             destroyGrid(sel.gridGrouped, gridGrouped);
+            const rows = data.map((row, groupKey) => ({ ...row, groupKey }));
+            selectedGroupedRow = rows[data.indexOf(groupRow)] ?? null;
 
             gridGrouped = $(sel.gridGrouped).dxDataGrid({
-                dataSource: data,
+                dataSource: rows,
+                keyExpr: "groupKey",
+                selectedRowKeys: selectedGroupedRow ? [selectedGroupedRow.groupKey] : [],
                 showBorders: true,
                 width: "100%",
                 height: "100%",
@@ -1360,31 +1350,44 @@
                     { dataField: "curr", caption: "Curr.", width: 50 }
                 ],
                 onSelectionChanged: async function (e) {
-                    const row = e.selectedRowsData[0] || null;
-                    selectedGroupedRow = row;
+                    if (e.component !== gridGrouped) return;
+                    const row = e.selectedRowsData[0] ?? null;
+                    if (row?.groupKey === selectedGroupedRow?.groupKey) return;
 
-                    if (!row) return;
+                    selectedGroupedRow = row;
+                    const version = ++loadVersion;
+                    renderDetails([]);
+                    if (!row) {
+                        showLoading(false);
+                        return;
+                    }
 
                     try {
                         showLoading(true);
-                        const newDetails = await apiGetDetails(row);
-                        if (gridDetails) gridDetails.option("dataSource", newDetails || []);
-                        selectedDetailId = null;
+                        const details = await apiGetDetails(row);
+                        if (version === loadVersion) renderDetails(Array.isArray(details) ? details : []);
                     } catch (err) {
+                        if (version !== loadVersion) return;
                         console.error(err);
                         showToast("Error", "Unable to load details.", false);
                     } finally {
-                        showLoading(false);
+                        if (version === loadVersion) showLoading(false);
                     }
                 }
             }).dxDataGrid("instance");
         }
 
-        function renderDetails(data) {
+        function renderDetails(data, preferredId) {
             destroyGrid(sel.gridDetails, gridDetails);
+            const preferred = Number(preferredId);
+            const row = (preferred > 0 ? data.find(detail => Number(detail.id) === preferred) : null)
+                ?? data.find(detail => Number(detail.id) > 0);
 
             gridDetails = $(sel.gridDetails).dxDataGrid({
                 dataSource: data,
+                keyExpr: "id",
+                selectedRowKeys: row ? [row.id] : [],
+                onRowDblClick: function (e) { pmshEditGridRow(e, sel.btnEdit); },
                 showBorders: true,
                 width: "100%",
                 height: "100%",
@@ -1416,11 +1419,7 @@
                     { dataField: "c2AfterTax", caption: "C2 Net", width: 110, dataType: "number", format: "#,##0" },
                     { dataField: "c3AfterTax", caption: "C3 Net", width: 110, dataType: "number", format: "#,##0" },
                     { dataField: "adultExtraTax", caption: "Adult Extra", width: 120, dataType: "number", format: "#,##0" }
-                ],
-                onSelectionChanged: function (e) {
-                    const row = e.selectedRowsData[0] || null;
-                    selectedDetailId = row?.id || null;
-                }
+                ]
             }).dxDataGrid("instance");
         }
 
@@ -1460,11 +1459,7 @@
                     { dataField: "c2AfterTax", caption: "C2 Net", width: 110, dataType: "number", format: "#,##0" },
                     { dataField: "c3AfterTax", caption: "C3 Net", width: 110, dataType: "number", format: "#,##0" },
                     { dataField: "adultExtraTax", caption: "Adult Extra", width: 120, dataType: "number", format: "#,##0" }
-                ],
-                onSelectionChanged: function (e) {
-                    const row = e.selectedRowsData[0] || null;
-                    selectedDetailId = row?.id || null;
-                }
+                ]
             }).dxDataGrid("instance");
         }
 
@@ -1745,7 +1740,7 @@
 
             showLoading(true);
 
-            $.ajax({
+            return $.ajax({
                 url: "/Administration/RateCode/SaveRateCodeDetail",
                 type: "POST",
                 contentType: "application/json; charset=utf-8",
@@ -1753,8 +1748,9 @@
                 success: function (res) {
                     showLoading(false);
                     if (res?.success) {
-                        if (closeAfter) upsertModal.hide();
                         const newId = res.data?.id ?? res.data?.Id;
+                        if (closeAfter) upsertModal.hide();
+                        else FormModal.keepSavedRecord(sel.modalDetailId, newId);
                         reloadAll(false, {
                             preferredRateCodeId: payload.rateCodeId,
                             anchorGroup: anchorSnapshot,

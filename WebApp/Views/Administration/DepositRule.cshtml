@@ -32,6 +32,21 @@
         width: 100%;
         height: 28px;
     }
+    #drs_modalMain .drs-description-control {
+        flex: 1 1 0;
+        min-width: 0;
+    }
+    @@media (min-width: 768px) {
+        #drs_modalMain .drs-search-code {
+            flex: 0 0 auto;
+        }
+        #drs_modalMain .drs-search-code input.form-control {
+            width: 150px;
+        }
+        #drs_modalMain #drs_descriptionInput {
+            width: 50%;
+        }
+    }
     #drs_itemModal .pmsh-child-form {
         grid-template-columns: minmax(0, 1fr);
         --pmsh-label: 11.5rem;
@@ -73,13 +88,15 @@
                     </div>
 
                     <div class="drs-search-fields mt-1">
-                        <div class="drs-search-row">
+                        <div class="drs-search-row drs-search-code">
                             <label for="drs_codeInput">Deposit Code</label>
                             <input type="text" id="drs_codeInput" name="drs_codeInput" class="form-control form-control-sm" />
                         </div>
                         <div class="drs-search-row">
                             <label for="drs_descriptionInput">Description</label>
-                            <input type="text" id="drs_descriptionInput" name="drs_descriptionInput" class="form-control form-control-sm" />
+                            <div class="drs-description-control">
+                                <input type="text" id="drs_descriptionInput" name="drs_descriptionInput" class="form-control form-control-sm" />
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -107,6 +124,7 @@
 
             <div class="modal-body mb-2">
                 <div class="search-filter">
+                    <button type="button" class="mui-button mui-button-save" data-save-close-for="drs_btnSaveItem">OK</button>
                     <button type="button" id="drs_btnSaveItem" class="mui-button mui-button-save">Save</button>
                     <button type="button" id="drs_btnClosePopup" data-bs-dismiss="modal" class="mui-button mui-button-close">Close</button>
                 </div>
@@ -318,6 +336,7 @@
                 columnAutoWidth: false,
                 allowColumnResizing: true,
                 columnResizingMode: "widget",
+                onRowDblClick: function (e) { pmshEditGridRow(e, "#drs_btnUpdate"); },
                 selection: { mode: "single" },
                 hoverStateEnabled: true,
 
@@ -442,7 +461,7 @@
             fillEditForm(_selectedRowData);
         }
 
-        function save() {
+        function save(closeAfterSave) {
             const id = parseInt($(SEL.id).val(), 10) || 0;
             const loginUser = parseInt(localStorage.getItem("userID"), 10) || 0;
 
@@ -470,7 +489,7 @@
 
             showLoading(true);
 
-            $.ajax({
+            return $.ajax({
                 url: "/Administration/DepositRuleSave",
                 type: "POST",
                 contentType: "application/json",
@@ -482,7 +501,11 @@
                     showLoading(false);
 
                     if (res.success) {
-                        bootstrap.Modal.getOrCreateInstance(document.querySelector(SEL.modalEdit)).hide();
+                        if (closeAfterSave) {
+                            bootstrap.Modal.getOrCreateInstance(document.querySelector(SEL.modalEdit)).hide();
+                        } else {
+                            FormModal.keepSavedRecord(SEL.id, res.id ?? res.data?.id);
+                        }
                         search();
                     } else {
                         if (res.errors && res.errors.length > 0) {
@@ -590,13 +613,13 @@
         function bindEventsOnce() {
             if (_bound) return;
             _bound = true;
+            FormModal.bindSave("drs_btnSaveItem", save);
             $(document)
                 .off("click.drs", SEL.btnSearch).on("click.drs", SEL.btnSearch, search)
                 .off("click.drs", SEL.btnNew).on("click.drs", SEL.btnNew, openNew)
                 .off("click.drs", SEL.btnUpdate).on("click.drs", SEL.btnUpdate, openEdit)
                 .off("click.drs", SEL.btnDelete).on("click.drs", SEL.btnDelete, removeSelected)
-                .off("click.drs", SEL.btnExportExcel).on("click.drs", SEL.btnExportExcel, exportExcel)
-                .off("click.drs", SEL.btnSaveItem).on("click.drs", SEL.btnSaveItem, save);
+                .off("click.drs", SEL.btnExportExcel).on("click.drs", SEL.btnExportExcel, exportExcel);
 
             $(document)
                 .off("input.drs change.drs", `${SEL.form} input, ${SEL.form} select, ${SEL.form} textarea`)

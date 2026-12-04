@@ -142,6 +142,7 @@
 
             <div class="modal-body">
                 <div class="search-filter">
+                    <button type="button" class="mui-button mui-button-new" data-save-close-for="pic_btnSave">OK</button>
                     <button type="button" id="pic_btnSave" class="mui-button mui-button-new">Save</button>
                     <button type="button" class="mui-button mui-button-new" data-bs-dismiss="modal">Close</button>
                 </div>
@@ -324,11 +325,7 @@
                     pic_openEditModal();
                 });
 
-            $(document)
-                .off("click", pic_selectors.btnSave)
-                .on("click", pic_selectors.btnSave, function () {
-                    pic_save();
-                });
+            FormModal.bindSave("pic_btnSave", pic_save);
 
             $(document)
                 .off("click", pic_selectors.btnDelete)
@@ -457,6 +454,7 @@
                 width: "100%",
                 allowColumnResizing: true,
                 columnResizingMode: "widget",
+                onRowDblClick: function (e) { pmshEditGridRow(e, "#pic_btnEdit"); },
                 selection: { mode: "single" },
                 hoverStateEnabled: true,
                 columnAutoWidth: false,
@@ -517,17 +515,21 @@
             });
         }
 
-        function pic_save() {
+        function pic_save(closeAfterSave) {
             const pic_model = pic_getSaveModel();
 
-            $.ajax({
+            return $.ajax({
                 url: "/Administration/PersonInChargeSave",
                 type: "POST",
                 contentType: "application/json",
                 data: JSON.stringify(pic_model),
                 success: function (pic_res) {
                     if (pic_res.success) {
-                        FormModal.close(pic_selectors.itemModal, pic_selectors.form);
+                        if (closeAfterSave) {
+                            FormModal.close(pic_selectors.itemModal, pic_selectors.form);
+                        } else {
+                            FormModal.keepSavedRecord(pic_selectors.id, pic_res.id ?? pic_res.data?.id);
+                        }
                         pic_loadData();
                     } else {
                         ValidationAdapter.apply(pic_res.errors || [], pic_selectors.form);

@@ -126,13 +126,7 @@ namespace Administration.Controllers
                         TransactionCodes = transStr
                     };
 
-                    // --- Use your BO ---
-                    // Case A: Insert returns int id
-                    // Case B: Insert returns void but sets model.Id
-                    // Case C: Insert returns void and doesn't set Id -> fallback by querying (if allowed by your BO)
-                    int newId = 0;
-
-                    var insertResult = RoutingCodeBO.Instance.Insert(model);
+                    var newId = RoutingCodeBO.Instance.Insert(model);
 
                     return Ok(new
                     {

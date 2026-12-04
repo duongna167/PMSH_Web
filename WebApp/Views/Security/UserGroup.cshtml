@@ -113,6 +113,7 @@
             <div class="modal-body mb-2">
 
                 <div class="search-filter">
+                    <button type="button" class="mui-button mui-button-save" data-save-close-for="usGr_btnSave">OK</button>
                     <button type="button" id="usGr_btnSave" class="mui-button mui-button-save">Save</button>
                     <button type="button" id="usGr_btnCloseUpsert" data-bs-dismiss="modal" class="mui-button mui-button-close">Close</button>
                 </div>
@@ -326,9 +327,7 @@
                 if (mainModal) mainModal.hide();
             });
 
-            $(document).off("click.usGr", sel.btnSave).on("click.usGr", sel.btnSave, function () {
-                save();
-            });
+            FormModal.bindSave("usGr_btnSave", save);
 
             $(document).off("keydown.usGrEsc");
         }
@@ -389,6 +388,7 @@
                 width: "100%",
 
                 allowColumnResizing: true,
+                onRowDblClick: function (e) { pmshEditGridRow(e, "#usGr_btnEdit"); },
                 selection: { mode: "single" },
 
                 paging: { pageSize: 50 },
@@ -469,10 +469,10 @@
             upsertModal.show();
         }
 
-        function save() {
+        function save(closeAfterSave) {
             showLoading(true);
 
-            $.ajax({
+            return $.ajax({
                 url: "/UserGroup/UserGroupSave",
                 type: "POST",
                 data: {
@@ -488,7 +488,11 @@
                     showLoading(false);
 
                     if (result?.success) {
-                        upsertModal.hide();
+                        if (closeAfterSave) {
+                            upsertModal.hide();
+                        } else {
+                            FormModal.keepSavedRecord(sel.id, result.id ?? result.data?.id);
+                        }
                         reloadGrid();
                     } else {
                         if (typeof window.applyValidationErrors === "function") {

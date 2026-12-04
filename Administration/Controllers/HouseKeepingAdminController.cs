@@ -87,6 +87,9 @@ namespace Administration.Controllers
         [HttpPost]
         public IActionResult AttendantsDelete(int id)
         {
+            if (id <= 0)
+                return Json(new { success = false, message = "Please select a valid attendant to delete." });
+
             try
             {
                 ArrayList arr = hkpTaskSheetBO.Instance.FindByAttribute("AttendantID", id);
@@ -137,7 +140,7 @@ namespace Administration.Controllers
                 {
                     model.CreatedBy = model.UpdatedBy;
                     model.CreatedDate = model.UpdatedDate;
-                    hkpAttendantBO.Instance.Insert(model);
+                    model.ID = (int)hkpAttendantBO.Instance.Insert(model);
                 }
                 else
                 {
@@ -145,7 +148,7 @@ namespace Administration.Controllers
                 }
 
 
-                return Json(new { success = true, message = "Insert success!" });
+                return Json(new { success = true, message = "Insert success!", id = model.ID });
             }
             catch (Exception ex)
             {
@@ -249,7 +252,7 @@ namespace Administration.Controllers
                     model.CreatedDate = DateTime.Now;
                     model.UpdatedDate = DateTime.Now;
 
-                    hkpFacilityCodeBO.Instance.Insert(model);
+                    model.ID = (int)hkpFacilityCodeBO.Instance.Insert(model);
                     message = "Insert successfully!";
                 }
                 else
@@ -275,7 +278,7 @@ namespace Administration.Controllers
                 return Json(new { success = false, message });
             }
 
-            return Json(new { success = true, message });
+            return Json(new { success = true, message, id = model.ID });
         }
 
         [HttpPost]
@@ -373,7 +376,7 @@ namespace Administration.Controllers
                     model.CreatedDate = DateTime.Now;
                     model.UpdatedDate = DateTime.Now;
 
-                    FacilityCategoryBO.Instance.Insert(model);
+                    model.ID = (int)FacilityCategoryBO.Instance.Insert(model);
                     message = "Insert successfully!";
                 }
                 else
@@ -391,7 +394,7 @@ namespace Administration.Controllers
                     FacilityCategoryBO.Instance.Update(model);
                     message = "Update successfully!";
                 }
-                return Json(new { success = true, message });
+                return Json(new { success = true, message, id = model.ID });
 
             }
             catch (Exception ex)

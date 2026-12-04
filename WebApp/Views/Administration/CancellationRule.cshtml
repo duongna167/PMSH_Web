@@ -32,6 +32,21 @@
         width: 100%;
         height: 28px;
     }
+    #crs_modalMain .crs-description-control {
+        flex: 1 1 0;
+        min-width: 0;
+    }
+    @@media (min-width: 768px) {
+        #crs_modalMain .crs-search-code {
+            flex: 0 0 auto;
+        }
+        #crs_modalMain .crs-search-code input.form-control {
+            width: 150px;
+        }
+        #crs_modalMain #crs_descriptionInput {
+            width: 50%;
+        }
+    }
     #crs_itemModal .pmsh-child-form {
         grid-template-columns: minmax(0, 1fr);
         --pmsh-label: 11.5rem;
@@ -83,13 +98,15 @@
                 </div>
 
                     <div class="crs-search-fields mt-1">
-                        <div class="crs-search-row">
+                        <div class="crs-search-row crs-search-code">
                             <label for="crs_codeInput">Cancellation Code</label>
                             <input type="text" id="crs_codeInput" name="crs_codeInput" class="form-control form-control-sm" />
                         </div>
                         <div class="crs-search-row">
                             <label for="crs_descriptionInput">Description</label>
-                            <input type="text" id="crs_descriptionInput" name="crs_descriptionInput" class="form-control form-control-sm" />
+                            <div class="crs-description-control">
+                                <input type="text" id="crs_descriptionInput" name="crs_descriptionInput" class="form-control form-control-sm" />
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -116,6 +133,7 @@
 
             <div class="modal-body mb-2">
                 <div class="search-filter">
+                    <button type="button" class="mui-button mui-button-save" data-save-close-for="crs_btnSaveItem">OK</button>
                     <button type="button" id="crs_btnSaveItem" class="mui-button mui-button-save">Save</button>
                     <button type="button" data-bs-dismiss="modal" class="mui-button mui-button-close">Close</button>
                 </div>
@@ -348,6 +366,7 @@
                 columnAutoWidth: false,
                 allowColumnResizing: true,
                 columnResizingMode: "widget",
+                onRowDblClick: function (e) { pmshEditGridRow(e, "#crs_btnUpdate"); },
                 selection: { mode: "single" },
                 hoverStateEnabled: true,
 
@@ -482,7 +501,7 @@
             fillEditForm(_selectedRowData);
         }
 
-        function save() {
+        function save(closeAfterSave) {
             const id = parseInt($(SEL.id).val(), 10) || 0;
             const loginUser = parseInt(localStorage.getItem("userID"), 10) || 0;
 
@@ -512,7 +531,7 @@
 
             showLoading(true);
 
-            $.ajax({
+            return $.ajax({
                 url: "/Administration/CancellationRuleSave",
                 type: "POST",
                 contentType: "application/json",
@@ -524,7 +543,11 @@
                     showLoading(false);
 
                     if (res.success) {
-                        bootstrap.Modal.getOrCreateInstance(document.querySelector(SEL.modalEdit)).hide();
+                        if (closeAfterSave) {
+                            bootstrap.Modal.getOrCreateInstance(document.querySelector(SEL.modalEdit)).hide();
+                        } else {
+                            FormModal.keepSavedRecord(SEL.id, res.id ?? res.data?.id);
+                        }
                         search();
                     } else {
                         if (res.errors && res.errors.length > 0) {
@@ -631,13 +654,13 @@
         function bindEventsOnce() {
             if (_bound) return;
             _bound = true;
+            FormModal.bindSave("crs_btnSaveItem", save);
             $(document)
                 .off("click.crs", SEL.btnSearch).on("click.crs", SEL.btnSearch, search)
                 .off("click.crs", SEL.btnNew).on("click.crs", SEL.btnNew, openNew)
                 .off("click.crs", SEL.btnUpdate).on("click.crs", SEL.btnUpdate, openEdit)
                 .off("click.crs", SEL.btnDelete).on("click.crs", SEL.btnDelete, removeSelected)
-                .off("click.crs", SEL.btnExportExcel).on("click.crs", SEL.btnExportExcel, exportExcel)
-                .off("click.crs", SEL.btnSaveItem).on("click.crs", SEL.btnSaveItem, save);
+                .off("click.crs", SEL.btnExportExcel).on("click.crs", SEL.btnExportExcel, exportExcel);
 
             $(document)
                 .off("input.crs change.crs", `${SEL.form} input, ${SEL.form} select, ${SEL.form} textarea`)

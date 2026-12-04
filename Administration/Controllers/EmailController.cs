@@ -1,5 +1,6 @@
 ﻿using Administration.Services.Implements;
 using Administration.Services.Interfaces;
+using BaseBusiness.Auth;
 using BaseBusiness.BO;
 using BaseBusiness.Model;
 using BaseBusiness.util;
@@ -44,27 +45,77 @@ namespace Administration.Controllers
             _httpContextAccessor = httpContextAccessor;
             _iEmailService = iEmailService;
         }
+        [RequireFunction("admin_SetupEmail_web")]
         public IActionResult SetupEmail()
         {
-            return View();
+            if (!string.Equals(Request.Headers["X-Requested-With"].ToString(), "XMLHttpRequest", StringComparison.OrdinalIgnoreCase))
+                return RedirectToAction("Index", "Home", new { open = "setupEmail" });
+
+            return PartialView();
         }
 
         public IActionResult SendEmail()
         {
-            return View();
+            if (!string.Equals(Request.Headers["X-Requested-With"].ToString(), "XMLHttpRequest", StringComparison.OrdinalIgnoreCase))
+                return RedirectToAction("Index", "Home", new { open = "sendEmail" });
+
+            return PartialView();
         }
+        [RequireFunction("admin_SendSMS_web")]
         public IActionResult SendSMS()
         {
-            return View();
+            if (!string.Equals(Request.Headers["X-Requested-With"].ToString(), "XMLHttpRequest", StringComparison.OrdinalIgnoreCase))
+                return RedirectToAction("Index", "Home", new { open = "sendSms" });
+
+            return PartialView();
         }
+
+        [HttpPost]
+        public IActionResult SendSMSGuest(int templateID, List<int> profileIDs)
+        {
+            try
+            {
+                if (profileIDs == null || profileIDs.Count == 0)
+                    return Json(new { code = 1, msg = "Please select at least 1 guest." });
+
+                var template = (ContactEmailTemplateModel)ContactEmailTemplateBO.Instance.FindByPrimaryKey(templateID);
+                if (template == null)
+                    return Json(new { code = 1, msg = "Cannot find SMS template." });
+
+                var withPhone = 0;
+                foreach (var id in profileIDs)
+                {
+                    if (ProfileBO.Instance.FindByPrimaryKey(id) is not ProfileModel profile)
+                        continue;
+                    var phone = string.IsNullOrWhiteSpace(profile.Telephone) ? profile.HandPhone : profile.Telephone;
+                    if (!string.IsNullOrWhiteSpace(phone))
+                        withPhone++;
+                }
+
+                if (withPhone == 0)
+                    return Json(new { code = 1, msg = "Selected guests have no telephone number." });
+
+                return Json(new { code = 1, msg = "SMS gateway is not configured. This function uses telephone, not email." });
+            }
+            catch (Exception ex)
+            {
+                return Json(new { code = 1, msg = ex.Message });
+            }
+        }
+        [RequireFunction("admin_EmailSendingHistory_web")]
         public IActionResult EmailSendingHistory()
         {
-            return View();
+            if (!string.Equals(Request.Headers["X-Requested-With"].ToString(), "XMLHttpRequest", StringComparison.OrdinalIgnoreCase))
+                return RedirectToAction("Index", "Home", new { open = "emailSendingHistory" });
+
+            return PartialView();
         }
         public IActionResult SendEmailBirthday()
         {
-            return View();
+            if (!string.Equals(Request.Headers["X-Requested-With"].ToString(), "XMLHttpRequest", StringComparison.OrdinalIgnoreCase))
+                return RedirectToAction("Index", "Home", new { open = "sendEmailBirthday" });
 
+            return PartialView();
         }
         #region DatVP __ SetupEmail: Get config email in config system
         [HttpGet]
@@ -335,22 +386,30 @@ namespace Administration.Controllers
 
         #region DatVP __ SetupEmail: Save contact template email
         [HttpPost]
-        public ActionResult SaveContactTemplateEmail()
+        [RequireFunction("admin_SetupEmail_web")]
+        public ActionResult SaveContactTemplateEmail(int templateId = 0)
         {
             ProcessTransactions pt = new ProcessTransactions();
             try
             {
                 pt.OpenConnection();
                 pt.BeginTransaction();
-                ContactEmailTemplateModel model = new ContactEmailTemplateModel();
+                var model = templateId == 0
+                    ? new ContactEmailTemplateModel { Language = 1 }
+                    : ContactEmailTemplateBO.Instance.FindByPrimaryKey(templateId) as ContactEmailTemplateModel;
+                if (model == null || (templateId != 0 && model.ID != templateId))
+                    return Json(new { code = 1, msg = "Email template not found." });
+
                 model.Name = Request.Form["subject"];
                 model.Content = Request.Form["content"];
-                model.Language = 1;
-                ContactEmailTemplateBO.Instance.Insert(model);
+                if (templateId == 0)
+                    model.ID = (int)ContactEmailTemplateBO.Instance.Insert(model);
+                else
+                    ContactEmailTemplateBO.Instance.Update(model);
 
 
                 pt.CommitTransaction();
-                return Json(new { code = 0, msg = $"Saved contact email template" });
+                return Json(new { code = 0, msg = "Saved contact email template", id = model.ID });
 
             }
             catch (Exception ex)
@@ -668,7 +727,11 @@ namespace Administration.Controllers
         {
             try
             {
-                var profile = PropertyUtils.ConvertToList<ContactEmailHistoryModel>(ContactEmailHistoryBO.Instance.FindAll()).Where(x => fromDate <= x.SendDate && toDate >= x.SendDate ).ToList();
+                var from = fromDate.Date;
+                var to = toDate.Date;
+                var profile = PropertyUtils.ConvertToList<ContactEmailHistoryModel>(ContactEmailHistoryBO.Instance.FindAll())
+                    .Where(x => x.SendDate.Date >= from && x.SendDate.Date <= to)
+                    .ToList();
                 return Json(profile);
             }
             catch (Exception ex)
