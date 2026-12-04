@@ -10,6 +10,11 @@
     #modalSearchRoomAuto {
         z-index: 1601;
     }
+
+    /* Lưới phòng trống: chiều cao cố định (CSS chung .gridContainer height:100% làm lưới trong popup cao 0 → quay mãi) */
+    #gridContainerSearchRoomAssignment {
+        height: 420px;
+    }
 </style>
 
 <!-- Modal search room assignment-->
@@ -411,6 +416,11 @@
         function closeRoomAssignment() {
             $('#modalRoomAssignment').modal('hide');
         }
+        // Lưới dựng khi popup còn ẩn → đo lại kích thước khi popup đã hiện
+        $(document).off('shown.bs.modal.rsvAssign').on('shown.bs.modal.rsvAssign', '#modalRoomAssignment', function () {
+            var g = $('#gridContainerSearchRoomAssignment').data('dxDataGrid');
+            if (g) g.updateDimensions();
+        });
         function getAllRoomsAssignment() {
             $("#loadingSpinnerRoomAssignment").show();
             const selectedHKStatus = getSelectedCheckboxes('hkStatusAssignment');
@@ -421,8 +431,9 @@
                 type: 'get',
                 dataType: 'json',
                 data: {
-                    fromDate: $('#fromSearchAssignment').val(),
-                    toDate: $('#toSearchAssignment').val(),
+                    // Ô ngày chưa nạp xong business date → hidden rỗng → server lỗi SqlDateTime; dùng ngày hệ thống
+                    fromDate: $('#fromSearchAssignment').val() || window.dateSystem || '',
+                    toDate: $('#toSearchAssignment').val() || $('#fromSearchAssignment').val() || window.dateSystem || '',
                     floor: $('#floorSearchAssignment').val(),
                     roomTypeID: $('#roomTypeSearchAssignment').val(),
                     smoking: $('#smokingSearchAssignment').val(),
@@ -434,12 +445,26 @@
                 crossDomain: false,
                 headers: { "X-CSRF-TOKEN-HEADERNAME": jQuery("input[name='__RequestVerificationToken']").val() },
                 success: function (result) {
-                    initializeDataGridSearchRoomAssignment(result);
+                    // Server trả chuỗi lỗi → không đưa vào lưới (DevExtreme coi chuỗi là URL và quay mãi)
+                    if (!Array.isArray(result)) {
+                        showToast('Error', typeof result === 'string' ? result : 'Cannot load rooms.', false);
+                        result = [];
+                    }
+                    try {
+                        initializeDataGridSearchRoomAssignment(result);
+                    } catch (e) {
+                        console.error('[RoomAssignment] grid', e);
+                        showToast('Error', 'Cannot show rooms: ' + (e && e.message ? e.message : e), false);
+                    }
                 },
                 error: function (xhr, statusText, err) {
                     if (xhr.status == 401) {
                         sessionTimeout();
                     } else {
+                        // Trước đây bỏ trống → lỗi bị nuốt, popup chỉ quay. Báo rõ để biết nguyên nhân.
+                        console.error('[RoomAssignment] GetAllRooms', xhr.status, statusText, err, (xhr.responseText || '').slice(0, 500));
+                        if (xhr.status !== 423) showToast('Error', 'Load rooms failed (' + xhr.status + ' ' + statusText + ')', false);
+                        initializeDataGridSearchRoomAssignment([]);
                     }
                 },
                 complete: function () {
@@ -471,10 +496,8 @@
                     { dataField: "balcony", caption: "Balcony", width: columnWidth },
 
                 ],
+                height: 420,
                 paging: { pageSize: 15 },
-                scrolling: {
-                    rowRenderingMode: 'virtual',
-                },
                 pager: {
                     visible: true,
                     allowedPageSizes: [15, 20, 'all'],
