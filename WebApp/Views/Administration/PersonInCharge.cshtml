@@ -4,6 +4,53 @@
 }
 <style>
     #pic_mainModal { --pmsh-filter-label: 4.5rem; }
+    #pic_mainModal .pic-search-fields {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px 16px;
+        width: 100%;
+        min-width: 0;
+    }
+    #pic_mainModal .pic-search-row {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex: 0 0 auto;
+        min-width: 0;
+    }
+    #pic_mainModal .pic-search-row > label {
+        margin: 0;
+        padding: 0;
+        font-size: 14px;
+        white-space: nowrap;
+        line-height: 28px;
+        flex-shrink: 0;
+    }
+    #pic_mainModal .pic-search-row input.form-control {
+        width: 110px;
+        height: 28px;
+    }
+    #pic_mainModal .pic-search-name input.form-control {
+        width: 180px;
+    }
+    #pic_mainModal .pic-search-status .form-check {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        margin: 0;
+        min-height: 28px;
+        padding: 0;
+    }
+    #pic_mainModal .pic-search-status .form-check-input {
+        margin: 0;
+        float: none;
+    }
+    #pic_mainModal .pic-field {
+        width: 180px;
+        min-width: 180px;
+        position: relative;
+    }
 </style>
 
 <!-- Main Modal -->
@@ -45,21 +92,25 @@
                         </div>
                         <div class="pic-search-row pic-search-ts">
                             <label for="pic_filterGroupIds">Group</label>
-                            <select id="pic_filterGroupIds" name="pic_filterGroupIds" class="tomselect-custom" multiple>
-                                @foreach (var pic_sg in pic_chargeGroup)
-                                {
-                                    <option value="@pic_sg.ID">@pic_sg.Name</option>
-                                }
-                            </select>
+                            <div class="pic-field">
+                                <select id="pic_filterGroupIds" name="pic_filterGroupIds" class="tomselect-custom" multiple>
+                                    @foreach (var pic_sg in pic_chargeGroup)
+                                    {
+                                        <option value="@pic_sg.ID">@pic_sg.Name</option>
+                                    }
+                                </select>
+                            </div>
                         </div>
                         <div class="pic-search-row pic-search-ts">
                             <label for="pic_filterZoneIds">Zone</label>
-                            <select id="pic_filterZoneIds" name="pic_filterZoneIds" class="tomselect-custom" multiple>
-                                @foreach (var pic_i in pic_chargeZone)
-                                {
-                                    <option value="@pic_i.ID">@pic_i.Name</option>
-                                }
-                            </select>
+                            <div class="pic-field">
+                                <select id="pic_filterZoneIds" name="pic_filterZoneIds" class="tomselect-custom" multiple>
+                                    @foreach (var pic_i in pic_chargeZone)
+                                    {
+                                        <option value="@pic_i.ID">@pic_i.Name</option>
+                                    }
+                                </select>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -91,6 +142,7 @@
 
             <div class="modal-body">
                 <div class="search-filter">
+                    <button type="button" class="mui-button mui-button-new" data-save-close-for="pic_btnSave">OK</button>
                     <button type="button" id="pic_btnSave" class="mui-button mui-button-new">Save</button>
                     <button type="button" class="mui-button mui-button-new" data-bs-dismiss="modal">Close</button>
                 </div>
@@ -273,11 +325,7 @@
                     pic_openEditModal();
                 });
 
-            $(document)
-                .off("click", pic_selectors.btnSave)
-                .on("click", pic_selectors.btnSave, function () {
-                    pic_save();
-                });
+            FormModal.bindSave("pic_btnSave", pic_save);
 
             $(document)
                 .off("click", pic_selectors.btnDelete)
@@ -406,6 +454,7 @@
                 width: "100%",
                 allowColumnResizing: true,
                 columnResizingMode: "widget",
+                onRowDblClick: function (e) { pmshEditGridRow(e, "#pic_btnEdit"); },
                 selection: { mode: "single" },
                 hoverStateEnabled: true,
                 columnAutoWidth: false,
@@ -466,17 +515,21 @@
             });
         }
 
-        function pic_save() {
+        function pic_save(closeAfterSave) {
             const pic_model = pic_getSaveModel();
 
-            $.ajax({
+            return $.ajax({
                 url: "/Administration/PersonInChargeSave",
                 type: "POST",
                 contentType: "application/json",
                 data: JSON.stringify(pic_model),
                 success: function (pic_res) {
                     if (pic_res.success) {
-                        FormModal.close(pic_selectors.itemModal, pic_selectors.form);
+                        if (closeAfterSave) {
+                            FormModal.close(pic_selectors.itemModal, pic_selectors.form);
+                        } else {
+                            FormModal.keepSavedRecord(pic_selectors.id, pic_res.id ?? pic_res.data?.id);
+                        }
                         pic_loadData();
                     } else {
                         ValidationAdapter.apply(pic_res.errors || [], pic_selectors.form);

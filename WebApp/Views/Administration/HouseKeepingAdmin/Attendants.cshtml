@@ -6,6 +6,20 @@
     var hkpSectionlist = ViewBag.hkpSectionList;
 }
 
+<style>
+    @@media (min-width: 768px) {
+        #attd_formEdit #attd_name,
+        #attd_formEdit #attd_mobileNo,
+        #attd_formEdit #attd_jobCode {
+            width: 50%;
+        }
+        #attd_formEdit .attd-short-select > select,
+        #attd_formEdit .attd-short-select > .ts-wrapper {
+            width: 25% !important;
+        }
+    }
+</style>
+
 <!-- =========================
      MAIN MODAL (modal-xl)
      ========================= -->
@@ -53,6 +67,7 @@
             <div class="modal-body">
 
                 <div class="search-filter">
+                    <button type="button" class="mui-button mui-button-new" data-save-close-for="attd_btnSaveContinue">OK</button>
                     <button id="attd_btnSaveContinue" type="button" class="mui-button mui-button-new">Save</button>
                     <button id="attd_btnEditClose" type="button" class="mui-button mui-button-close" data-bs-dismiss="modal">Close</button>
                 </div>
@@ -83,7 +98,7 @@
                         <div class="col-12">
                             <div class="row g-1 align-items-center">
                                 <label class="col-md-2 col-form-label col-form-label-sm text-start" for="attd_floor">Floor</label>
-                                <div class="col-md-10">
+                                <div class="col-md-10 attd-short-select">
                                     <select id="attd_floor" name="attd_floor" class="tomselect-custom">
                                         <option value="">-ALL--</option>
                                         @foreach (var item in floorList)
@@ -98,7 +113,7 @@
                         <div class="col-12">
                             <div class="row g-1 align-items-center">
                                 <label class="col-md-2 col-form-label col-form-label-sm text-start" for="attd_sectionAd">Section</label>
-                                <div class="col-md-10">
+                                <div class="col-md-10 attd-short-select">
                                     <select id="attd_sectionAd" name="attd_sectionAd" class="tomselect-custom">
                                         <option value=""></option>
                                         @foreach (var item in hkpSectionlist)
@@ -131,7 +146,7 @@
                         </div>
 
                         <div class="col-12">
-                            <div class="row g-1 align-items-start">
+                            <div class="row g-1 align-items-center">
                                 <label class="col-md-2 col-form-label col-form-label-sm text-start">Days</label>
                                 <div class="col-md-10">
                                     <div class="d-flex flex-wrap align-items-center gap-3">
@@ -266,6 +281,7 @@
             _gridInstance = $(SEL.grid).dxDataGrid({
                 dataSource: data || [],
                 showBorders: true,
+                onRowDblClick: function (e) { pmshEditGridRow(e, "#attd_btnUpdate"); },
                 selection: { mode: "single" },
                 height: 500,
 
@@ -435,7 +451,7 @@
 
             showLoading(true);
 
-            $.ajax({
+            return $.ajax({
                 url: "/HouseKeepingAdmin/AttendantsSave",
                 type: "POST",
                 data: getSavePayload(),
@@ -451,9 +467,7 @@
                         if (closeAfterSave) {
                             bootstrap.Modal.getOrCreateInstance(document.querySelector(SEL.modalEdit)).hide();
                         } else {
-                            bootstrap.Modal.getOrCreateInstance(document.querySelector(SEL.modalEdit)).hide();
-                            clearForm();
-                            $(SEL.name).focus();
+                            FormModal.keepSavedRecord(SEL.id, result.id);
                         }
                     } else {
                         showToast("Warning", closeAfterSave ? "Please select before saving." : "Please select.", false);
@@ -490,7 +504,8 @@
         }
 
         function removeSelected() {
-            if (!_selectedRowData) {
+            const id = _selectedRowData?.ID;
+            if (!id) {
                 showToast("Warning", "Please select 1 row to delete.", false);
                 return;
             }
@@ -505,7 +520,7 @@
                 url: "/HouseKeepingAdmin/AttendantsDelete",
                 type: "POST",
                 data: {
-                    id: _selectedRowData.id
+                    id: id
                 },
                 traditional: true,
                 crossDomain: false,
@@ -584,8 +599,8 @@
                 .off("click.attd", SEL.btnNew).on("click.attd", SEL.btnNew, openNew)
                 .off("click.attd", SEL.btnUpdate).on("click.attd", SEL.btnUpdate, openEdit)
                 .off("click.attd", SEL.btnDelete).on("click.attd", SEL.btnDelete, removeSelected)
-                .off("click.attd", SEL.btnExportExcel).on("click.attd", SEL.btnExportExcel, exportExcel)
-                .off("click.attd", SEL.btnSaveContinue).on("click.attd", SEL.btnSaveContinue, function () { save(false); });
+                .off("click.attd", SEL.btnExportExcel).on("click.attd", SEL.btnExportExcel, exportExcel);
+            FormModal.bindSave("attd_btnSaveContinue", save);
 
             $(SEL.modalEdit)
                 .off("shown.bs.modal.attd")

@@ -90,7 +90,7 @@ namespace Administration.Controllers
                     model.Seq = model.ID;
                     TransactionGroupBO.Instance.Update(model);
                     pt.CommitTransaction();
-                    return Json(new { code = 0, msg = "Group transaction was created successfully" });
+                    return Json(new { code = 0, msg = "Group transaction was created successfully", id = groupID });
                 }
                 else
                 {
@@ -108,7 +108,7 @@ namespace Administration.Controllers
                     model.UserUpdateID = int.Parse(Request.Form["userID"].ToString());
                     TransactionGroupBO.Instance.Update(model);
                     pt.CommitTransaction();
-                    return Json(new { code = 0, msg = "Group transaction was updated successfully" });
+                    return Json(new { code = 0, msg = "Group transaction was updated successfully", id = model.ID });
                 }
 
 

@@ -49,6 +49,7 @@
             </div>
 
             <div class="search-filter">
+                <button type="button" class="mui-button mui-button-save" data-save-close-for="cfT_btnSave">OK</button>
                 <button type="button" id="cfT_btnSave" class="mui-button mui-button-save">Save</button>
                 <button type="button" class="mui-button mui-button-close" data-bs-dismiss="modal">Close</button>
             </div>
@@ -56,12 +57,12 @@
             <div class="modal-body">
                 <form id="cfT_form">
                     <div class="row g-2 mt-1 mb-2">
-                        <div class="col-12 col-lg-4">
+                        <div class="col-12">
                             <div class="row g-2 align-items-center">
-                                <label for="cfT_rateCodeID" class="col-md-4 col-form-label col-form-label-sm text-start">
+                                <label for="cfT_rateCodeID" class="col-md-2 col-form-label col-form-label-sm text-start">
                                     Rate Code
                                 </label>
-                                <div class="col-md-8">
+                                <div class="col-md-4">
                                     <select id="cfT_rateCodeID" name="cfT_rateCodeID" class="tomselect-custom">
                                         <option value="">-- Select Rate Code --</option>
                                         @if (listRateCode != null)
@@ -77,12 +78,12 @@
                             </div>
                         </div>
 
-                        <div class="col-12 col-lg-4">
+                        <div class="col-12">
                             <div class="row g-2 align-items-center">
-                                <label for="cfT_letterName" class="col-md-4 col-form-label col-form-label-sm text-start">
+                                <label for="cfT_letterName" class="col-md-2 col-form-label col-form-label-sm text-start">
                                     Letter Name
                                 </label>
-                                <div class="col-md-8">
+                                <div class="col-md-4">
                                     <input id="cfT_letterName"
                                             name="letterNameInput"
                                             type="text"
@@ -92,12 +93,12 @@
                             </div>
                         </div>
 
-                        <div class="col-12 col-lg-4">
+                        <div class="col-12">
                             <div class="row g-2 align-items-center">
-                                <label for="cfT_nationality" class="col-md-4 col-form-label col-form-label-sm text-start">
+                                <label for="cfT_nationality" class="col-md-2 col-form-label col-form-label-sm text-start">
                                     Language
                                 </label>
-                                <div class="col-md-8">
+                                <div class="col-md-4">
                                     <select id="cfT_nationality" name="cfT_nationality" class="tomselect-custom">
                                         <option value="">-- Select Language --</option>
                                         @if (listLanguage != null)
@@ -115,10 +116,10 @@
 
                         <div class="col-12">
                             <div class="row g-2">
-                                <label for="cfT_editor" class="col-md-2 col-lg-2 col-form-label col-form-label-sm text-start">
+                                <label for="cfT_editor" class="col-md-2 col-form-label col-form-label-sm text-start">
                                     Template
                                 </label>
-                                <div class="col-md-10 col-lg-10">
+                                <div class="col-md-10">
                                     <textarea id="cfT_editor" name="cfT_editor"  style="height: 200px;"></textarea>
                                     <div class="invalid-feedback d-block" id="cfT_templateError"></div>
                                 </div>
@@ -202,7 +203,7 @@
             $(document).off("click.cfT", selectors.btnNew).on("click.cfT", selectors.btnNew, openAddModal);
             $(document).off("click.cfT", selectors.btnEdit).on("click.cfT", selectors.btnEdit, openEditModal);
             $(document).off("click.cfT", selectors.btnDelete).on("click.cfT", selectors.btnDelete, deleteRecord);
-            $(document).off("click.cfT", selectors.btnSave).on("click.cfT", selectors.btnSave, saveRecord);
+            FormModal.bindSave("cfT_btnSave", saveRecord);
 
             $(selectors.form).off("input change", "input, select, textarea").on("input change", "input, select, textarea", function () {
                 clearFieldError(this);
@@ -249,6 +250,7 @@
                 columnAutoWidth: true,
                 allowColumnResizing: true,
                 columnResizingMode: "widget",
+                onRowDblClick: function (e) { pmshEditGridRow(e, "#cfT_btnEdit"); },
                 selection: { mode: "single", showCheckBoxesMode: "none", selectByClick: true },
                 hoverStateEnabled: true,
                 filterRow: { visible: true, applyFilter: "auto" },
@@ -346,7 +348,7 @@
             clearMultipleTomSelect([selectors.rateCodeID,selectors.nationality]);
         }
 
-        function saveRecord() {
+        function saveRecord(closeAfterSave) {
             const id = parseInt($(selectors.id).val()) || 0;
             const loginName = (localStorage.getItem("Loginname") || "").trim().replace(/^"(.*)"$/, "$1");
 
@@ -360,7 +362,7 @@
                 updatedBy: loginName
             };
 
-            $.ajax({
+            return $.ajax({
                 url: endpoints.save,
                 type: "POST",
                 cache: false,
@@ -369,7 +371,11 @@
                 success: function (res) {
                     if (res.success) {
                         if (res.id) lastSelectedKey = res.id;
-                        $(selectors.itemModal).modal("hide");
+                        if (closeAfterSave) {
+                            $(selectors.itemModal).modal("hide");
+                        } else {
+                            FormModal.keepSavedRecord(selectors.id, res.id ?? res.data?.id);
+                        }
                         loadGrid();
                         return;
                     }

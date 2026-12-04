@@ -185,7 +185,7 @@ namespace Administration.Controllers
                     model.UpdatedBy = userLogin;
                     model.UpdatedDate = model.CreatedDate;
 
-                    UserRateCodePermissionBO.Instance.Insert(model);
+                    model.ID = (int)UserRateCodePermissionBO.Instance.Insert(model);
                     return Json(new { success = true, message = "Record has been created successfully.", data = new { id = model.ID } });
 
                 }

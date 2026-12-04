@@ -1,125 +1,201 @@
-﻿<link href="~/css/pages/setup-email.css" rel="stylesheet" asp-append-version="true" />
-<div>
-    <div class="header mt-2" style="border-bottom:none;justify-content:center">
-        <h3 id="content-title">
-            Email Sending History
-        </h3>
-    </div>
-    <div class="mb-2">
-        <button class="mui-button mui-button-search" onclick="searchEmailSendingHistory();"> Search</button>
-    </div>
-    <div class="row">
-        <div class="col-md-2">
-            <label>From Date</label>
-            <input type="date" id="fromDate">
-        </div>
-        <div class="col-md-2">
-            <label>To Date</label>
-            <input type="date" id="toDate">
-        </div>
+﻿<style>
+    #esh_modal .esh-filter {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+    }
+    #esh_modal .esh-filter-field {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        max-width: 100%;
+    }
+    #esh_modal .esh-filter-field label {
+        margin: 0;
+        font-size: 14px;
+        line-height: 28px;
+        white-space: nowrap;
+    }
+    #esh_modal .esh-filter-field .date-ui {
+        width: 140px;
+        min-width: 0;
+        height: 28px;
+        min-height: 28px;
+        padding-block: 0;
+    }
+    #esh_modal .esh-filter-field [data-date-input] {
+        width: 140px;
+    }
+    #esh_modal .modal-body {
+        padding: 12px 16px 16px !important;
+        position: relative;
+    }
+    #esh_modal .search-filter {
+        padding: 0 0 8px;
+        margin: 0;
+    }
+    #esh_loading {
+        position: absolute;
+        inset: 0;
+        z-index: 20;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        background: rgba(255, 255, 255, 0.55);
+        backdrop-filter: blur(2px);
+    }
+    #esh_grid.gridContainer {
+        flex: 1 1 auto;
+        min-height: 220px;
+        height: 100%;
+    }
+</style>
 
-    </div>
-    <div class="mui-card mt-2">
-        <div id="gridContainer" class="gridContainer mt-2"></div>
-    </div>
-</div>
-
-<div class="modal fade" id="modalTemplateEmail" tabindex="-1" aria-labelledby="transactionModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-lg">
-        <div class="modal-content" style="border: 1px solid #bcbcbc">
+<div class="modal fade" id="esh_modal" tabindex="-1" aria-labelledby="esh_title" aria-hidden="true">
+    <div class="modal-dialog modal-4by3 modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title" id="transactionModalLabel">Choose Template</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
-            <div class="button-group">
-                <button type="button" class="mui-button mui-button-search" onclick="SendEmailGuest();">Post</button>
-                <button type="button" class="mui-button mui-button-clear" data-bs-dismiss="modal">Close</button>
+                <h5 class="modal-title" id="esh_title">Email Sending History</h5>
             </div>
             <div class="modal-body">
-                <div id="gridContainer" class="gridContainer mt-2"></div>
-
+                @Html.AntiForgeryToken()
+                <div id="esh_filters" class="search-filter mb-1">
+                    <div>
+                        <button type="button" class="mui-button mui-button-search" id="esh_search">Search</button>
+                        <button type="button" class="mui-button mui-button-close" data-bs-dismiss="modal">Close</button>
+                    </div>
+                    <div class="esh-filter mt-1">
+                        <div class="esh-filter-field">
+                            <label for="esh_fromDateUi">From Date</label>
+                            <div data-date-input data-format="DD/MM/YYYY" business-date data-name="esh_fromDate">
+                                <input id="esh_fromDateUi" type="text" class="date-ui form-control form-control-sm"
+                                       placeholder="dd/mm/yyyy" autocomplete="off" />
+                            </div>
+                        </div>
+                        <div class="esh-filter-field">
+                            <label for="esh_toDateUi">To Date</label>
+                            <div data-date-input data-format="DD/MM/YYYY" business-date data-name="esh_toDate">
+                                <input id="esh_toDateUi" type="text" class="date-ui form-control form-control-sm"
+                                       placeholder="dd/mm/yyyy" autocomplete="off" />
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="mui-card">
+                    <div id="esh_grid" class="gridContainer"></div>
+                </div>
+                <div id="esh_loading">
+                    <div class="spinner-border text-primary" role="status"></div>
+                </div>
             </div>
         </div>
     </div>
 </div>
+
 <script>
+    (function () {
+        const modal = document.getElementById("esh_modal");
+        const $modal = $(modal);
+        let grid;
+        let request;
 
-    function searchEmailSendingHistory() {
+        function headers() {
+            return { "X-CSRF-TOKEN-HEADERNAME": $modal.find('input[name="__RequestVerificationToken"]').val() };
+        }
 
-        $.ajax({
-            url: '/Email/GetHistorySendEmail',
-            type: 'get',
-            dataType: 'json',
-            data: {
-                fromDate: $('#fromDate').val(),
-                toDate: $('#toDate').val()
-            },
-            crossDomain: false,
-            headers: { "X-CSRF-TOKEN-HEADERNAME": jQuery("input[name='__RequestVerificationToken']").val() },
-            success: function (result) {
-                initializeDataGridSearch(result);
-            },
-            error: function (xhr, statusText, err) {
-                if (xhr.status == 401) {
-                    sessionTimeout();
+        function dateValue(name) {
+            const hidden = $modal.find(`input[type="hidden"][name="${name}"]`).val();
+            if (hidden) return hidden;
+            const ui = $modal.find(`[data-name="${name}"] .date-ui`).val();
+            return ui || "";
+        }
+
+        function showLoading(show) {
+            $modal.find("#esh_loading").css("display", show ? "flex" : "none");
+        }
+
+        function ensureGrid() {
+            if (grid) {
+                grid.updateDimensions();
+                return;
+            }
+            grid = $modal.find("#esh_grid").dxDataGrid({
+                dataSource: [],
+                height: "100%",
+                allowColumnResizing: true,
+                columnMinWidth: 90,
+                noDataText: "No data",
+                columns: [
+                    { dataField: "id", caption: "ID", visible: false },
+                    { dataField: "subject", caption: "Subject" },
+                    { dataField: "content", caption: "Content" },
+                    { dataField: "sendTo", caption: "Send To" },
+                    { dataField: "sendDate", caption: "Send Date", dataType: "date", format: "dd/MM/yyyy" }
+                ],
+                paging: { enabled: true, pageSize: 15 },
+                pager: {
+                    visible: true,
+                    allowedPageSizes: [15, 20, 30],
+                    showPageSizeSelector: true,
+                    showInfo: true,
+                    showNavigationButtons: true
+                },
+                scrolling: { mode: "standard", showScrollbar: "always" },
+                filterRow: { visible: true, applyFilter: "auto" },
+                selection: { mode: "single" }
+            }).dxDataGrid("instance");
+        }
+
+        function loadHistory() {
+            ensureGrid();
+            const fromDate = dateValue("esh_fromDate");
+            const toDate = dateValue("esh_toDate");
+            if (!fromDate || !toDate) return;
+
+            request?.abort();
+            showLoading(true);
+            request = $.ajax({
+                url: "/Email/GetHistorySendEmail",
+                dataType: "json",
+                headers: headers(),
+                data: { fromDate, toDate }
+            }).done(function (rows) {
+                if (!Array.isArray(rows)) {
+                    showToast("Error", "Unable to load email sending history.", false);
+                    grid.option("dataSource", []);
+                    return;
                 }
-            },
+                grid.option("dataSource", rows.slice(0, 100));
+            }).fail(function (xhr, status) {
+                if (status === "abort") return;
+                if (xhr.status === 401) {
+                    sessionTimeout();
+                    return;
+                }
+                showToast("Error", "Unable to load email sending history.", false);
+            }).always(function () {
+                showLoading(false);
+            });
+        }
 
-        });
+        modal.addEventListener("shown.bs.modal", function () {
+            ensureGrid();
+            $modal.find("#esh_search").on("click", loadHistory);
+            try {
+                if (typeof window.initDateInputs === "function") window.initDateInputs(modal);
+            } catch (e) { }
+            const startSearch = function () { loadHistory(); };
+            if (typeof window.reloadBusinessDate === "function") {
+                Promise.resolve(window.reloadBusinessDate()).then(startSearch).catch(startSearch);
+            } else {
+                startSearch();
+            }
+        }, { once: true });
 
-    }
-    function initializeDataGridSearch(data) {
-        // Kiểm tra dữ liệu đầu vào
-
-        // Nếu cần giới hạn tổng số bản ghi, ví dụ 100 bản ghi
-        const limitedData = data.slice(0, 100);
-
-        $("#gridContainer").dxDataGrid({
-            dataSource: limitedData, // Sử dụng dữ liệu đã giới hạn
-            allowColumnResizing: true,
-            columnMinWidth: 90,
-            columns: [
-
-                { dataField: "id", caption: "ID", visible: false },
-                { dataField: "subject", caption: "Subject" },
-                { dataField: "content", caption: "Content" },
-                { dataField: "sendTo", caption: "Send To" },
-                { dataField: "sendDate", caption: "Send Date" },
-            ],
-            paging: {
-                enabled: true, // Bật phân trang
-                pageSize: 15 // Mỗi trang 15 bản ghi       
-            },
-            pager: {
-                visible: true,
-                allowedPageSizes: [15, 20, 30], // Chỉ các kích thước trang cố định
-                showPageSizeSelector: true,
-                showInfo: true, // Hiển thị thông tin phân trang
-                showNavigationButtons: true
-            },
-            scrolling: {
-                mode: 'standard', // Thay 'virtual' bằng 'standard' để kiểm tra
-                showScrollbar: 'always',
-                useNative: false
-            },
-            filterRow: {
-                visible: true,
-                applyFilter: "auto"
-            },
-            selection: {
-                mode: "single"
-            },
-
-
-        });
-    }
-    $(document).ready(function() {
-        let today = new Date().toISOString().split('T')[0];
-
-        // Set default value for both date inputs
-        $('#fromDate').val(today);
-        $('#toDate').val(today);
-        searchEmailSendingHistory();
-    });
- 
+        modal.addEventListener("hidden.bs.modal", function () {
+            request?.abort();
+            grid?.dispose();
+        }, { once: true });
+    })();
 </script>

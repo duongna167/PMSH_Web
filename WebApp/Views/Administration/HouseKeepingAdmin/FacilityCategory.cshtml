@@ -96,6 +96,7 @@
             <div class="modal-body">
 
                 <div class="search-filter">
+                    <button type="button" class="mui-button mui-button-save" data-save-close-for="faCt_btnSaveItem">OK</button>
                     <button type="button" id="faCt_btnSaveItem" class="mui-button mui-button-save">Save</button>
                     <button type="button" data-bs-dismiss="modal" class="mui-button mui-button-close">Close</button>
                 </div>
@@ -284,6 +285,7 @@
                 showBorders: true,
                 allowColumnResizing: true,
                 columnResizingMode: "widget",
+                onRowDblClick: function (e) { pmshEditGridRow(e, "#faCt_btnEdit"); },
                 selection: { mode: "single" },
                 hoverStateEnabled: true,
 
@@ -376,10 +378,10 @@
             bootstrap.Modal.getOrCreateInstance(document.querySelector(SEL.modalEdit)).show();
         }
 
-        function save() {
+        function save(closeAfterSave) {
             const model = getSaveModel();
 
-            $.ajax({
+            return $.ajax({
                 url: "/HouseKeepingAdmin/FacilityCategorySave",
                 type: "POST",
                 contentType: "application/json",
@@ -390,7 +392,11 @@
                 headers: csrfHeaders(),
                 success: function (res) {
                     if (res.success) {
-                        bootstrap.Modal.getOrCreateInstance(document.querySelector(SEL.modalEdit)).hide();
+                        if (closeAfterSave) {
+                            bootstrap.Modal.getOrCreateInstance(document.querySelector(SEL.modalEdit)).hide();
+                        } else {
+                            FormModal.keepSavedRecord(SEL.id, res.id ?? res.data?.id);
+                        }
                         loadGridData();
                     } else {
                         if (res.errors && res.errors.length > 0) {
@@ -404,7 +410,6 @@
                 },
                 error: function () {
                     showToast("Error", "Request error!", false);
-                    bootstrap.Modal.getOrCreateInstance(document.querySelector(SEL.modalEdit)).hide();
                 }
             });
         }
@@ -492,13 +497,13 @@
             if (_bound) return;
             _bound = true;
 
+            FormModal.bindSave("faCt_btnSaveItem", save);
             $(document)
                 .off("click.faCt", SEL.btnView).on("click.faCt", SEL.btnView, loadGridData)
                 .off("click.faCt", SEL.btnNew).on("click.faCt", SEL.btnNew, openNew)
                 .off("click.faCt", SEL.btnEdit).on("click.faCt", SEL.btnEdit, openEdit)
                 .off("click.faCt", SEL.btnDelete).on("click.faCt", SEL.btnDelete, removeSelected)
-                .off("click.faCt", SEL.btnExportExcel).on("click.faCt", SEL.btnExportExcel, exportExcel)
-                .off("click.faCt", SEL.btnSaveItem).on("click.faCt", SEL.btnSaveItem, save);
+                .off("click.faCt", SEL.btnExportExcel).on("click.faCt", SEL.btnExportExcel, exportExcel);
 
             $(document)
                 .off("input.faCt change.faCt", `${SEL.form} input, ${SEL.form} select, ${SEL.form} textarea`)

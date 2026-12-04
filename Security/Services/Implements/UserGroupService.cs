@@ -87,8 +87,8 @@ namespace Security.Services.Implements
             model.CreatedBy = user;
             model.CreatedDate = systemNow;
             model.UpdatedDate = model.CreatedDate;
-            UserGroupBO.Instance.Insert(model);
-            return OpResult.Ok("Record has been created successfully.", new { id = model.ID });
+            var savedId = UserGroupBO.Instance.Insert(model);
+            return OpResult.Ok("Record has been created successfully.", new { id = savedId });
         }
 
         public OpResult Delete(int id)

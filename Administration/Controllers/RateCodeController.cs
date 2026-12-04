@@ -9,12 +9,16 @@ using BaseBusiness.BO;
 using BaseBusiness.Model;
 using BaseBusiness.util;
 using DevExpress.DataProcessing.InMemoryDataProcessor;
+using Dapper;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Data.SqlClient;
+using Microsoft.Extensions.Logging;
 
 namespace Administration.Controllers
 {
     [Route("/Administration/RateCode")]
-    public class RateCodeController(IRateCodeService rateCodeService) : Controller
+    public class RateCodeController(IRateCodeService rateCodeService, ILogger<RateCodeController> logger) : Controller
     {
         private readonly IRateCodeService _rateCodeSer = rateCodeService;
 
@@ -106,7 +110,43 @@ namespace Administration.Controllers
         }
 
 
+        [HttpGet("History")]
+        [RequireFunction("admin_RC_RateCode")]
+        public IActionResult History(int id)
+        {
+            if (id <= 0) return BadRequest();
+
+            try
+            {
+                using var connection = new SqlConnection(DBUtils.GetDBConnectionString());
+                var entries = connection.Query<ActivityLogModel>(
+                    """
+                    SELECT [UserName], [ChangeDate], [Change], [OldValue], [NewValue], [Description]
+                    FROM ActivityLog
+                    WHERE TableName = @tableName AND ObjectID = @id
+                    ORDER BY ChangeDate DESC, ID DESC
+                    """, new { tableName = nameof(RateCode), id });
+
+                return Json(entries.Select(entry => new
+                {
+                    entry.UserName,
+                    Time = entry.ChangeDate.ToString("HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture),
+                    Date = entry.ChangeDate.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture),
+                    entry.Change,
+                    entry.OldValue,
+                    entry.NewValue,
+                    entry.Description
+                }).ToList());
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "Could not load history for Rate Code {RateCodeId}", id);
+                return StatusCode(StatusCodes.Status500InternalServerError);
+            }
+        }
+
         [HttpPost("Save")]
+        [RequireFunction("admin_RC_RateCode")]
         public IActionResult Save([FromBody] RateCodeDto model)
         {
             try
@@ -132,8 +172,8 @@ namespace Administration.Controllers
                 if (model.DayUse != 0 && model.DayUse != 1)
                     errors.Add(new { field = "chkDayUse", message = "Day Use must be checked or uncheked." });
 
-                if (model.UserID <= 0)
-                    return NotFound(new { success = false, message = "Rate Code not found UserID ." });
+                var userId = HttpContext.Session.GetInt32("UserID") ?? 0;
+                if (userId <= 0) return Unauthorized();
 
                 if (model.RateClass <= 0)
                     errors.Add(new { field = "modalRateCodeSel", message = "Rate Class is required." });
@@ -172,29 +212,29 @@ namespace Administration.Controllers
                     return Json(new { success = false, message = "Validation failed.", errors });
                 }
 
-                // Map entity for insert/update
-                RateCodeModel entity;
-                List<BusinessDateModel> businessDates = PropertyUtils.ConvertToList<BusinessDateModel>(BusinessDateBO.Instance.FindAll());
+                var businessDates = PropertyUtils.ConvertToList<BusinessDateModel>(BusinessDateBO.Instance.FindAll());
                 if (businessDates == null || businessDates.Count == 0)
                     return NotFound(new { success = false, message = "Business date not available. Contact system administrator." });
 
+                using var connection = new SqlConnection(DBUtils.GetDBConnectionString());
+                connection.Open();
+                using var transaction = connection.BeginTransaction();
+                RateCodeModel? existing = null;
                 if (model.Id > 0)
                 {
-                    var existing = RateCodeBO.Instance.FindByPrimaryKey(model.Id) as RateCodeModel;
-                    if (existing == null || existing.ID == 0)
+                    existing = GetRateCodeForUpdate(connection, transaction, model.Id);
+                    if (existing == null)
                         return NotFound(new { success = false, message = $"RateCode not found (ID = {model.Id})" });
+                }
 
-                    entity = existing;
-                    entity.UserUpdateID = model.UserID;
-                    entity.UpdateDate = businessDates![0].BusinessDate;
-                }
-                else
+                var entity = new RateCodeModel
                 {
-                    entity = new RateCodeModel();
-                    entity.UserUpdateID = model.UserID;
-                    entity.CreateDate = businessDates![0].BusinessDate;
-                    entity.UpdateDate = businessDates![0].BusinessDate;
-                }
+                    ID = existing?.ID ?? 0,
+                    UserInsertID = existing?.UserInsertID ?? userId,
+                    UserUpdateID = userId,
+                    CreateDate = existing?.CreateDate ?? businessDates[0].BusinessDate,
+                    UpdateDate = businessDates[0].BusinessDate
+                };
 
                 // Map properties
                 entity.RateCode = model.RateCode?.Trim() ?? string.Empty;
@@ -209,17 +249,23 @@ namespace Administration.Controllers
                 entity.IndividualOnly = model.IndividualOnly;
                 entity.IsModify = model.IsModifiable;
 
-                // Save entity
-                if (model.Id > 0)
+                if (existing == null)
                 {
-                    RateCodeBO.Instance.Update(entity);
-                    return Json(new { success = true, message = "Update Rate Code successfully.", data = new { id = model.Id } });
+                    var insert = DBUtils.SQLInsert(entity).Replace("@@IDENTITY", "SCOPE_IDENTITY()", StringComparison.Ordinal);
+                    entity.ID = connection.QuerySingle<int>(insert, entity, transaction);
+                    WriteHistory(connection, transaction, entity.ID, userId,
+                        [("Create", "", entity.RateCode)], "Rate Code created.");
                 }
                 else
                 {
-                    RateCodeBO.Instance.Insert(entity);
-                    return Json(new { success = true, message = "Create Rate Code successfully.", data = new { id = entity.ID } });
+                    connection.Execute(DBUtils.SQLUpdate(entity), entity, transaction);
+                    var changes = TextUtils.GetModelPropertyChanges(existing, entity);
+                    WriteHistory(connection, transaction, entity.ID, userId, changes, "Rate Code updated.");
                 }
+
+                transaction.Commit();
+                var message = existing == null ? "Create Rate Code successfully." : "Update Rate Code successfully.";
+                return Json(new { success = true, message, data = new { id = entity.ID } });
             }
             catch (Exception ex)
             {
@@ -227,11 +273,19 @@ namespace Administration.Controllers
             }
         }
         [HttpPost("RateCodeDelete")]
+        [RequireFunction("admin_RC_RateCode")]
         public IActionResult RateCodeDelete(int id)
         {
             try
             {
-                if (RateCodeBO.Instance.FindByPrimaryKey(id) is not RateCodeModel existing || existing.ID == 0)
+                var userId = HttpContext.Session.GetInt32("UserID") ?? 0;
+                if (userId <= 0) return Unauthorized();
+
+                using var connection = new SqlConnection(DBUtils.GetDBConnectionString());
+                connection.Open();
+                using var transaction = connection.BeginTransaction();
+                var existing = GetRateCodeForUpdate(connection, transaction, id);
+                if (existing == null)
                 {
                     return Ok(new { success = false, message = $"RateCode ID {id} not found." });
                 }
@@ -265,7 +319,10 @@ namespace Administration.Controllers
                     });
                 }
 
-                RateCodeBO.Instance.Delete(id);
+                connection.Execute("DELETE FROM RateCode WHERE ID = @id", new { id }, transaction);
+                WriteHistory(connection, transaction, id, userId,
+                    [("Delete", existing.RateCode, "")], "Rate Code deleted.");
+                transaction.Commit();
                 return Json(new { success = true, message = $"Record was removed successfully ID: {id}." });
             }
             catch (Exception ex)
@@ -275,9 +332,38 @@ namespace Administration.Controllers
         }
 
 
+        private static RateCodeModel? GetRateCodeForUpdate(SqlConnection connection, SqlTransaction transaction, int id)
+        {
+            return connection.QuerySingleOrDefault<RateCodeModel>(
+                "SELECT * FROM RateCode WITH (UPDLOCK) WHERE ID = @id", new { id }, transaction);
+        }
+
+        private void WriteHistory(SqlConnection connection, SqlTransaction transaction, int id, int userId,
+            IReadOnlyList<(string PropertyName, string OldValue, string NewValue)> changes, string description)
+        {
+            if (changes.Count == 0) return;
+
+            var changedAt = connection.QuerySingle<DateTime>("SELECT GETDATE()", transaction: transaction);
+            var userName = HttpContext.Session.GetString("LoginName") ?? string.Empty;
+            foreach (var (propertyName, oldValue, newValue) in changes)
+            {
+                ActivityLogBO.Instance.Insert(new ActivityLogModel
+                {
+                    TableName = nameof(RateCode),
+                    ObjectID = id,
+                    UserID = userId,
+                    UserName = userName,
+                    ChangeDate = changedAt,
+                    Change = propertyName == nameof(RateCodeModel.Descripton) ? "Description" : propertyName,
+                    OldValue = oldValue,
+                    NewValue = newValue,
+                    Description = description
+                }, connection, transaction);
+            }
+        }
+
         public class RateCodeDto
         {
-            public int UserID { get; set; } = 0;
             public int Id { get; set; } = 0;
 
             public string RateCode { get; set; } = string.Empty;

@@ -6,8 +6,18 @@
 }
 
 <style>
-    #rtCUD_modalUpsert .modal-content {
-        min-height: 360px;
+    #rtCUD_form .pmsh-child-form {
+        --pmsh-label: 6rem;
+        row-gap: 0.75rem;
+    }
+    #rtCUD_modalUpsert .pmsh-compact-form-body {
+        padding-block: 0.75rem 2.5rem !important;
+    }
+
+    @@media (min-width: 768px) {
+        #rtCUD_form .rtCUD-user-control {
+            width: 50%;
+        }
     }
 </style>
 
@@ -98,71 +108,58 @@
 
 <!-- UPSERT MODAL (XL) -->
 <div class="modal fade" id="rtCUD_modalUpsert" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered modal-child-md">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-child-md">
         <div class="modal-content">
 
-            <div class="modal-header py-2">
+            <div class="modal-header">
                 <h6 class="modal-title" id="rtCUD_upsertTitle">Rate Code User Right</h6>
             </div>
 
-            <div class="modal-body">
+            <div class="modal-body pmsh-compact-form-body">
 
                 <div class="search-filter">
+                    <button type="button" class="mui-button mui-button-save" data-save-close-for="rtCUD_btnSave">OK</button>
                     <button id="rtCUD_btnSave" type="button" class="mui-button mui-button-save">Save</button>
                     <button type="button" id="rtCUD_btnClosemodalUpsert" class="mui-button mui-button-close">Close</button>
                 </div>
 
-                <div class="mt-1 mb-2">
-                    <form id="rtCUD_form" novalidate>
-                        <input type="hidden" id="rtCUD_modalItemId" name="rtCUD_modalItemId" value="0" />
-
-                        <div class="row g-2">
-
-                            <div class="col-12">
-                                <div class="row g-1 align-items-center">
-                                    <label for="rtCUD_modalUser" class="col-md-4 col-form-label col-form-label-sm text-start">
-                                        User Name <span class="text-danger">*</span>
-                                    </label>
-                                    <div class="col-md-7">
-                                        <select id="rtCUD_modalUser" name="rtCUD_modalUser" class="tomselect-custom">
-                                            <option value="">-- Select User --</option>
-                                            @if (rtCUD_listUser != null)
-                                            {
-                                                foreach (dynamic u in rtCUD_listUser)
-                                                {
-                                                    <option value="@u.LoginName">@u.LoginName \ @u.JobDescription</option>
-                                                }
-                                            }
-                                        </select>
-                                        <div class="invalid-feedback"></div>
-                                    </div>
-                                </div>
+                <form id="rtCUD_form" novalidate>
+                    <input type="hidden" id="rtCUD_modalItemId" name="rtCUD_modalItemId" value="0" />
+                    <div class="pmsh-child-form">
+                        <div class="pmsh-field">
+                            <label for="rtCUD_modalUser">User Name <span class="text-danger">*</span></label>
+                            <div class="pmsh-ctl rtCUD-user-control">
+                                <select id="rtCUD_modalUser" name="rtCUD_modalUser" class="tomselect-custom">
+                                    <option value="">-- Select User --</option>
+                                    @if (rtCUD_listUser != null)
+                                    {
+                                        foreach (dynamic u in rtCUD_listUser)
+                                        {
+                                            <option value="@u.LoginName">@u.LoginName \ @u.JobDescription</option>
+                                        }
+                                    }
+                                </select>
+                                <div class="invalid-feedback"></div>
                             </div>
-
-                            <div class="col-12">
-                                <div class="row g-1 align-items-center">
-                                    <label for="rtCUD_modalRateCode" class="col-md-4 col-form-label col-form-label-sm text-start">
-                                        Rate Code <span class="text-danger">*</span>
-                                    </label>
-                                    <div class="col-md-7">
-                                        <select id="rtCUD_modalRateCode" name="rtCUD_modalRateCode" class="tomselect-custom">
-                                            <option value="">-- Select Rate Code --</option>
-                                            @if (rtCUD_listRateCode != null)
-                                            {
-                                                foreach (dynamic u in rtCUD_listRateCode)
-                                                {
-                                                    <option value="@u.RateCode">@u.RateCode \ @u.Descripton</option>
-                                                }
-                                            }
-                                        </select>
-                                        <div class="invalid-feedback"></div>
-                                    </div>
-                                </div>
-                            </div>
-
                         </div>
-                    </form>
-                </div>
+                        <div class="pmsh-field">
+                            <label for="rtCUD_modalRateCode">Rate Code <span class="text-danger">*</span></label>
+                            <div class="pmsh-ctl">
+                                <select id="rtCUD_modalRateCode" name="rtCUD_modalRateCode" class="tomselect-custom">
+                                    <option value="">-- Select Rate Code --</option>
+                                    @if (rtCUD_listRateCode != null)
+                                    {
+                                        foreach (dynamic u in rtCUD_listRateCode)
+                                        {
+                                            <option value="@u.RateCode">@u.RateCode \ @u.Descripton</option>
+                                        }
+                                    }
+                                </select>
+                                <div class="invalid-feedback"></div>
+                            </div>
+                        </div>
+                    </div>
+                </form>
 
             </div>
 
@@ -259,9 +256,7 @@
                 upsertModal.hide();
             });
 
-            $(document).off("click.rtCUD", sel.btnSave).on("click.rtCUD", sel.btnSave, function () {
-                save();
-            });
+            FormModal.bindSave("rtCUD_btnSave", save);
 
             // TomSelect dropdowns replaced the old picker buttons
         }
@@ -335,6 +330,7 @@
                 columnResizingMode: "widget",
                 columnAutoWidth: true,
 
+                onRowDblClick: function (e) { pmshEditGridRow(e, "#rtCUD_btnEdit"); },
                 selection: { mode: "single" },
 
                 scrolling: {
@@ -411,7 +407,7 @@
             return null;
         }
 
-        function save() {
+        function save(closeAfterSave) {
             const payload = {
                 id: parseInt($(sel.modalItemId).val()) || 0,
 
@@ -429,7 +425,7 @@
 
             showLoading(true);
 
-            $.ajax({
+            return $.ajax({
                 url: "/Administration/RateCode/RateCodeUserRightSave",
                 type: "POST",
                 contentType: "application/json",
@@ -438,7 +434,11 @@
                     showLoading(false);
                     if (res?.success) {
                         clearMainModalBlur();
-                        upsertModal.hide();
+                        if (closeAfterSave) {
+                            upsertModal.hide();
+                        } else {
+                            FormModal.keepSavedRecord(sel.modalItemId, res.id ?? res.data?.id);
+                        }
                         reloadGrid();
                     } else {
                         if (typeof window.applyValidationErrors === "function") {

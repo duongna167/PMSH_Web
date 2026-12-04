@@ -31,9 +31,19 @@ namespace FrontDesk.Controllers
         [HttpGet]
         public IActionResult Summary()
         {
-            if (SessionUserId <= 0)
-                return Json(new { birthdayCount = 0, messageCount = 0, traceCount = 0, total = 0 });
-            var (b, m, t) = _service.Summary(SessionUserId);
+            int b = 0, m = 0, t = 0;
+            try { b = _service.Birthdays()?.Count ?? 0; }
+            catch { }
+            if (SessionUserId > 0)
+            {
+                try
+                {
+                    var s = _service.Summary(SessionUserId);
+                    m = s.message;
+                    t = s.trace;
+                }
+                catch { }
+            }
             return Json(new { birthdayCount = b, messageCount = m, traceCount = t, total = b + m + t });
         }
 

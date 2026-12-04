@@ -63,19 +63,20 @@
 
             <div class="modal-body">
                 <div class="search-filter">
+                    <button type="button" class="mui-button mui-button-new" data-save-close-for="proTp_btnSave">OK</button>
                     <button type="button" id="proTp_btnSave" class="mui-button mui-button-new">Save</button>
                     <button type="button" class="mui-button mui-button-new" data-bs-dismiss="modal">Close</button>
                 </div>
 
                 <form id="proTp_formContainer">
                     <div class="row g-2 mt-1 mb-2">
-                        <div class="col-12 col-lg-6">
+                        <div class="col-12">
                             <div class="row g-2">
                                 <label for="proTp_code"
-                                       class="col-md-2 col-lg-4 col-form-label col-form-label-sm text-start">
+                                       class="col-md-2 col-form-label col-form-label-sm text-start">
                                     Code
                                 </label>
-                                <div class="col-md-10 col-lg-8">
+                                <div class="col-md-10 col-lg-4">
                                     <input id="proTp_code"
                                            name="proTp_code"
                                            type="text"
@@ -86,13 +87,13 @@
                             </div>
                         </div>
 
-                        <div class="col-12 col-lg-6">
+                        <div class="col-12">
                             <div class="row g-2">
                                 <label for="proTp_sequence"
-                                       class="col-md-2 col-lg-4 col-form-label col-form-label-sm text-start">
+                                       class="col-md-2 col-form-label col-form-label-sm text-start">
                                     Sequence
                                 </label>
-                                <div class="col-md-10 col-lg-8">
+                                <div class="col-md-10 col-lg-4">
                                     <input id="proTp_sequence"
                                            name="proTp_sequence"
                                            type="number"
@@ -184,11 +185,7 @@
                     proTp_openEditModal();
                 });
 
-            $(document)
-                .off("click", proTp_selectors.btnSave)
-                .on("click", proTp_selectors.btnSave, function () {
-                    proTp_save();
-                });
+            FormModal.bindSave("proTp_btnSave", proTp_save);
 
             $(document)
                 .off("click", proTp_selectors.btnDelete)
@@ -213,6 +210,7 @@
                 width: "100%",
                 columnAutoWidth: true,
                 allowColumnResizing: true,
+                onRowDblClick: function (e) { pmshEditGridRow(e, "#proTp_btnUpdate"); },
                 selection: {
                     mode: "single"
                 },
@@ -312,10 +310,10 @@
             };
         }
 
-        function proTp_save() {
+        function proTp_save(closeAfterSave) {
             const proTp_model = proTp_getSaveModel();
 
-            $.ajax({
+            return $.ajax({
                 url: "/Administration/PropertyTypeSave",
                 type: "POST",
                 cache: false,
@@ -324,8 +322,12 @@
                 success: function (proTp_res) {
                     if (proTp_res.success) {
                         proTp_reloadGrid();
-                        proTp_clearForm();
-                        $(proTp_selectors.itemModal).modal("hide");
+                        if (closeAfterSave) {
+                            proTp_clearForm();
+                            $(proTp_selectors.itemModal).modal("hide");
+                        } else {
+                            FormModal.keepSavedRecord(proTp_selectors.id, proTp_res.id ?? proTp_res.data?.id);
+                        }
                     } else {
                         if (proTp_res.errors && proTp_res.errors.length > 0) {
                             applyValidationErrors(proTp_res.errors, proTp_selectors.form);

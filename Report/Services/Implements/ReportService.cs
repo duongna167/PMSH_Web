@@ -1085,20 +1085,6 @@ namespace Report.Services.Implements
                 businessDate = DateTime.Today;
             }
 
-            if (!recalc)
-            {
-                try
-                {
-                    var cached = DataTableHelper.ExecuteQuery(
-                        "SELECT Code, ItemName, CurrentDay, CurrentMonth, CurrentYear, LastDay, LastMonth, LastYear FROM RptManagerReport ORDER BY Sequence, Code");
-                    if (cached != null && cached.Rows.Count > 0)
-                        return cached;
-                }
-                catch
-                {
-                }
-            }
-
             DateTime currentBusinessDate = businessDate;
             DateTime lastBusinessDate = businessDate.AddYears(-1);
             DateTime tomorrow = businessDate.AddDays(1);
@@ -1116,7 +1102,7 @@ namespace Report.Services.Implements
                 new SqlParameter("@Currency", currency)
             };
 
-            return DataTableHelper.getTableData("spRptManagerReport", param);
+            return DataTableHelper.getTableData("spRptManagerReport_Web", param);
         }
 
         public DataTable CashierSummary(DateTime dtpFromDate, string cboType)

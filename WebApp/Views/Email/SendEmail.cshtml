@@ -1,235 +1,349 @@
-﻿<link href="~/css/pages/setup-email.css" rel="stylesheet" asp-append-version="true" />
-<div>
-    <div class="header mt-2" style="border-bottom:none;justify-content:center">
-        <h3 id="content-title">
-            Send Email
-        </h3>
-    </div>
-    <div class="mb-2">
-        <button class="mui-button mui-button-search" onclick="getEmailOfGuest();"> Search</button>
-        <button class="mui-button mui-button-clear" onclick="openModalChooseTemplate();"> Send</button>
-    </div>
-    <div class="row">
-        <div class="col-md-2">
-            <label>From Date</label>
-            <input type="date" id="fromDate">
-        </div>
-        <div class="col-md-2">
-            <label>To Date</label>
-            <input type="date" id="toDate">
-        </div>
-        <div class="col-md-2" style="display:flex">
-            <label>Status</label>
-            <select id="status">
-                <option value="1" selected>Checked In</option>
-                <option value="2" selected>Checked Out</option>
+﻿<style>
+    #sendEmail_modal .email-filter {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 12px 16px;
+    }
 
-            </select>
-        </div>
-    </div>
-    <div class="mui-card mt-2">
-        <div id="gridContainer" class="gridContainer mt-2"></div>
-    </div>
-</div>
+    #sendEmail_modal .email-filter-field {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        max-width: 100%;
+    }
 
-<div class="modal fade" id="modalTemplateEmail" tabindex="-1" aria-labelledby="transactionModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-lg">
-        <div class="modal-content" style="border: 1px solid #bcbcbc">
+    #sendEmail_modal .email-filter-field label {
+        margin: 0;
+        font-size: 14px;
+        line-height: 28px;
+        white-space: nowrap;
+    }
+
+    #sendEmail_modal .email-filter-field select,
+    #sendEmail_modal .email-filter-field .date-ui {
+        width: 140px;
+        min-width: 0;
+        height: 28px;
+        min-height: 28px;
+        padding-block: 0;
+    }
+    #sendEmail_modal .email-filter-field [data-date-input] {
+        width: 140px;
+    }
+
+    #sendEmail_templateGrid {
+        height: min(380px, 60vh);
+    }
+    #sendEmail_modal .modal-body,
+    #sendEmail_templateModal .modal-body {
+        padding: 12px 16px 16px !important;
+    }
+    #sendEmail_modal .search-filter,
+    #sendEmail_templateModal .search-filter {
+        padding: 0 0 8px;
+        margin: 0;
+    }
+    #sendEmail_modal .modal-body,
+    #sendEmail_templateModal .modal-body {
+        position: relative;
+    }
+    #sendEmail_loading,
+    #sendEmail_templateLoading {
+        position: absolute;
+        inset: 0;
+        z-index: 20;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        background: rgba(255, 255, 255, 0.55);
+        backdrop-filter: blur(2px);
+    }
+</style>
+
+<div class="modal fade" id="sendEmail_modal" tabindex="-1" aria-labelledby="sendEmail_title" aria-hidden="true">
+    <div class="modal-dialog modal-4by3 modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title" id="transactionModalLabel">Choose Template</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
-            <div class="button-group">
-                <button type="button" class="mui-button mui-button-search" onclick="SendEmailGuest();">Post</button>
-                <button type="button" class="mui-button mui-button-clear" data-bs-dismiss="modal">Close</button>
+                <h5 class="modal-title" id="sendEmail_title">Send Email</h5>
             </div>
             <div class="modal-body">
-                <div id="gridContainerContact" class="gridContainer mt-2"></div>
-
+                @Html.AntiForgeryToken()
+                <div id="sendEmail_filters" class="search-filter mb-1">
+                    <div>
+                        <button type="button" class="mui-button mui-button-search" id="sendEmail_search">Search</button>
+                        <button type="button" class="mui-button mui-button-save" id="sendEmail_chooseTemplate">Send</button>
+                        <button type="button" class="mui-button mui-button-close" data-bs-dismiss="modal">Close</button>
+                    </div>
+                    <div class="email-filter mt-1">
+                        <div class="email-filter-field">
+                            <label for="sendEmail_fromDateUi">From Date</label>
+                            <div data-date-input data-format="DD/MM/YYYY" business-date data-name="sendEmail_fromDate">
+                                <input id="sendEmail_fromDateUi" type="text" class="date-ui form-control form-control-sm"
+                                       placeholder="dd/mm/yyyy" autocomplete="off" />
+                            </div>
+                        </div>
+                        <div class="email-filter-field">
+                            <label for="sendEmail_toDateUi">To Date</label>
+                            <div data-date-input data-format="DD/MM/YYYY" business-date data-name="sendEmail_toDate">
+                                <input id="sendEmail_toDateUi" type="text" class="date-ui form-control form-control-sm"
+                                       placeholder="dd/mm/yyyy" autocomplete="off" />
+                            </div>
+                        </div>
+                        <div class="email-filter-field">
+                            <label for="sendEmail_status">Status</label>
+                            <select id="sendEmail_status" class="form-select form-select-sm">
+                                <option value="1">Checked In</option>
+                                <option value="2" selected>Checked Out</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+                <div class="mui-card">
+                    <div id="sendEmail_grid" class="gridContainer"></div>
+                </div>
+                <div id="sendEmail_loading">
+                    <div class="spinner-border text-primary" role="status"></div>
+                </div>
             </div>
         </div>
     </div>
 </div>
+
+<div class="modal fade" id="sendEmail_templateModal" tabindex="-1" aria-labelledby="sendEmail_templateTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-child-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="sendEmail_templateTitle">Choose Template</h5>
+            </div>
+            <div class="modal-body">
+                <div class="search-filter mb-1">
+                    <button type="button" class="mui-button mui-button-save" id="sendEmail_post">Post</button>
+                    <button type="button" class="mui-button mui-button-close" data-bs-dismiss="modal">Close</button>
+                </div>
+                <div class="mui-card">
+                    <div id="sendEmail_templateGrid" class="gridContainer"></div>
+                </div>
+                <div id="sendEmail_templateLoading">
+                    <div class="spinner-border text-primary" role="status"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
 <script>
+    (function () {
+        const modal = document.getElementById("sendEmail_modal");
+        const templateModal = document.getElementById("sendEmail_templateModal");
+        const $modal = $(modal);
+        const $templateModal = $(templateModal);
+        const $post = $templateModal.find("#sendEmail_post");
+        let guestGrid;
+        let templateGrid;
+        let guestRequest;
+        let templateRequest;
 
-    function getEmailOfGuest() {
-        $.ajax({
-            url: '/Email/GetAllEmailOfGuest',
-            type: 'get',
-            dataType: 'json',
-            crossDomain: false,
-            data:{
-                fromDate: $('#fromDate').val(),
-                toDate: $('#toDate').val(),
-                status: $('#status').val()
-            },
-            headers: { "X-CSRF-TOKEN-HEADERNAME": jQuery("input[name='__RequestVerificationToken']").val() },
-            success: function (result) {
-                initializeDataGridBilling(result);
-            },
-            error: function (xhr, statusText, err) {
-                if (xhr.status == 401) {
-                    sessionTimeout();
-                }
+        function headers() {
+            return { "X-CSRF-TOKEN-HEADERNAME": $modal.find('input[name="__RequestVerificationToken"]').val() };
+        }
+
+        function showRequestError(xhr, status, message) {
+            if (status === "abort") return;
+            if (xhr.status === 401) {
+                sessionTimeout();
+                return;
             }
-        });
-    }
-    function initializeDataGridBilling(data) {
-        $("#gridContainer").dxDataGrid({
-            dataSource: data,
-            keyExpr: "ID",
+            showToast("Error", message, false);
+        }
+
+        const gridOptions = {
             allowColumnResizing: true,
-            columns: [
-                {
-                    type: "selection",
-                    width: 50,
-                    allowFiltering: false,
-                    allowSorting: false,
-                    headerCellTemplate: function() { return $("<div>"); }
-                },
-                { dataField: "ID", caption: "ID", visible: false },
-                { dataField: "ProfileIndividualID", caption: "ProfileIndividualID", visible: false },
-
-                { dataField: "ConfirmationNo", caption: "Confirmation No" },
-                { dataField: "Status", caption: "Status" },
-                { dataField: "ArrivalDate", caption: "Arrival Date" },
-                { dataField: "DepartureDate", caption: "Departure Date" },
-                { dataField: "LastName", caption: "Last Name" },
-                { dataField: "Email", caption: "Email" },
-                { dataField: "Country", caption: "Country" },
-                { dataField: "RoomNo", caption: "Room No" },
-                { dataField: "NoOfNight", caption: "No Of Night" },
-
-            ],
             paging: { pageSize: 15 },
-            scrolling: {
-                rowRenderingMode: 'virtual'
-            },
+            scrolling: { rowRenderingMode: "virtual" },
             pager: {
                 visible: true,
-                allowedPageSizes: [15, 20, 'all'],
+                allowedPageSizes: [15, 20, "all"],
                 showPageSizeSelector: true,
                 showInfo: true,
                 showNavigationButtons: true
             },
-            filterRow: {
-                visible: true,
-                applyFilter: "auto"
-            },
-            selection: {
-                mode: "multiple",
-                showCheckBoxesMode: "always"
-            },
-            onRowClick: function(e) {
+            filterRow: { visible: true, applyFilter: "auto" }
+        };
 
-                const grid = $("#gridContainer").dxDataGrid("instance");
-                grid.selectRows([e.key], false);
-            }
-        });
-
-
-    }
-    $(document).ready(function() {
-        let today = new Date().toISOString().split('T')[0];
-
-        // Set default value for both date inputs
-        $('#fromDate').val(today);
-        $('#toDate').val(today);
-        getEmailOfGuest();
-    });
-    function openModalChooseTemplate(){
-        var grid = $("#gridContainer").dxDataGrid("instance");
-        var selectedRows = grid.getSelectedRowsData();
-        var selectedIds = selectedRows.map(row => row.ID);
-        if(selectedIds.length < 1){
-            showToast('Warning', "Please choose at least 1 email", false);
-            return;
+        function dateValue(name) {
+            const hidden = $modal.find(`input[type="hidden"][name="${name}"]`).val();
+            if (hidden) return hidden;
+            const ui = $modal.find(`[data-name="${name}"] .date-ui`).val();
+            return ui || "";
         }
-        getAllContactEmail();
-        $('#modalTemplateEmail').modal('show');
-    }
-    function getAllContactEmail() {
-        $.ajax({
-            url: '/Email/GetAllTemplateEmail',
-            type: 'get',
-            dataType: 'json',
-            crossDomain: false,
-            headers: { "X-CSRF-TOKEN-HEADERNAME": jQuery("input[name='__RequestVerificationToken']").val() },
-            success: function (result) {
-                initializeDataGrid(result);
-            },
-            error: function (xhr, statusText, err) {
-                if (xhr.status == 401) {
-                    sessionTimeout();
+
+        function showLoading($el, show) {
+            $el.css("display", show ? "flex" : "none");
+        }
+
+        function loadGuests() {
+            guestRequest?.abort();
+            showLoading($("#sendEmail_loading"), true);
+            guestRequest = $.ajax({
+                url: "/Email/GetAllEmailOfGuest",
+                dataType: "json",
+                headers: headers(),
+                data: {
+                    fromDate: dateValue("sendEmail_fromDate"),
+                    toDate: dateValue("sendEmail_toDate"),
+                    status: $modal.find("#sendEmail_status").val()
                 }
+            }).done(function (rows) {
+                if (!Array.isArray(rows)) {
+                    showToast("Error", "Unable to load guest emails.", false);
+                    return;
+                }
+                guestGrid.clearSelection();
+                guestGrid.option("dataSource", rows);
+            }).fail(function (xhr, status) {
+                showRequestError(xhr, status, "Unable to load guest emails.");
+            }).always(function () {
+                showLoading($("#sendEmail_loading"), false);
+            });
+        }
+
+        function loadTemplates() {
+            if (!templateGrid) {
+                templateGrid = $templateModal.find("#sendEmail_templateGrid").dxDataGrid({
+                    allowColumnResizing: true,
+                    dataSource: [],
+                    keyExpr: "id",
+                    height: "100%",
+                    paging: { enabled: false },
+                    pager: { visible: false },
+                    scrolling: { mode: "standard", showScrollbar: "always" },
+                    filterRow: { visible: true, applyFilter: "auto" },
+                    selection: { mode: "single" },
+                    columns: [
+                        { dataField: "name", caption: "Subject" },
+                        { dataField: "content", caption: "Content" }
+                    ]
+                }).dxDataGrid("instance");
             }
-        });
-    }
-    var templateID = 0;
-    function initializeDataGrid(data) {
-        $("#gridContainerContact").dxDataGrid({
-            dataSource: data,
-            keyExpr: "id",
-            allowColumnResizing: true,
-            columns: [
-                { dataField: "id", caption: "ID", visible: false },
-                { dataField: "name", caption: "Subject" },
-                { dataField: "content", caption: "Content" },
-            ],
-            paging: { pageSize: 15 },
-            scrolling: { rowRenderingMode: 'virtual' },
-            pager: {
-                visible: true,
-                allowedPageSizes: [15, 20, 'all'],
-                showInfo: true,
-                showNavigationButtons: true
-            },
-            filterRow: {
-                visible: true,
-                applyFilter: "auto"
-            },
-            onRowClick: function(e) {
-                const grid = $("#gridContainerContact").dxDataGrid("instance");
-                grid.selectRows([e.key], false);
-                templateID = e.data.id;
-            },
-        });
-    }
-
-    function SendEmailGuest() {
-        var grid = $("#gridContainer").dxDataGrid("instance");
-        var selectedRows = grid.getSelectedRowsData();
-        var selectedIds = selectedRows.map(row => row.ProfileIndividualID);
-
-
-        $.ajax({
-            url: '/Email/SendEmailGuest',
-            type: 'POST',
-            dataType: 'json',
-            data: {
-                templateID:templateID,
-                profileIDs: selectedIds,
-
-            },
-            crossDomain: false,
-            headers: { "X-CSRF-TOKEN-HEADERNAME": jQuery("input[name='__RequestVerificationToken']").val() },
-            success: function (result) {
-                if(result.code == 0){
-                    $('#modalTemplateEmail').modal('hide');
-                    showToast('Succes',result.msg,true);
+            templateGrid.clearSelection();
+            templateGrid.option("dataSource", []);
+            showLoading($("#sendEmail_templateLoading"), true);
+            templateRequest = $.ajax({
+                url: "/Email/GetAllTemplateEmail",
+                dataType: "json",
+                headers: headers()
+            }).done(function (rows) {
+                if (!Array.isArray(rows)) {
+                    showToast("Error", "Unable to load email templates.", false);
+                    return;
                 }
-                else{
-                    showToast('Error',result.msg,false);
+                templateGrid.option("dataSource", rows);
+            }).fail(function (xhr, status) {
+                showRequestError(xhr, status, "Unable to load email templates.");
+            }).always(function () {
+                showLoading($("#sendEmail_templateLoading"), false);
+            });
+        }
 
-                }
-            },
-            error: function (xhr, statusText, err) {
-                if (xhr.status == 401) {
-                    sessionTimeout();
-                }
-            },
+        function openTemplatePicker() {
+            if (!guestGrid.getSelectedRowsData().length) {
+                showToast("Warning", "Please choose at least 1 email.", false);
+                return;
+            }
+            bootstrap.Modal.getOrCreateInstance(templateModal).show();
+        }
 
+        function postEmail() {
+            if ($post.prop("disabled")) return;
+
+            const template = templateGrid?.getSelectedRowsData()[0];
+            if (!template) {
+                showToast("Warning", "Please choose an email template.", false);
+                return;
+            }
+
+            const profileIDs = guestGrid.getSelectedRowsData().map(row => row.ProfileIndividualID);
+            if (!profileIDs.length) {
+                showToast("Warning", "Please choose at least 1 email.", false);
+                return;
+            }
+
+            $post.prop("disabled", true);
+            $.ajax({
+                url: "/Email/SendEmailGuest",
+                type: "POST",
+                dataType: "json",
+                headers: headers(),
+                data: { templateID: template.id, profileIDs }
+            }).done(function (result) {
+                if (result.code == 0) {
+                    bootstrap.Modal.getInstance(templateModal)?.hide();
+                    showToast("Success", result.msg, true);
+                } else {
+                    showToast("Error", result.msg, false);
+                }
+            }).fail(function (xhr, status) {
+                showRequestError(xhr, status, "Unable to send email.");
+            }).always(function () {
+                $post.prop("disabled", false);
+            });
+        }
+
+        modal.addEventListener("shown.bs.modal", function () {
+            guestGrid = $modal.find("#sendEmail_grid").dxDataGrid({
+                ...gridOptions,
+                dataSource: [],
+                height: "100%",
+                keyExpr: "ID",
+                selection: { mode: "multiple", showCheckBoxesMode: "always" },
+                columns: [
+                    {
+                        type: "selection",
+                        width: 50,
+                        allowFiltering: false,
+                        allowSorting: false,
+                        headerCellTemplate: function () { return $("<div>"); }
+                    },
+                    { dataField: "ConfirmationNo", caption: "Confirmation No" },
+                    { dataField: "Status", caption: "Status" },
+                    { dataField: "ArrivalDate", caption: "Arrival Date" },
+                    { dataField: "DepartureDate", caption: "Departure Date" },
+                    { dataField: "LastName", caption: "Last Name" },
+                    { dataField: "Email", caption: "Email" },
+                    { dataField: "Country", caption: "Country" },
+                    { dataField: "RoomNo", caption: "Room No" },
+                    { dataField: "NoOfNight", caption: "No Of Night" }
+                ],
+                onRowClick: function (e) {
+                    if (e.rowType === "data") guestGrid.selectRows([e.key], false);
+                }
+            }).dxDataGrid("instance");
+
+            try {
+                if (typeof window.initDateInputs === "function") window.initDateInputs(modal);
+            } catch (e) { }
+            $modal.find("#sendEmail_search").on("click", loadGuests);
+            $modal.find("#sendEmail_chooseTemplate").on("click", openTemplatePicker);
+            $post.on("click", postEmail);
+            const startSearch = function () { loadGuests(); };
+            if (typeof window.reloadBusinessDate === "function") {
+                Promise.resolve(window.reloadBusinessDate()).then(startSearch).catch(startSearch);
+            } else {
+                startSearch();
+            }
+        }, { once: true });
+
+        templateModal.addEventListener("shown.bs.modal", loadTemplates);
+        templateModal.addEventListener("hidden.bs.modal", function () {
+            templateRequest?.abort();
         });
 
-    }
+        modal.addEventListener("hidden.bs.modal", function () {
+            guestRequest?.abort();
+            templateRequest?.abort();
+            guestGrid?.dispose();
+            templateGrid?.dispose();
+        }, { once: true });
+    })();
 </script>

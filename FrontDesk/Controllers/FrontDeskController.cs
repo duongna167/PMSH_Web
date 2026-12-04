@@ -3856,7 +3856,7 @@ namespace FrontDesk.Controllers
                 // INSERT
                 if (model.ID == 0)
                 {
-                    InterfaceToAccBO.Instance.Insert(model);
+                    model.ID = (int)InterfaceToAccBO.Instance.Insert(model);
                 }
                 // UPDATE
                 else
@@ -3894,7 +3894,8 @@ namespace FrontDesk.Controllers
                 return Json(new
                 {
                     success = true,
-                    message = "Save successfully."
+                    message = "Save successfully.",
+                    id = model.ID
                 });
             }
             catch (Exception ex)

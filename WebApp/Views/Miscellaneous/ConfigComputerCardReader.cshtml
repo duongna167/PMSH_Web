@@ -1,35 +1,55 @@
 <style>
     #ccr_main .modal-body { font-size: 13px; padding: 10px; }
     #ccr_main .mui-card { margin: 0 0 8px; padding: 8px; min-width: 0; }
-    .ccr-toolbar { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 8px; }
-    .ccr-toolbar .mui-button { min-width: 80px; margin: 0; }
-    .ccr-title { display: flex; align-items: center; gap: 8px; padding-bottom: 5px; margin-bottom: 8px; border-bottom: 2px solid #ececec; font-size: 14px; font-weight: 600; color: #000; }
-    .ccr-title i { background: #027C75; color: #fff; padding: 4px; font-size: 12px; }
+    .ccr-toolbar { display: flex; gap: 4px; flex-wrap: wrap; }
     .ccr-field { display: flex; align-items: center; gap: 8px; }
-    .ccr-field > label { margin: 0; white-space: nowrap; min-width: 80px; }
-    .ccr-select { width: 320px; max-width: 100%; }
+    .ccr-field > label { margin: 0; white-space: nowrap; }
+    #ccr_main .ccr-field > label { font-size: 14px; }
+    #ccr_main .ccr-select { width: 240px; min-width: 0; }
+    #ccr_modal .ccr-field > label { min-width: 80px; }
     #ccr_modal .ccr-field + .ccr-field { margin-top: 8px; }
     #ccr_modal .ccr-select { flex: 1; width: auto; min-width: 0; }
+    #ccr_main .dx-checkbox-checked .dx-checkbox-icon,
+    #ccr_main .dx-checkbox.dx-checkbox-indeterminate .dx-checkbox-icon {
+        background-color: #027c75 !important;
+        border-color: #027c75 !important;
+        color: #fff !important;
+    }
+    #ccr_main .dx-checkbox.dx-state-hover .dx-checkbox-icon,
+    #ccr_main .dx-checkbox.dx-state-focused .dx-checkbox-icon {
+        border-color: #027c75 !important;
+    }
+    #ccr_main .mui-card:has(#ccr_grid) {
+        flex: 1 1 auto;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        padding: 0;
+        margin: 0;
+    }
+    #ccr_grid.gridContainer {
+        flex: 1 1 auto;
+        height: 100%;
+        min-height: 0;
+    }
 </style>
 <div class="modal fade" id="ccr_main" tabindex="-1" aria-labelledby="ccr_mainTitle" aria-hidden="true">
-    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
-        <div class="modal-content" style="height:auto !important; max-height:95vh !important;">
+    <div class="modal-dialog modal-lg-4by3 modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
             <div class="modal-header">
                 <h5 class="modal-title" id="ccr_mainTitle">Card Reader Head Management</h5>
             </div>
             <div class="modal-body">
                 @Html.AntiForgeryToken()
-                <div class="ccr-toolbar">
-                    <button type="button" class="mui-button mui-button-search" id="ccr_search">Search</button>
-                    <button type="button" class="mui-button mui-button-new" id="ccr_new">New</button>
-                    <button type="button" class="mui-button button-report-delete" id="ccr_delete">Delete</button>
-                    <button type="button" class="mui-button mui-button-close" data-bs-dismiss="modal">Close</button>
-                </div>
-
-                <div class="mui-card">
-                    <div class="ccr-title"><i class="fa-solid fa-sliders"></i> Info search</div>
-                    <div class="ccr-field">
-                        <label>CardReader</label>
+                <div class="search-filter mb-1">
+                    <div class="ccr-toolbar">
+                        <button type="button" class="mui-button mui-button-search" id="ccr_search">Search</button>
+                        <button type="button" class="mui-button mui-button-new" id="ccr_new">New</button>
+                        <button type="button" class="mui-button button-report-delete" id="ccr_delete">Delete</button>
+                        <button type="button" class="mui-button mui-button-close" data-bs-dismiss="modal">Close</button>
+                    </div>
+                    <div class="ccr-field mt-2">
+                        <label for="ccr_filter">CardReader</label>
                         <div class="ccr-select">
                             <select id="ccr_filter" class="tomselect-custom" multiple></select>
                         </div>
@@ -78,9 +98,12 @@
 
         const warn = message => showToast('Warning', message, false);
         const errorText = (xhr, fallback) => xhr.responseJSON?.message || xhr.responseJSON?.msg || fallback;
-        const select = id => document.getElementById(id).tomselect;
-        // initTomSelect cho phép chọn nhiều nên giá trị luôn là mảng
-        const values = id => [].concat(select(id).getValue() || []).filter(Boolean);
+        const select = id => document.getElementById(id)?.tomselect;
+        const values = id => {
+            const control = select(id);
+            if (!control) return [];
+            return [].concat(control.getValue() || []).filter(Boolean);
+        };
 
         function post(url, data) {
             data.__RequestVerificationToken = $('#ccr_main input[name="__RequestVerificationToken"]').val();
@@ -95,11 +118,13 @@
         }
 
         function search() {
+            if (!grid) return;
             grid.beginCustomLoading('Loading...');
             $.get('/Miscellaneous/GetComputerCardReaders', { cardReaderIds: values('ccr_filter').join(',') })
                 .done(rows => {
                     grid.clearSelection();
-                    grid.option('dataSource', rows);
+                    grid.option('dataSource', Array.isArray(rows) ? rows : []);
+                    grid.updateDimensions();
                 })
                 .fail(xhr => warn(errorText(xhr, 'Cannot load data.')))
                 .always(() => grid.endCustomLoading());
@@ -150,12 +175,24 @@
             initTomSelect('#ccr_main .tomselect-custom');
             initTomSelect('#ccr_modal .tomselect-custom');
 
+            try {
+                const old = $('#ccr_grid').dxDataGrid('instance');
+                if (old) old.dispose();
+            } catch (e) { }
+
             grid = $('#ccr_grid').dxDataGrid({
-                dataSource: [], keyExpr: 'id', height: 360, showBorders: true, showRowLines: true,
+                dataSource: [], keyExpr: 'id', height: '100%', showBorders: true, showRowLines: true,
                 allowColumnResizing: true, columnResizingMode: 'widget', paging: { enabled: false },
                 scrolling: { mode: 'standard' }, filterRow: { visible: true },
                 selection: { mode: 'multiple', showCheckBoxesMode: 'always', selectAllMode: 'allPages' },
                 grouping: { autoExpandAll: true },
+                onRowClick: function (e) {
+                    if (e.rowType !== 'data' || e.key == null) return;
+                    const t = e.event && e.event.target;
+                    if (t && $(t).closest('.dx-select-checkbox, .dx-checkbox, .dx-command-select').length) return;
+                    if (e.isSelected) e.component.deselectRows([e.key]);
+                    else e.component.selectRows([e.key], true);
+                },
                 columns: [
                     { dataField: 'cardreader', caption: 'CardReader', groupIndex: 0 },
                     { dataField: 'computername', caption: 'Computer Name', width: 220 },
@@ -163,10 +200,10 @@
                 ]
             }).dxDataGrid('instance');
 
-            $('#ccr_search').on('click', search);
-            $('#ccr_new').on('click', openNew);
-            $('#ccr_ok').on('click', save);
-            $('#ccr_delete').on('click', remove);
+            $('#ccr_search').off('click.ccr').on('click.ccr', search);
+            $('#ccr_new').off('click.ccr').on('click.ccr', openNew);
+            $('#ccr_ok').off('click.ccr').on('click.ccr', save);
+            $('#ccr_delete').off('click.ccr').on('click.ccr', remove);
 
             $.get('/Miscellaneous/GetCardReaderLookups')
                 .done(data => {

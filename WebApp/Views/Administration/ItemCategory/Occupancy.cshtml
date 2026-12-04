@@ -39,6 +39,7 @@
             </div>
 
             <div class="search-filter">
+                <button type="button" class="mui-button mui-button-save" data-save-close-for="occP_btnSave">OK</button>
                 <button type="button" id="occP_btnSave" class="mui-button mui-button-save">Save</button>
                 <button type="button" class="mui-button mui-button-close" data-bs-dismiss="modal">Close</button>
             </div>
@@ -184,7 +185,7 @@
             $(selectors.btnNew).off("click").on("click", openAddModal);
             $(selectors.btnEdit).off("click").on("click", openEditModal);
             $(selectors.btnDelete).off("click").on("click", deleteRecord);
-            $(selectors.btnSave).off("click").on("click", saveRecord);
+            FormModal.bindSave("occP_btnSave", saveRecord);
             $(selectors.btnClearColor).off("click").on("click", clearColor);
 
             $(selectors.colorPicker).off("input").on("input", function () {
@@ -226,6 +227,7 @@
                 columnAutoWidth: false,
                 allowColumnResizing: true,
                 columnResizingMode: "widget",
+                onRowDblClick: function (e) { pmshEditGridRow(e, "#occP_btnEdit"); },
                 selection: { mode: "single" },
                 hoverStateEnabled: true,
                 filterRow: { visible: true, applyFilter: "auto" },
@@ -312,7 +314,7 @@
             }
         }
 
-        function saveRecord() {
+        function saveRecord(closeAfterSave) {
             const loginName = (localStorage.getItem("Loginname") || "").trim().replace(/^"(.*)"$/, "$1");
 
             const model = {
@@ -327,7 +329,7 @@
                 updateBy: loginName
             };
 
-            $.ajax({
+            return $.ajax({
                 url: "/Administration/OccupancySave",
                 type: "POST",
                 contentType: "application/json",
@@ -339,7 +341,11 @@
                 },
                 success: function (res) {
                     if (res.success) {
-                        $(selectors.itemModal).modal("hide");
+                        if (closeAfterSave) {
+                            $(selectors.itemModal).modal("hide");
+                        } else {
+                            FormModal.keepSavedRecord(selectors.id, res.id ?? res.data?.id);
+                        }
                         loadGrid();
                         return;
                     }

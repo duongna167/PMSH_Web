@@ -13,6 +13,7 @@ using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Generic;
 using System.Data;
+using System.Globalization;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
@@ -74,18 +75,24 @@ namespace Administration.Controllers
 
         }
         [HttpPost]
-        public IActionResult ArticleListSave(int id, string codenew, decimal dfprice, string descriptionnew, string transactionsListnew, string currList, string supplementNew, string user, int userID, int isActive)
+        public IActionResult ArticleListSave(int id, string codenew, string? dfprice, string descriptionnew, string transactionsListnew, string currList, string supplementNew, string user, int userID, int isActive)
         {
             ProcessTransactions pt = new ProcessTransactions();
             supplementNew = supplementNew ?? "";
             descriptionnew = descriptionnew ?? "";
             var errors = new List<object>();
+            var transactionStarted = false;
 
-            DateTime businessDate = TextUtils.GetBusinessDate();
+            var priceText = dfprice?.Trim().Replace(',', '.');
+            if (!decimal.TryParse(priceText, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
+                    CultureInfo.InvariantCulture, out var defaultPrice))
+            {
+                errors.Add(new { field = "arti_dfprice", message = string.IsNullOrWhiteSpace(priceText)
+                    ? "Default Price is required." : "Enter a valid Default Price." });
+            }
+
             try
             {
-                pt.OpenConnection();
-                pt.BeginTransaction();
                 user = user?.Trim().Trim('"') ?? string.Empty;
 
                 bool isNew = (id == 0);
@@ -99,7 +106,7 @@ namespace Administration.Controllers
                 if (string.IsNullOrWhiteSpace(codenew))
                     errors.Add(new { field = "arti_codenew", message = "Code is required." });
                 else if (codenew.Length > 20)
-                    errors.Add(new { field = "arti_codenew", message = "Code max length is 50." });
+                    errors.Add(new { field = "arti_codenew", message = "Code max length is 20." });
 
                 if (string.IsNullOrWhiteSpace(transactionsListnew))
                     errors.Add(new { field = "arti_transactionsListnew", message = "Transaction is required." });
@@ -107,6 +114,11 @@ namespace Administration.Controllers
                 if (string.IsNullOrWhiteSpace(currList))
                     errors.Add(new { field = "arti_currList", message = "Currency is required." });
 
+
+                if (errors.Count != 0)
+                {
+                    return Json(new { success = false, message = "Validation failed.", errors });
+                }
 
                 if (userID <= 0)
                 {
@@ -143,6 +155,11 @@ namespace Administration.Controllers
                     return Json(new { success = false, message = "Validation failed.", errors });
                 }
 
+                var businessDate = TextUtils.GetBusinessDate();
+                pt.OpenConnection();
+                pt.BeginTransaction();
+                transactionStarted = true;
+
                 ArticleModel model;
                 if (isNew)
                 {
@@ -151,7 +168,7 @@ namespace Administration.Controllers
                         Code = codenew.Trim(),
                         Description = descriptionnew.Trim(),
                         IsActive = (isActive == 1),
-                        DefaultPrice = dfprice,
+                        DefaultPrice = defaultPrice,
                         TransactionCode = transactionsListnew,
                         CurrencyID = currList,
                         CreateDate = businessDate,
@@ -174,7 +191,7 @@ namespace Administration.Controllers
                     model.Code = codenew;
                     model.Description = descriptionnew;
 
-                    model.DefaultPrice = dfprice;
+                    model.DefaultPrice = defaultPrice;
                     model.CurrencyID = currList;
 
                     model.TransactionCode = transactionsListnew;
@@ -199,7 +216,7 @@ namespace Administration.Controllers
             }
             catch (Exception ex)
             {
-                pt.RollBack();
+                if (transactionStarted) pt.RollBack();
                 return BadRequest(new { success = false, message = ex.Message });
             }
             finally

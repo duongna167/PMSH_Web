@@ -109,9 +109,10 @@
                 <h6 class="modal-title" id="rtClass_upsertTitle">Rate Class</h6>
             </div>
 
-            <div class="modal-body mb-2">
+            <div class="modal-body pmsh-compact-form-body">
 
                 <div class="search-filter">
+                    <button type="button" class="mui-button mui-button-save" data-save-close-for="rtClass_btnSave">OK</button>
                     <button type="button" id="rtClass_btnSave" class="mui-button mui-button-save">Save</button>
                     <button type="button" id="rtClass_btnCloseUpsert" data-bs-dismiss="modal" class="mui-button mui-button-close">Close</button>
                 </div>
@@ -119,14 +120,14 @@
                 <form id="rtClass_form" novalidate>
                     <input type="hidden" id="rtClass_id" name="rtClass_id" value="0" />
 
-                    <div class="row g-2">
+                    <div class="pmsh-compact-form-fields">
 
                         <div class="col-12">
                             <div class="row g-1 align-items-center">
                                 <label for="rtClass_code" class="col-md-2 col-form-label col-form-label-sm text-start">
                                     Code <span class="text-danger">*</span>
                                 </label>
-                                <div class="col-md-10">
+                                <div class="col-md-5">
                                     <input type="text" id="rtClass_code" name="code" class="form-control form-control-sm" />
                                     <div class="invalid-feedback"></div>
                                 </div>
@@ -138,7 +139,7 @@
                                 <label for="rtClass_name" class="col-md-2 col-form-label col-form-label-sm text-start">
                                     Name <span class="text-danger">*</span>
                                 </label>
-                                <div class="col-md-10">
+                                <div class="col-md-5">
                                     <input type="text" id="rtClass_name" name="name" class="form-control form-control-sm" />
                                     <div class="invalid-feedback"></div>
                                 </div>
@@ -280,9 +281,7 @@
                 mainModal.hide();
             });
 
-            $(document).off("click.rtClass", sel.btnSave).on("click.rtClass", sel.btnSave, function () {
-                save();
-            });
+            FormModal.bindSave("rtClass_btnSave", save);
 
             $(document).off("keydown.rtClassEsc").on("keydown.rtClassEsc", function (e) {
                 if (e.key !== "Escape" && e.keyCode !== 27) return;
@@ -360,6 +359,7 @@
 
                 allowColumnResizing: true,
                 columnAutoWidth: true,
+                onRowDblClick: function (e) { pmshEditGridRow(e, "#rtClass_btnEdit"); },
                 selection: { mode: "single" },
 
                 paging: { pageSize: 50 },
@@ -445,10 +445,10 @@
             upsertModal.show();
         }
 
-        function save() {
+        function save(closeAfterSave) {
             showLoading(true);
 
-            $.ajax({
+            return $.ajax({
                 url: "/Administration/RateCode/RateClassSave",
                 type: "POST",
                 data: {
@@ -464,7 +464,11 @@
                     showLoading(false);
 
                     if (result?.success) {
-                        upsertModal.hide();
+                        if (closeAfterSave) {
+                            upsertModal.hide();
+                        } else {
+                            FormModal.keepSavedRecord(sel.id, result.id ?? result.data?.id);
+                        }
                         reloadGrid();
                     } else {
                         if (typeof window.applyValidationErrors === "function") {

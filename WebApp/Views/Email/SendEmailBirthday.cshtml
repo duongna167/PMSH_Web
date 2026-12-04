@@ -1,248 +1,333 @@
-﻿<link href="~/css/pages/setup-email.css" rel="stylesheet" asp-append-version="true" />
-<div>
-    <div class="header mt-2" style="border-bottom:none;justify-content:center">
-        <h3 id="content-title">
-            Send Email Birthday
-        </h3>
-    </div>
-    <div class="mb-2">
-        <button class="mui-button mui-button-search" onclick="searchProfile();"> Search</button>
-        <button class="mui-button mui-button-clear" onclick="openModalChooseTemplate();"> Send</button>
-    </div>
-    <div class="row">
-        <div class="col-md-2">
-            <label>From Date</label>
-            <input type="date" id="fromDate">
-        </div>
-        <div class="col-md-2">
-            <label>To Date</label>
-            <input type="date" id="toDate">
-        </div>
+﻿<style>
+    #sebd_modal .sebd-filter {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+    }
+    #sebd_modal .sebd-filter-field {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        max-width: 100%;
+    }
+    #sebd_modal .sebd-filter-field label {
+        margin: 0;
+        font-size: 14px;
+        line-height: 28px;
+        white-space: nowrap;
+    }
+    #sebd_modal .sebd-filter-field .date-ui {
+        width: 140px;
+        min-width: 0;
+        height: 28px;
+        min-height: 28px;
+        padding-block: 0;
+    }
+    #sebd_modal .sebd-filter-field [data-date-input] {
+        width: 140px;
+    }
+    #sebd_templateGrid {
+        height: min(380px, 60vh);
+    }
+    #sebd_modal .modal-body,
+    #sebd_templateModal .modal-body {
+        padding: 12px 16px 16px !important;
+    }
+    #sebd_modal .search-filter,
+    #sebd_templateModal .search-filter {
+        padding: 0 0 8px;
+        margin: 0;
+    }
+    #sebd_modal .modal-body,
+    #sebd_templateModal .modal-body {
+        position: relative;
+    }
+    #sebd_loading,
+    #sebd_templateLoading {
+        position: absolute;
+        inset: 0;
+        z-index: 20;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        background: rgba(255, 255, 255, 0.55);
+        backdrop-filter: blur(2px);
+    }
+</style>
 
-    </div>
-    <div class="mui-card mt-2">
-        <div id="gridContainer" class="gridContainer mt-2"></div>
-    </div>
-</div>
-
-<div class="modal fade" id="modalTemplateEmail" tabindex="-1" aria-labelledby="transactionModalLabel"
-    aria-hidden="true">
-    <div class="modal-dialog modal-lg">
-        <div class="modal-content" style="border: 1px solid #bcbcbc">
+<div class="modal fade" id="sebd_modal" tabindex="-1" aria-labelledby="sebd_title" aria-hidden="true">
+    <div class="modal-dialog modal-4by3 modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title" id="transactionModalLabel">Choose Template</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
-            <div class="button-group">
-                <button type="button" class="mui-button mui-button-search" onclick="SendEmailGuest();">Post</button>
-                <button type="button" class="mui-button mui-button-clear" data-bs-dismiss="modal">Close</button>
+                <h5 class="modal-title" id="sebd_title">Send Email Birthday</h5>
             </div>
             <div class="modal-body">
-                <div id="gridContainerContact" class="gridContainer mt-2"></div>
-
+                @Html.AntiForgeryToken()
+                <div id="sebd_filters" class="search-filter mb-1">
+                    <div>
+                        <button type="button" class="mui-button mui-button-search" id="sebd_search">Search</button>
+                        <button type="button" class="mui-button mui-button-save" id="sebd_chooseTemplate">Send</button>
+                        <button type="button" class="mui-button mui-button-close" data-bs-dismiss="modal">Close</button>
+                    </div>
+                    <div class="sebd-filter mt-1">
+                        <div class="sebd-filter-field">
+                            <label for="sebd_fromDateUi">From Date</label>
+                            <div data-date-input data-format="DD/MM/YYYY" business-date data-name="sebd_fromDate">
+                                <input id="sebd_fromDateUi" type="text" class="date-ui form-control form-control-sm"
+                                       placeholder="dd/mm/yyyy" autocomplete="off" />
+                            </div>
+                        </div>
+                        <div class="sebd-filter-field">
+                            <label for="sebd_toDateUi">To Date</label>
+                            <div data-date-input data-format="DD/MM/YYYY" business-date data-name="sebd_toDate">
+                                <input id="sebd_toDateUi" type="text" class="date-ui form-control form-control-sm"
+                                       placeholder="dd/mm/yyyy" autocomplete="off" />
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="mui-card">
+                    <div id="sebd_grid" class="gridContainer"></div>
+                </div>
+                <div id="sebd_loading">
+                    <div class="spinner-border text-primary" role="status"></div>
+                </div>
             </div>
         </div>
     </div>
 </div>
+
+<div class="modal fade" id="sebd_templateModal" tabindex="-1" aria-labelledby="sebd_templateTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-child-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="sebd_templateTitle">Choose Template</h5>
+            </div>
+            <div class="modal-body">
+                <div class="search-filter mb-1">
+                    <button type="button" class="mui-button mui-button-save" id="sebd_post">Post</button>
+                    <button type="button" class="mui-button mui-button-close" data-bs-dismiss="modal">Close</button>
+                </div>
+                <div class="mui-card">
+                    <div id="sebd_templateGrid" class="gridContainer"></div>
+                </div>
+                <div id="sebd_templateLoading">
+                    <div class="spinner-border text-primary" role="status"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
 <script>
-    function openModalChooseTemplate() {
-        var grid = $("#gridContainer").dxDataGrid("instance");
-        var selectedRows = grid.getSelectedRowsData();
-        var selectedIds = selectedRows.map(row => row.ID);
-        if (selectedIds.length < 1) {
-            showToast('Warning', "Please choose at least 1 email", false);
-            return;
+    (function () {
+        const modal = document.getElementById("sebd_modal");
+        const templateModal = document.getElementById("sebd_templateModal");
+        const $modal = $(modal);
+        const $templateModal = $(templateModal);
+        const $post = $templateModal.find("#sebd_post");
+        let guestGrid;
+        let templateGrid;
+        let guestRequest;
+        let templateRequest;
+
+        function headers() {
+            return { "X-CSRF-TOKEN-HEADERNAME": $modal.find('input[name="__RequestVerificationToken"]').val() };
         }
-        getAllContactEmail();
-        $('#modalTemplateEmail').modal('show');
-    }
-    function getAllContactEmail() {
-        $.ajax({
-            url: '/Email/GetAllTemplateEmail',
-            type: 'get',
-            dataType: 'json',
-            crossDomain: false,
-            headers: { "X-CSRF-TOKEN-HEADERNAME": jQuery("input[name='__RequestVerificationToken']").val() },
-            success: function (result) {
-                initializeDataGrid(result);
-            },
-            error: function (xhr, statusText, err) {
-                if (xhr.status == 401) {
-                    sessionTimeout();
-                }
+
+        function showRequestError(xhr, status, message) {
+            if (status === "abort") return;
+            if (xhr.status === 401) {
+                sessionTimeout();
+                return;
             }
-        });
-    }
-    var templateID = 0;
-    function initializeDataGrid(data) {
-        $("#gridContainerContact").dxDataGrid({
-            dataSource: data,
-            keyExpr: "id",
+            showToast("Error", message, false);
+        }
+
+        const gridOptions = {
             allowColumnResizing: true,
-            columns: [
-                { dataField: "id", caption: "ID", visible: false },
-                { dataField: "name", caption: "Subject" },
-                { dataField: "content", caption: "Content" },
-            ],
             paging: { pageSize: 15 },
-            scrolling: { rowRenderingMode: 'virtual' },
+            scrolling: { rowRenderingMode: "virtual" },
             pager: {
                 visible: true,
-                allowedPageSizes: [15, 20, 'all'],
+                allowedPageSizes: [15, 20, "all"],
+                showPageSizeSelector: true,
                 showInfo: true,
                 showNavigationButtons: true
             },
-            filterRow: {
-                visible: true,
-                applyFilter: "auto"
-            },
-            onRowClick: function (e) {
-                const grid = $("#gridContainerContact").dxDataGrid("instance");
-                grid.selectRows([e.key], false);
-                templateID = e.data.id;
-            },
-        });
-    }
-    function searchProfile() {
+            filterRow: { visible: true, applyFilter: "auto" }
+        };
 
-        $.ajax({
-            url: '/Email/GetAllProfiles',
-            type: 'get',
-            dataType: 'json',
-            data: {
-                fromDate: $('#fromDate').val(),
-                toDate: $('#toDate').val()
-            },
-            crossDomain: false,
-            headers: { "X-CSRF-TOKEN-HEADERNAME": jQuery("input[name='__RequestVerificationToken']").val() },
-            success: function (result) {
-                console.log(result);
-                initializeDataGridSearch(result);
-            },
-            error: function (xhr, statusText, err) {
-                if (xhr.status == 401) {
-                    sessionTimeout();
+        function dateValue(name) {
+            const hidden = $modal.find(`input[type="hidden"][name="${name}"]`).val();
+            if (hidden) return hidden;
+            const ui = $modal.find(`[data-name="${name}"] .date-ui`).val();
+            return ui || "";
+        }
+
+        function showLoading($el, show) {
+            $el.css("display", show ? "flex" : "none");
+        }
+
+        function loadGuests() {
+            guestRequest?.abort();
+            showLoading($("#sebd_loading"), true);
+            guestRequest = $.ajax({
+                url: "/Email/GetAllProfiles",
+                dataType: "json",
+                headers: headers(),
+                data: {
+                    fromDate: dateValue("sebd_fromDate"),
+                    toDate: dateValue("sebd_toDate")
                 }
-            },
-
-        });
-
-    }
-    function initializeDataGridSearch(data) {
-
-        $("#gridContainer").dxDataGrid({
-            dataSource: data,
-            allowColumnResizing: true,
-            columnMinWidth: 90,
-            paging: {
-                enabled: true, // Enable paging
-                pageSize: 15 // 15 records per page
-            },
-            pager: {
-                visible: true,
-                allowedPageSizes: [15, 20, 30], // Fixed page sizes
-                showPageSizeSelector: true,
-                showInfo: true, // Show paging info
-                showNavigationButtons: true
-            },
-            scrolling: {
-                mode: 'standard', // Standard scrolling mode
-                showScrollbar: 'always',
-                useNative: false
-            },
-            filterRow: {
-                visible: true,
-                applyFilter: "auto"
-            },
-            selection: {
-                mode: "multiple", // Enable multiple row selection
-                showCheckBoxesMode: "always" // Always show checkboxes
-            },
-            columns: [
-                { dataField: "id", caption: "ID", visible: false },
-
-                { dataField: "code", caption: "Code" },
-                { dataField: "account", caption: "Account" },
-                { dataField: "fullCount", caption: "Full Count" },
-                { dataField: "lastName", caption: "Last Name" },
-                { dataField: "firstName", caption: "First Name" },
-                { dataField: "middle", caption: "Middle" },
-                { dataField: "telephone", caption: "Telephone" },
-                { dataField: "email", caption: "Email" },
-                { dataField: "dateOfBirth", caption: "Date of Birth", dataType: "date" }
-            ],
-            onRowClick: function (e) {
-                const grid = $("#gridContainerContact").dxDataGrid("instance");
-                grid.selectRows([e.key], false);
-                templateID = e.data.id;
-            },
-        });
-    }
-    function getBusinessDate() {
-        return $.ajax({
-            url: '/Reservation/GetBusinessDate',
-            type: 'get',
-            dataType: 'json',
-            crossDomain: false,
-            headers: { "X-CSRF-TOKEN-HEADERNAME": jQuery("input[name='__RequestVerificationToken']").val() },
-            success: function (result) {
-
-                // Lấy ngày từ result (giả sử result có định dạng ISO như 'YYYY-MM-DDTHH:mm:ss')
-                $('#fromDate').val(result.split('T')[0]);
-                $('#toDate').val(result.split('T')[0]);
-
-            },
-            error: function (xhr, statusText, err) {
-                if (xhr.status == 401) {
-                    sessionTimeout();
+            }).done(function (rows) {
+                if (!Array.isArray(rows)) {
+                    showToast("Error", "Unable to load birthday profiles.", false);
+                    return;
                 }
+                guestGrid.clearSelection();
+                guestGrid.option("dataSource", rows);
+            }).fail(function (xhr, status) {
+                showRequestError(xhr, status, "Unable to load birthday profiles.");
+            }).always(function () {
+                showLoading($("#sebd_loading"), false);
+            });
+        }
+
+        function loadTemplates() {
+            if (!templateGrid) {
+                templateGrid = $templateModal.find("#sebd_templateGrid").dxDataGrid({
+                    allowColumnResizing: true,
+                    dataSource: [],
+                    keyExpr: "id",
+                    height: "100%",
+                    paging: { enabled: false },
+                    pager: { visible: false },
+                    scrolling: { mode: "standard", showScrollbar: "always" },
+                    filterRow: { visible: true, applyFilter: "auto" },
+                    selection: { mode: "single" },
+                    columns: [
+                        { dataField: "name", caption: "Subject" },
+                        { dataField: "content", caption: "Content" }
+                    ]
+                }).dxDataGrid("instance");
             }
-        });
-    }
+            templateGrid.clearSelection();
+            templateGrid.option("dataSource", []);
+            showLoading($("#sebd_templateLoading"), true);
+            templateRequest = $.ajax({
+                url: "/Email/GetAllTemplateEmail",
+                dataType: "json",
+                headers: headers()
+            }).done(function (rows) {
+                if (!Array.isArray(rows)) {
+                    showToast("Error", "Unable to load email templates.", false);
+                    return;
+                }
+                templateGrid.option("dataSource", rows);
+            }).fail(function (xhr, status) {
+                showRequestError(xhr, status, "Unable to load email templates.");
+            }).always(function () {
+                showLoading($("#sebd_templateLoading"), false);
+            });
+        }
 
-    $(document).ready(function () {
-        $.when(
-            getBusinessDate()
+        function openTemplatePicker() {
+            if (!guestGrid.getSelectedRowsData().length) {
+                showToast("Warning", "Please select at least 1 guest.", false);
+                return;
+            }
+            bootstrap.Modal.getOrCreateInstance(templateModal).show();
+        }
 
-        ).done(function () {
-            // Tất cả bốn lệnh gọi AJAX đã hoàn tất, bây giờ gọi getBusinessDate
-            searchProfile();
-        });
-    });
-    function SendEmailGuest() {
-        var grid = $("#gridContainer").dxDataGrid("instance");
-        var selectedRows = grid.getSelectedRowsData();
-        var selectedIds = selectedRows.map(row => row.id);
+        function postEmail() {
+            if ($post.prop("disabled")) return;
 
+            const template = templateGrid?.getSelectedRowsData()[0];
+            if (!template) {
+                showToast("Warning", "Please choose an email template.", false);
+                return;
+            }
 
-        $.ajax({
-            url: '/Email/SendEmailGuestBirthday',
-            type: 'POST',
-            dataType: 'json',
-            data: {
-                templateID: templateID,
-                profileIDs: selectedIds,
+            const profileIDs = guestGrid.getSelectedRowsData().map(row => row.id);
+            if (!profileIDs.length) {
+                showToast("Warning", "Please select at least 1 guest.", false);
+                return;
+            }
 
-            },
-            crossDomain: false,
-            headers: { "X-CSRF-TOKEN-HEADERNAME": jQuery("input[name='__RequestVerificationToken']").val() },
-            success: function (result) {
+            $post.prop("disabled", true);
+            $.ajax({
+                url: "/Email/SendEmailGuestBirthday",
+                type: "POST",
+                dataType: "json",
+                headers: headers(),
+                data: { templateID: template.id, profileIDs }
+            }).done(function (result) {
                 if (result.code == 0) {
-                    $('#modalTemplateEmail').modal('hide');
-                    showToast('Succes', result.msg, true);
+                    bootstrap.Modal.getInstance(templateModal)?.hide();
+                    showToast("Success", result.msg, true);
+                } else {
+                    showToast("Error", result.msg, false);
                 }
-                else {
-                    showToast('Error', result.msg, false);
+            }).fail(function (xhr, status) {
+                showRequestError(xhr, status, "Unable to send email.");
+            }).always(function () {
+                $post.prop("disabled", false);
+            });
+        }
 
+        modal.addEventListener("shown.bs.modal", function () {
+            guestGrid = $modal.find("#sebd_grid").dxDataGrid({
+                ...gridOptions,
+                dataSource: [],
+                height: "100%",
+                keyExpr: "id",
+                selection: { mode: "multiple", showCheckBoxesMode: "always" },
+                columns: [
+                    { dataField: "code", caption: "Code" },
+                    { dataField: "account", caption: "Account" },
+                    { dataField: "fullCount", caption: "Full Count" },
+                    { dataField: "lastName", caption: "Last Name" },
+                    { dataField: "firstName", caption: "First Name" },
+                    { dataField: "middle", caption: "Middle" },
+                    { dataField: "telephone", caption: "Telephone" },
+                    { dataField: "email", caption: "Email" },
+                    { dataField: "dateOfBirth", caption: "Date of Birth", dataType: "date", format: "dd/MM/yyyy" }
+                ],
+                onRowClick: function (e) {
+                    if (e.rowType !== "data" || e.key == null) return;
+                    const t = e.event && e.event.target;
+                    if (t && $(t).closest(".dx-select-checkbox, .dx-checkbox, .dx-command-select").length) return;
+                    if (e.isSelected) e.component.deselectRows([e.key]);
+                    else e.component.selectRows([e.key], true);
                 }
-            },
-            error: function (xhr, statusText, err) {
-                if (xhr.status == 401) {
-                    sessionTimeout();
-                }
-            },
+            }).dxDataGrid("instance");
 
+            try {
+                if (typeof window.initDateInputs === "function") window.initDateInputs(modal);
+            } catch (e) { }
+            $modal.find("#sebd_search").on("click", loadGuests);
+            $modal.find("#sebd_chooseTemplate").on("click", openTemplatePicker);
+            $post.on("click", postEmail);
+            const startSearch = function () { loadGuests(); };
+            if (typeof window.reloadBusinessDate === "function") {
+                Promise.resolve(window.reloadBusinessDate()).then(startSearch).catch(startSearch);
+            } else {
+                startSearch();
+            }
+        }, { once: true });
+
+        templateModal.addEventListener("shown.bs.modal", loadTemplates);
+        templateModal.addEventListener("hidden.bs.modal", function () {
+            templateRequest?.abort();
         });
 
-    }
+        modal.addEventListener("hidden.bs.modal", function () {
+            guestRequest?.abort();
+            templateRequest?.abort();
+            guestGrid?.dispose();
+            templateGrid?.dispose();
+        }, { once: true });
+    })();
 </script>

@@ -157,7 +157,7 @@ namespace Administration.Controllers
                     _Model.CreatedBy = user;
                     _Model.CreatedDate = now;
                     _Model.UpdatedDate = now;
-                    RateCategoryBO.Instance.Insert(_Model);
+                    _Model.ID = (int)RateCategoryBO.Instance.Insert(_Model);
                     return Json(new { success = true, message = "Create Rate Category successfully.", data = new { id = _Model.ID } });
                 }
             }

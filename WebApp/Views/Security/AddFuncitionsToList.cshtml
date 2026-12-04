@@ -188,6 +188,7 @@
             </div>
             <div class="modal-body p-3">
                 <div class="d-flex justify-content-start mb-3 gap-2 pt-2">
+                    <button type="button" class="mui-button mui-button-search" data-save-close-for="btnSaveAtt">OK</button>
                     <button id="btnSaveAtt" class="mui-button mui-button-search" type="button">Save</button>
                     <button type="button" id="btnClosePopup" class="mui-button mui-button-new" data-bs-dismiss="modal">Close</button>
                 </div>
@@ -270,6 +271,7 @@
             </div>
             <div class="modal-body p-3">
                 <div class="d-flex justify-content-start mb-3 gap-2 pt-3">
+                    <button type="button" class="mui-button mui-button-search" data-save-close-for="fnGrp_btnSave">OK</button>
                     <button type="button" id="fnGrp_btnSave" class="mui-button mui-button-search">Save</button>
                     <button type="button" id="fnGrp_btnCloseItem" class="mui-button mui-button-new" data-bs-dismiss="modal">Close</button>
                 </div>
@@ -412,9 +414,7 @@
                 self.deleteSelected();
             });
 
-            $("#btnSaveAtt").off("click").on("click", function () {
-                self.saveForm();
-            });
+            FormModal.bindSave("btnSaveAtt", closeAfterSave => self.saveForm(closeAfterSave));
 
             $("#btnExportExcel").off("click").on("click", function () {
                 self.exportToExcel();
@@ -444,9 +444,7 @@
             $(document).off("click.aff", "#fnGrp_btnClose").on("click.aff", "#fnGrp_btnClose", function () {
                 $("#fnGrp_modal").modal("hide");
             });
-            $(document).off("click.aff", "#fnGrp_btnSave").on("click.aff", "#fnGrp_btnSave", function () {
-                self.saveGroup();
-            });
+            FormModal.bindSave("fnGrp_btnSave", closeAfterSave => self.saveGroup(closeAfterSave));
             $("#fnGrp_name, #fnGrp_code, #fnGrp_desc").off("keydown.aff").on("keydown.aff", function (e) {
                 if (e.key === "Enter") { e.preventDefault(); self.loadGroupGrid(); }
             });
@@ -623,6 +621,7 @@
                 onRowClick: function (e) {
                     self.selectedRowData = e.data || null;
                 },
+                onRowDblClick: function (e) { pmshEditGridRow(e, "#btnEditAppoin"); },
                 onFocusedRowChanged: function (e) {
                     const key = e.component.option("focusedRowKey");
                     const data = e.row && e.row.data;
@@ -720,7 +719,7 @@
             $("#chkDisplay").prop("checked", true);
         },
 
-        saveForm: function () {
+        saveForm: function (closeAfterSave) {
             const self = this;
             const rightsType = $('input[name="rightsType"]:checked').val();
             if (!$("#txtid").val() && !$("#groupnew").val()) {
@@ -745,7 +744,7 @@
                 userID: JSON.parse(localStorage.getItem("userID"))
             };
 
-            $.ajax({
+            return $.ajax({
                 url: '/FormAndFunction/UpdateFormAndFunction',
                 type: 'POST',
                 data: data,
@@ -753,7 +752,8 @@
                 headers: { "X-CSRF-TOKEN-HEADERNAME": jQuery("input[name='__RequestVerificationToken']").val() },
                 success: function (response) {
                     if (response.success) {
-                        $("#popupNewGrid").modal("hide");
+                        if (closeAfterSave) $("#popupNewGrid").modal("hide");
+                        else FormModal.keepSavedRecord("#txtid", response.data?.id);
                         self.loadData();
                         self.clearForm();
                     } else {
@@ -859,6 +859,7 @@
                 paging: { enabled: false },
                 columns: cols,
                 onRowClick: function (e) { self.selectedGroup = e.data; },
+                onRowDblClick: function (e) { pmshEditGridRow(e, "#fnGrp_btnEdit"); },
                 onSelectionChanged: function (e) { self.selectedGroup = e.selectedRowsData[0] || null; }
             });
         },
@@ -897,9 +898,9 @@
             });
         },
 
-        saveGroup: function () {
+        saveGroup: function (closeAfterSave) {
             const self = this;
-            $.ajax({
+            return $.ajax({
                 url: "/FormAndFunction/FunctionGroupSave",
                 type: "POST",
                 data: {
@@ -913,7 +914,8 @@
                 },
                 success: function (res) {
                     if (res.success) {
-                        $("#fnGrp_itemModal").modal("hide");
+                        if (closeAfterSave) $("#fnGrp_itemModal").modal("hide");
+                        else FormModal.keepSavedRecord("#fnGrp_id", res.data?.id);
                         self.loadGroupGrid();
                         self.loadData();
                     } else {

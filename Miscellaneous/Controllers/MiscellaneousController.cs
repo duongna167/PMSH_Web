@@ -43,6 +43,7 @@ namespace Miscellaneous.Controllers
 
         // ===== RFID debounce (500ms) =====
         private static readonly object _rfidLock = new();
+        private static bool _rfidHandlerRegistered;
         private static string _lastRfidCode = null;
         private static DateTime _lastRfidTime = DateTime.MinValue;
         private const int RFID_DEBOUNCE_MS = 500;
@@ -63,12 +64,15 @@ namespace Miscellaneous.Controllers
         [HttpGet, RequireFunction("misc_CardManagement")]
         public IActionResult CardManagement()
         {
-            int baudRate = 9600;
-            TagScannerHelper.Instance.CodeReceived += MainForm_TagScanCodeReceived;
-
-            // Ensure connection from settings (will show message if missing)
-            TagScannerHelper.Instance.ConnectFromSettings(_configuration, baudRate);
+            ConnectCardReader();
             return View();
+        }
+
+        [HttpGet("/Administration/CardManagement"), RequireFunction("misc_CardManagement")]
+        public IActionResult AdminCardManagement()
+        {
+            ConnectCardReader();
+            return PartialView("~/Views/Administration/CardManagement.cshtml");
         }
 
         [HttpGet, RequireFunction("misc_CardManagement")]
@@ -129,6 +133,21 @@ namespace Miscellaneous.Controllers
             }
         }
         #endregion
+
+        private void ConnectCardReader()
+        {
+            var scanner = TagScannerHelper.Instance;
+            lock (_rfidLock)
+            {
+                if (!_rfidHandlerRegistered)
+                {
+                    scanner.CodeReceived += MainForm_TagScanCodeReceived;
+                    _rfidHandlerRegistered = true;
+                }
+            }
+
+            scanner.ConnectFromSettings(_configuration);
+        }
 
         private void MainForm_TagScanCodeReceived(string code)
         {
@@ -249,11 +268,7 @@ namespace Miscellaneous.Controllers
             ViewBag.ZoneCodes = PropertyUtils.ConvertToList<ZoneModel>(ZoneBO.Instance.FindAll())
                 .Select(z => z.Code).Where(c => !string.IsNullOrWhiteSpace(c)).OrderBy(c => c).ToList();
 
-            int baudRate = 9600;
-            TagScannerHelper.Instance.CodeReceived += MainForm_TagScanCodeReceived;
-
-            // Ensure connection from settings (will show message if missing)
-            TagScannerHelper.Instance.ConnectFromSettings(_configuration, baudRate);
+            ConnectCardReader();
             return View();
         }
 
