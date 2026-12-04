@@ -190,6 +190,7 @@
             <div class="modal-body" style="overflow:visible; padding:12px;">
                 @Html.AntiForgeryToken()
                 <div class="mb-2">
+                    <button type="button" id="rmAva_noteOk" class="mui-button mui-button-new">OK</button>
                     <button type="button" class="mui-button mui-button-new" id="rmAva_noteSave">Save</button>
                     <button type="button" class="mui-button mui-button-new" data-bs-dismiss="modal">Close</button>
                 </div>
@@ -309,7 +310,8 @@
                 .on("click.rmAvaNote", "#rmAva_btnDetail", rmAva_openDetail)
                 .on("click.rmAvaNote", "#rmAva_btnColor", () => rmAva_openNote("color"))
                 .on("click.rmAvaNote", "#rmAva_btnText", () => rmAva_openNote("text"))
-                .on("click.rmAvaNote", "#rmAva_noteSave", rmAva_saveNote)
+                .on("click.rmAvaNote", "#rmAva_noteOk", function () { rmAva_saveNote(true); })
+                .on("click.rmAvaNote", "#rmAva_noteSave", function () { rmAva_saveNote(false); })
                 .on("change.rmAvaNote", "#rmAva_noteFrom, #rmAva_noteTo", rmAva_loadNoteList);
 
             $(document)
@@ -422,8 +424,8 @@
                 .fail(() => { show([]); showToast("Error", "Cannot load color and text.", false); });
         }
 
-        function rmAva_saveNote() {
-            const button = $("#rmAva_noteSave").prop("disabled", true);
+        function rmAva_saveNote(closeAfter) {
+            const button = $("#rmAva_noteOk, #rmAva_noteSave").prop("disabled", true);
             $.ajax({
                 url: "/HouseKeeping/SaveRoomAvailabilityNotes", type: "POST", traditional: true,
                 data: {
@@ -440,6 +442,7 @@
                     showToast("Success", "Saved successfully!", true);
                     rmAva_loadNoteList();
                     rmAva_refreshNotes();
+                    if (closeAfter) bootstrap.Modal.getInstance(document.getElementById("rmAva_noteModal"))?.hide();
                 })
                 .fail(function (xhr) {
                     showToast("Warning", xhr.responseJSON?.message || xhr.responseJSON?.msg || "Cannot save.", false);

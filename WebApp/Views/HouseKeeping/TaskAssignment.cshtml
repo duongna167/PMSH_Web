@@ -175,6 +175,15 @@
     .modal-xxl-custom {
         max-width: 75%;
     }
+
+    /* 3 popup Task Sheet Report: khung popup lớn chuẩn, phần thông tin ở trên, lưới lấp chỗ còn lại.
+       Chỉ áp trong .ta-report nên bản in (copy vùng báo cáo sang cửa sổ khác) không bị ảnh hưởng. */
+    .ta-report .modal-body { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow: hidden; }
+    .ta-report .modal-body > * { flex-shrink: 0; }
+    .ta-report .modal-body > .ta-report-scroll { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; overflow: auto; }
+    .ta-report .ta-report-scroll > * { flex-shrink: 0; }
+    .ta-report .ta-report-scroll > .row { margin-left: 0; margin-right: 0; }
+    .ta-report .ta-report-scroll > .gridContainer { flex: 1 0 300px; height: 300px; min-width: 0; }
 </style>
 <style>
     /* Task Assignment: toolbar 1 hàng (không cuộn) + filter dạng lưới như bản WinForms */
@@ -884,8 +893,8 @@
     </div>
 </div>
 
-<div class="modal fade" id="gridContainerInner" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-fullscreen mt-0">
+<div class="modal fade ta-report" id="gridContainerInner" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-4by3 modal-dialog-centered">
         <div class="modal-content">
 
             <!-- HEADER -->
@@ -920,8 +929,7 @@
                 </div>
 
                 <!-- PHẦN SCROLL -->
-                <div id="logGridReportContainerrp1"
-                     style="overflow-x:auto;overflow-y:hidden;white-space:nowrap;height:calc(100vh - 220px);">
+                <div id="logGridReportContainerrp1" class="ta-report-scroll" style="white-space:nowrap;">
 
                     <!-- LEGENDS -->
                     <div class="d-flex justify-content-between gap-2 mb-2">
@@ -990,8 +998,8 @@
     </div>
 </div>
 
-<div class="modal fade" id="gridContainerInner2" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-fullscreen">
+<div class="modal fade ta-report" id="gridContainerInner2" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-4by3 modal-dialog-centered">
         <div class="modal-content">
 
             <!-- HEADER -->
@@ -1031,8 +1039,7 @@
                 </div>
 
                 <!-- PHẦN SCROLL -->
-                <div id="logGridReportContainerrp2"
-                     style="overflow-x:auto;overflow-y:hidden;white-space:nowrap;height:calc(100vh - 220px);">
+                <div id="logGridReportContainerrp2" class="ta-report-scroll" style="white-space:nowrap;">
 
                     <!-- INFO + LEGENDS -->
                     <div style="font-size:13px;margin-bottom:20px;">
@@ -1087,8 +1094,8 @@
     </div>
 </div>
 
-<div class="modal fade" id="gridContainerInner3" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-fullscreen">
+<div class="modal fade ta-report" id="gridContainerInner3" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-4by3 modal-dialog-centered">
         <div class="modal-content">
 
             <!-- HEADER -->
@@ -1129,11 +1136,7 @@
                 </div>
 
                 <!-- SCROLL AREA -->
-                <div id="logGridReportContainerrp3"
-                     style="overflow-x:auto;
-                            overflow-y:hidden;
-                            white-space:nowrap;
-                            height:calc(100vh - 220px);">
+                <div id="logGridReportContainerrp3" class="ta-report-scroll" style="white-space:nowrap;">
 
                     <!-- INFO -->
                     <div style="font-size:13px;margin-bottom:20px;">
@@ -1606,6 +1609,13 @@
     $('#fromDatere').on('change', function () {
         var fromDate = $(this).val();
         $('#toDatere').val(fromDate);
+    });
+
+    // Lưới được dựng khi popup còn đang mở dần: đo lại kích thước khi popup đã hiện xong
+    $("#gridContainerInner, #gridContainerInner2, #gridContainerInner3").on("shown.bs.modal", function () {
+        $(this).find(".gridContainer.dx-widget").each(function () {
+            $(this).dxDataGrid("instance").updateDimensions();
+        });
     });
 
     $("#btnCloseGridModal").on("click", function () {
@@ -2797,7 +2807,8 @@
                 }
             },
             { dataField: "roomNo", caption: "R. No.", width: columnWidth },
-            { dataField: "", caption: "Sur.charge", width: columnWidth },
+            // Thủ tục trả Room.Surcharge dưới tên AttendantID; bằng 0 thì để trống
+            { dataField: "attendantID", caption: "Sur.charge", width: columnWidth, customizeText: function (e) { return String(e.value) === "0" ? "" : e.valueText; } },
             { dataField: "roomType", caption: "R.Type", width: columnWidth },
             { dataField: "mainGuestNationality", caption: "MG Nat.", width: columnWidth },
             {
@@ -2840,7 +2851,7 @@
             { dataField: "special", caption: "Special", width: columnWidth },
             { dataField: "itemInventory", caption: "Item Inv", width: columnWidth },
             { dataField: "status", caption: "Resv Status", width: columnWidth +10},
-            { dataField: "", caption: "Arrvial/departure", width: columnWidth +10}
+            { dataField: "note", caption: "Arrival/Departure", width: columnWidth + 80 }
         ],
         paging: { pageSize: 50 },
         scrolling: {
@@ -3438,115 +3449,12 @@
     });
     
     $("#btnPrintGrid1").on("click", function () {
-        var container = document.getElementById("logGridReportContainerrp1");
-        // Clone toàn bộ container để tránh ảnh hưởng đến trang gốc
-        var clone = container.cloneNode(true);
-
-        // BƯỚC QUAN TRỌNG: Mở rộng chiều cao để hiển thị toàn bộ nội dung (bỏ scroll)
-        clone.style.height = "auto !important";
-        clone.style.maxHeight = "none !important";
-        clone.style.overflow = "visible !important";
-
-        // Nếu bảng hoặc div con có height cố định, cũng mở rộng
-        var tables = clone.querySelectorAll("table");
-        tables.forEach(function(table) {
-            table.style.height = "auto !important";
-            table.style.maxHeight = "none !important";
-        });
-
-        var scrollableDivs = clone.querySelectorAll("div[style*='overflow'], div.scrollable, div.k-grid-content");
-        scrollableDivs.forEach(function(div) {
-            div.style.height = "auto !important";
-            div.style.maxHeight = "none !important";
-            div.style.overflow = "visible !important";
-        });
-
-        var gridHtml = clone.outerHTML;
-
-        var printWindow = window.open("", "", "width=1200,height=800");
-        var doc = printWindow.document;
-        doc.open();
-
-        var html = doc.createElement("html");
-        var head = doc.createElement("head");
-        var title = doc.createElement("title");
-        title.innerText = "Housekeeping Department - Room Attendant Daily Work Sheet";
-        head.appendChild(title);
-
-        // Copy tất cả <link rel="stylesheet">
-        var links = document.querySelectorAll("link[rel='stylesheet']");
-        links.forEach(function(link) {
-            if (link.href) {
-                var newLink = doc.createElement("link");
-                newLink.rel = "stylesheet";
-                newLink.href = link.href;
-                head.appendChild(newLink);
-            }
-        });
-
-        // Copy tất cả <style>
-        var styles = document.querySelectorAll("style");
-        var allStyles = "";
-        styles.forEach(function(s) {
-            allStyles += s.innerHTML + "\n";
-        });
-
-        // CSS bắt buộc để in đầy đủ + đẹp
-        allStyles += `
-            <style type="text/css">
-                body {
-                    font-family: Arial, sans-serif;
-                    margin: 15mm;
-                    print-color-adjust: exact;
-                    -webkit-print-color-adjust: exact;
-                }
-                #logGridReportContainer,
-                table, div, .k-grid, .k-grid-content {
-                    height: auto !important;
-                    max-height: none !important;
-                    overflow: visible !important;
-                }
-                table {
-                    width: 100% !important;
-                    border-collapse: collapse;
-                    page-break-inside: auto;
-                }
-                tr {
-                    page-break-inside: avoid;
-                    page-break-after: auto;
-                }
-                th, td {
-                    border: 1px solid #000 !important;
-                    padding: 6px !important;
-                    font-size: 12px !important;
-                    text-align: left;
-                }
-                @@media print {
-                    body { margin: 10mm; }
-                    .no-print { display: none !important; }
-                    @@page { margin: 10mm; }
-                }
-            </style>
-        `;
-
-        var styleTag = doc.createElement("style");
-        styleTag.innerHTML = allStyles;
-        head.appendChild(styleTag);
-
-        html.appendChild(head);
-
-        var body = doc.createElement("body");
-        body.innerHTML = gridHtml;
-        html.appendChild(body);
-
-        doc.write(html.outerHTML);
-        doc.close();
-
-        printWindow.onload = function () {
-            printWindow.focus();
-            printWindow.print();
-            // printWindow.close();
-        };
+        // In theo mẫu A4 ngang: lấy toàn bộ dòng (mọi trang của lưới), giữ đúng bộ lọc đang chọn
+        const grid = $("#logGridReportContainer").dxDataGrid("instance");
+        let rows = grid.option("dataSource") || [];
+        const filter = grid.getCombinedFilter(true);
+        if (filter) rows = DevExpress.data.query(rows).filter(filter).toArray();
+        printRoomAttendantWorkSheet(rows, $("#datepopreport").text().trim());
     });
      
     $("#btnPrintGrid2").on("click", function () {

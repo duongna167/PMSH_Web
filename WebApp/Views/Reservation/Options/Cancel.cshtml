@@ -121,82 +121,6 @@
     #modalCancel .cxl-hint i { margin-right: 6px; color: #d97706; }
 </style>
 
-<style>
-    .cf-overlay {
-        position: fixed;
-        inset: 0;
-        background: rgba(15, 23, 42, 0.4);
-        z-index: 99999;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        opacity: 0;
-        transition: opacity .15s ease;
-    }
-    .cf-overlay.cf-show { opacity: 1; }
-    .cf-box {
-        background: #fff;
-        width: 380px;
-        max-width: calc(100vw - 32px);
-        border-radius: 12px;
-        border-top: 4px solid #f59e0b;
-        box-shadow: 0 20px 50px rgba(0, 0, 0, 0.22);
-        overflow: hidden;
-        transform: translateY(8px) scale(.97);
-        transition: transform .15s ease;
-    }
-    .cf-overlay.cf-show .cf-box { transform: none; }
-    .cf-body {
-        display: flex;
-        gap: 14px;
-        padding: 22px 22px 10px;
-    }
-    .cf-icon {
-        flex: 0 0 38px;
-        height: 38px;
-        border-radius: 50%;
-        background: #fef3c7;
-        color: #d97706;
-        font-weight: 800;
-        font-size: 20px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-    }
-    .cf-title {
-        font-weight: 700;
-        font-size: 15px;
-        color: #1f2937;
-        margin-bottom: 4px;
-    }
-    .cf-message {
-        font-size: 13.5px;
-        color: #4b5563;
-        line-height: 1.6;
-        white-space: pre-line;
-    }
-    .cf-footer {
-        display: flex;
-        justify-content: flex-end;
-        gap: 8px;
-        padding: 14px 22px 18px;
-    }
-    .cf-btn {
-        min-width: 84px;
-        padding: 7px 18px;
-        border-radius: 6px;
-        border: 1px solid transparent;
-        font-size: 13px;
-        font-weight: 600;
-        cursor: pointer;
-        transition: background .15s ease;
-    }
-    .cf-btn-no { background: #f3f4f6; color: #374151; border-color: #e5e7eb; }
-    .cf-btn-no:hover { background: #e5e7eb; }
-    .cf-btn-yes { background: #63af90; color: #fff; }
-    .cf-btn-yes:hover { background: #4f9a7c; }
-    .cf-btn:focus-visible { outline: 2px solid #93c5fd; outline-offset: 2px; }
-</style>
 
 <script>
     function openModalCancel(){
@@ -209,7 +133,7 @@
             return;
         }
         if (reservationStatus == 1) {
-            showCancelConfirmDialog('Confirmation', 'Do you want to change room to dirty?')
+            showCancelConfirmDialog('Cancel Reservation', 'Do you want to change room to dirty?')
                 .then(function (ok) {
                     if (ok) CancelReservation(true);
                 });
@@ -266,45 +190,9 @@
         });
 
     function showCancelConfirmDialog(title, message) {
-        return new Promise(function (resolve) {
-            var el = document.createElement('div');
-            el.className = 'cf-overlay';
-            el.innerHTML =
-                '<div class="cf-box" role="dialog" aria-modal="true">' +
-                  '<div class="cf-body">' +
-                    '<div class="cf-icon">!</div>' +
-                    '<div class="cf-content">' +
-                      '<div class="cf-title"></div>' +
-                      '<div class="cf-message"></div>' +
-                    '</div>' +
-                  '</div>' +
-                  '<div class="cf-footer">' +
-                    '<button type="button" class="cf-btn cf-btn-no">Cancel</button>' +
-                    '<button type="button" class="cf-btn cf-btn-yes">OK</button>' +
-                  '</div>' +
-                '</div>';
-            el.querySelector('.cf-title').textContent = title;
-            el.querySelector('.cf-message').textContent = message;
-            document.body.appendChild(el);
-            requestAnimationFrame(function () { el.classList.add('cf-show'); });
-
-            var onKey = function (e) {
-                if (e.key === 'Escape') { e.preventDefault(); done(false); }
-                else if (e.key === 'Enter') { e.preventDefault(); done(true); }
-            };
-            var done = function (result) {
-                if (!el.parentNode) return;
-                document.removeEventListener('keydown', onKey, true);
-                el.classList.remove('cf-show');
-                setTimeout(function () { el.remove(); }, 150);
-                resolve(result);
-            };
-            document.addEventListener('keydown', onKey, true);
-            el.querySelector('.cf-btn-yes').addEventListener('click', function () { done(true); });
-            el.querySelector('.cf-btn-no').addEventListener('click', function () { done(false); });
-            el.querySelector('.cf-btn-yes').focus();
-        });
+        return PmshDialog.confirm(message, title);
     }
+
 
     function closeModalCancel(){
         clearCancel();

@@ -1,4 +1,4 @@
-@* Map Transaction Code with Account Code (Night Audit): gắn mã giao dịch với mã tài khoản kế toán (bảng InterfaceToAcc).
+﻿@* Map Transaction Code with Account Code (Night Audit): gắn mã giao dịch với mã tài khoản kế toán (bảng InterfaceToAcc).
    Popup theo chuẩn của dự án (ModalManager + mui-button), logic tương ứng màn frmMapTransaction của PMS desktop:
    sửa trực tiếp trên lưới rồi Save, Add để thêm dòng mới, Delete xóa dòng đang chọn, Excel xuất lưới. *@
 
@@ -38,6 +38,7 @@
 
             <div class="modal-body px-3">
                 <div class="py-2 d-flex gap-2 border-bottom mb-3">
+                    <button type="button" id="mtr_btnAddOk" class="mui-button mui-button-save">OK</button>
                     <button type="button" id="mtr_btnAddSave" class="mui-button mui-button-save">Save</button>
                     <button type="button" class="mui-button mui-button-close" data-bs-dismiss="modal">Close</button>
                 </div>
@@ -204,7 +205,8 @@
 
             $("#mtr_btnAdd").on("click", () => self.openAdd());
             $("#mtr_btnEdit").on("click", () => self.openEdit());
-            $("#mtr_btnAddSave").on("click", () => self.saveForm());
+            $("#mtr_btnAddOk").on("click", () => self.saveForm(true));
+            $("#mtr_btnAddSave").on("click", () => self.saveForm(false));
             $("#mtr_btnDelete").on("click", () => self.confirmDelete());
             $("#mtr_btnExcel").on("click", () => self.exportExcel());
         },
@@ -287,7 +289,7 @@
         },
 
         // Save của form: ID = 0 thì thêm mới, ngược lại cập nhật dòng đó
-        saveForm: function () {
+        saveForm: function (closeAfter) {
             const self = this;
             const id = parseInt($("#mtr_id").val(), 10) || 0;
             const values = {};
@@ -304,7 +306,13 @@
                 headers: self.csrf(),
                 success: function (res) {
                     if (res.success) {
-                        $("#mtr_addModal").modal("hide");
+                        if (closeAfter) {
+                            $("#mtr_addModal").modal("hide");
+                        } else {
+                            if (!isEdit && res.id) { $("#mtr_id").val(res.id); $("#mtr_formTitle").text("Edit Map Transaction"); }
+                            ValidationAdapter.clear("#mtr_form");
+                            showToast("Success", "Saved successfully!", true);
+                        }
                         self.load();
                     } else if (res.errors && res.errors.length) {
                         ValidationAdapter.apply(res.errors, "#mtr_form");

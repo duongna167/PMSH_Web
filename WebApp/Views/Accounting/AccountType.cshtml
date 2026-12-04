@@ -1,4 +1,4 @@
-@using DevExpress.XtraReports.UI
+﻿@using DevExpress.XtraReports.UI
 
 @{
     var selectedReport = ViewBag.ReportHeader;
@@ -45,7 +45,7 @@
             </div>
             <div class="modal-footer justify-content-start py-2">
                 <div>
-                    <button id="ar_type_btnOkAuto" class="mui-button mui-button-advance" type="button"> Ok</button>
+                    <button id="ar_type_btnOkAuto" class="mui-button mui-button-advance" type="button"> OK</button>
                     <button id="ar_type_btnSaveAuto" class="mui-button mui-button-new" type="button"> Save</button>
                     <button type="button" class="mui-button mui-button-close" data-bs-dismiss="modal"> Close </button>
                 </div>
@@ -158,8 +158,8 @@
             $("#ar_type_btnNew").on("click", () => this.openNewModal());
             $("#ar_type_btnUpdate").on("click", () => this.openEditModal());
             $("#ar_type_btnDelete").on("click", () => this.deleteRecord());
-            $("#ar_type_btnOkAuto").on("click", () => this.saveData());
-            $("#ar_type_btnSaveAuto").on("click", () => this.saveData());
+            $("#ar_type_btnOkAuto").on("click", () => this.saveData(true));
+            $("#ar_type_btnSaveAuto").on("click", () => this.saveData(false));
             $("#ar_type_btnExportExcel").on("click", () => this.exportExcel());
         },
 
@@ -234,6 +234,10 @@
                     { dataField: "updatedDate", caption: "Updated Date", dataType: "date", format: "dd/MM/yyyy", width: 110 },
                     { dataField: "type", caption: "Type", width: 110 }
                 ],
+                onRowDblClick: (e) => {
+                    this.selectedRowData = e.data;
+                    editRowOnDblClick(e, "#ar_type_btnUpdate");
+                },
                 onRowClick: (e) => {
                     this.selectedRowData = e.data;
                 }
@@ -277,7 +281,7 @@
             $("#ar_type_itemModal").modal("show");
         },
 
-        saveData: function () {
+        saveData: function (closeAfter) {
             var checks = $("input[name='ar_type_includeOptionsTurndown']:checked").map(function () {
                 return this.value;
             }).get();
@@ -308,7 +312,12 @@
                 success: (result) => {
                     if (result.success) {
                         this.reloadData();
-                        $("#ar_type_itemModal").modal("hide");
+                        if (closeAfter) {
+                            $("#ar_type_itemModal").modal("hide");
+                        } else {
+                            showToast("Success", "Saved successfully!", true);
+                            if ($("#ar_type_id").val() === "0") this.clearForm(); // thêm mới: làm trống để không lưu trùng
+                        }
                     } else {
                         showToast('Error', result.message || 'Save failed.', false);
                     }

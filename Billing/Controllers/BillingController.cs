@@ -2478,6 +2478,41 @@ namespace Billing.Controllers
 
         }
 
+        /// <summary>
+        /// Việt Anh - 03/12/2026: lấy ca thu ngân đang mở của người đang đăng nhập web (chưa có thì mở ca mới),
+        /// để các màn Billing không phải đăng nhập thêm lần nữa. Người dùng lấy từ session, không nhận từ trình duyệt.
+        /// </summary>
+        [HttpPost]
+        public IActionResult EnsureShift()
+        {
+            try
+            {
+                int userID = HttpContext.Session.GetInt32("UserID") ?? 0;
+                string loginName = HttpContext.Session.GetString("LoginName") ?? "";
+                if (userID <= 0 || loginName == "") return Json(new ShiftModel());
+
+                DateTime businessDate = PropertyUtils.ConvertToList<BusinessDateModel>(BusinessDateBO.Instance.FindAll())[0].BusinessDate;
+                var open = ShiftBO.GetShiftByUser(businessDate, userID);
+                if (open.Count > 0) return Json(open[0]);
+
+                ShiftModel shift = new ShiftModel();
+                shift.LoginTime = shift.LogoutTime = businessDate.Date + DateTime.Now.TimeOfDay;
+                shift.UserID = shift.UserInsertID = shift.UserUpdateID = userID;
+                shift.UserName = loginName;
+                shift.CreateDate = shift.UpdateDate = DateTime.Now;
+                shift.Status = false;
+                ShiftBO.Instance.Insert(shift);
+
+                // Đọc lại để có ID vừa tạo
+                open = ShiftBO.GetShiftByUser(businessDate, userID);
+                return Json(open.Count > 0 ? open[0] : new ShiftModel());
+            }
+            catch (Exception)
+            {
+                return Json(new ShiftModel());
+            }
+        }
+
         [HttpPost]
         public async Task<IActionResult> GetCrashierInShift()
         {

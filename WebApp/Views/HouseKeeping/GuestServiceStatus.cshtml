@@ -1,4 +1,4 @@
-@using DevExpress.XtraReports.UI
+﻿@using DevExpress.XtraReports.UI
 
 @{
     ViewBag.Title = ViewBag.ReportHeader;
@@ -285,6 +285,7 @@
             <div class="modal-body p-3">
 
                 <div class="d-flex justify-content-start mb-3 gap-2">
+                    <button type="button" id="gss_btnOkEdit" class="mui-button mui-button-search">OK</button>
                     <button id="gss_btnSaveEdit" class="mui-button mui-button-search" type="button">
                         Save
                     </button>
@@ -436,6 +437,13 @@
                 selection: { mode: "multiple", showCheckBoxesMode: "always" },
                 showBorders: true,
 
+                // Nhấn đúp: chỉ sửa đúng dòng vừa nhấn
+                onRowDblClick: function (e) {
+                    if (e.rowType !== "data") return;
+                    _selectedRow = e.data;
+                    e.component.selectRows([e.key], false);
+                    editRowOnDblClick(e, "#gss_btnEditGuest");
+                },
                 onRowClick: function (e) {
                     _selectedRow = e.data || null;
                 },
@@ -574,7 +582,7 @@
             _editModal.show();
         }
 
-        function saveEdit() {
+        function saveEdit(closeAfter) {
             if (!_selectedRows || _selectedRows.length < 1) {
                 alert("No selected rows.");
                 return;
@@ -603,8 +611,12 @@
                     hideLoading();
 
 
-                    _editModal.hide();
-                    $id("gss_servicestatus_edit").val("0");
+                    if (closeAfter) {
+                        _editModal.hide();
+                        $id("gss_servicestatus_edit").val("0");
+                    } else {
+                        showToast("Success", "Saved successfully!", true);
+                    }
 
                     // reload
                     loadDataAndRenderGrid();
@@ -697,7 +709,10 @@
 
             // edit save
             $(document).off("click.gss", "#gss_btnSaveEdit").on("click.gss", "#gss_btnSaveEdit", function () {
-                saveEdit();
+                saveEdit(false);
+            });
+            $(document).off("click.gss", "#gss_btnOkEdit").on("click.gss", "#gss_btnOkEdit", function () {
+                saveEdit(true);
             });
 
             // when edit modal hidden => reset

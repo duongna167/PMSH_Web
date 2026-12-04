@@ -8196,6 +8196,13 @@ namespace Reservation.Controllers
                     return Json(new { error = $"Lỗi khi sao chép tệp: {ex.Message}" });
                 }
 
+                // Hạn thanh toán: Due Date sớm nhất của Deposit Request còn chưa trả đủ; không có thì để trống
+                DateTime? dueDate = PropertyUtils.ConvertToList<DepositRsqModel>(DepositRsqBO.Instance.FindByAttribute("ReservationID", id))
+                    .Where(x => x.Amount > 0 && x.Amount > x.PaidAmount)
+                    .OrderBy(x => x.DueDate)
+                    .Select(x => (DateTime?)x.DueDate)
+                    .FirstOrDefault();
+
                 // Tạo từ điển các placeholder và giá trị thay thế
                 var replacements = new Dictionary<string, string>
                 {
@@ -8205,17 +8212,23 @@ namespace Reservation.Controllers
                     { "«Export.HandPhone»", profile.HandPhone ?? "" },
                     { "«Export.Email»", profile.Email ?? "" },
 
+                    { "«Export.DueDate»", dueDate?.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture) ?? new string(' ', 12) },
                     { "«Export.ConfirmationNo»", reservationModel.ConfirmationNo ?? "" },
                     { "«Export.RoomType»", reservationModel.RoomType ?? "" },
                     { "«Export.ArrivalDate»", reservationModel.ArrivalDate.ToString("dd/MM/yyyy") ?? "" },
                     { "«Export.DepartureDate»", reservationModel.DepartureDate.ToString("dd/MM/yyyy") ?? "" },
-                    { "«Export.RateNet»", reservationModel.RateAfterTax.ToString() ?? "" }
+                    { "«Export.RateNet»", reservationModel.RateAfterTax.ToString("0", System.Globalization.CultureInfo.InvariantCulture) } // số liền, không có dấu . ,
 
                 };
 
                 // Thay thế các placeholder trong tài liệu
                 try
                 {
+                    // Cột số bằng 0 thì không hiển thị
+                    if (Math.Round(reservationModel.RateAfterTax) == 0)
+                    {
+                        RemoveWordTableColumn(tempFilePath, "«Export.RateNet»");
+                    }
                     ReplacePlaceholdersInWordDocument(tempFilePath, replacements);
                 }
                 catch (Exception ex)
@@ -8254,6 +8267,46 @@ namespace Reservation.Controllers
             catch (Exception ex)
             {
                 return Json(new { error = $"Lỗi xử lý: {ex.Message}" });
+            }
+        }
+
+        // Xóa cả cột (tiêu đề + dữ liệu) của bảng chứa placeholder, chia lại độ rộng cho các cột còn lại
+        private void RemoveWordTableColumn(string filePath, string placeholder)
+        {
+            using (WordprocessingDocument wordDoc = WordprocessingDocument.Open(filePath, true))
+            {
+                var body = wordDoc.MainDocumentPart.Document.Body;
+                var cell = body.Descendants<DocumentFormat.OpenXml.Wordprocessing.TableCell>()
+                    .FirstOrDefault(c => c.InnerText.Contains(placeholder));
+                if (cell == null) return;
+
+                var row = (DocumentFormat.OpenXml.Wordprocessing.TableRow)cell.Parent;
+                var table = (DocumentFormat.OpenXml.Wordprocessing.Table)row.Parent;
+                int index = row.Elements<DocumentFormat.OpenXml.Wordprocessing.TableCell>().ToList().IndexOf(cell);
+
+                var columns = table.GetFirstChild<DocumentFormat.OpenXml.Wordprocessing.TableGrid>()
+                    .Elements<DocumentFormat.OpenXml.Wordprocessing.GridColumn>().ToList();
+                int total = columns.Sum(c => int.Parse(c.Width.Value));
+                int remain = total - int.Parse(columns[index].Width.Value);
+                columns[index].Remove();
+                columns.RemoveAt(index);
+                var widths = columns.Select(c => int.Parse(c.Width.Value) * total / remain).ToList();
+                for (int i = 0; i < columns.Count; i++) columns[i].Width = widths[i].ToString();
+
+                foreach (var tableRow in table.Elements<DocumentFormat.OpenXml.Wordprocessing.TableRow>())
+                {
+                    var cells = tableRow.Elements<DocumentFormat.OpenXml.Wordprocessing.TableCell>().ToList();
+                    if (index >= cells.Count) continue;
+                    cells[index].Remove();
+                    cells.RemoveAt(index);
+                    for (int i = 0; i < cells.Count && i < widths.Count; i++)
+                    {
+                        var cellWidth = cells[i].TableCellProperties?.TableCellWidth;
+                        if (cellWidth != null) cellWidth.Width = widths[i].ToString();
+                    }
+                }
+
+                wordDoc.MainDocumentPart.Document.Save();
             }
         }
 

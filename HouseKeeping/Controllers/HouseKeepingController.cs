@@ -2681,7 +2681,7 @@ namespace HouseKeeping.Controllers
                                       AM = d["AM"]?.ToString() ?? "",
                                       Chocolate = d["Chocolate"]?.ToString() ?? "",
                                       Note = d["Note"]?.ToString() ?? "",
-                                      TaskSheetDate = d["TaskSheetDate"]?.ToString() ?? "",
+                                      TaskSheetDate = d["TaskSheetDate"] is DateTime sheetDate ? sheetDate.ToString("yyyy-MM-dd") : "",
                                       AttendantID = d["AttendantID"]?.ToString() ?? "",
                                       TaskSheetNo = d["TaskSheetNo"]?.ToString() ?? "",
                                       EmployeeName = d["EmployeeName"]?.ToString() ?? "",

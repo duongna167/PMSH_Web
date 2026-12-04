@@ -45,6 +45,7 @@
             </div>
             <div class="modal-body">
                 <div class="d-flex justify-content-start gap-2 flex-wrap py-2">
+                    <button type="button" id="ar_trace_btnOk" class="mui-button mui-button-new">OK</button>
                     <button id="ar_trace_btnSearchAuto" class="mui-button mui-button-advance" type="button"> Search </button>
                     <button id="ar_trace_btnOkAutoUpdate" class="mui-button mui-button-advance" type="button" style="display:none;"> Save </button>
                     <button id="ar_trace_btnSaveAuto" class="mui-button mui-button-new" type="button"> Save </button>
@@ -125,8 +126,9 @@
             // Sub Actions
             $("#ar_trace_btnSearchAuto").on("click", () => this.openSearchAccountModal());
             $("#ar_trace_btnOkSelect").on("click", () => this.confirmAccountSelection());
-            $("#ar_trace_btnSaveAuto").on("click", () => this.saveNewTrace());
-            $("#ar_trace_btnOkAutoUpdate").on("click", () => this.updateTrace());
+            $("#ar_trace_btnSaveAuto").on("click", () => this.saveNewTrace(false));
+            $("#ar_trace_btnOkAutoUpdate").on("click", () => this.updateTrace(false));
+            $("#ar_trace_btnOk").on("click", () => this.isEditTrace ? this.updateTrace(true) : this.saveNewTrace(true));
 
             // Reset khi đóng modal
             $('#new_ar_trace_modal').on('hidden.bs.modal', () => this.clearNewForm());
@@ -185,6 +187,10 @@
                     { dataField: "updatedBy", caption: "Updated By" },
                     { dataField: "updatedDate", dataType: "date", format: "dd/MM/yyyy" }
                 ],
+                onRowDblClick: (e) => {
+                    this.selectedRowData = e.data;
+                    editRowOnDblClick(e, "#ar_trace_btnUpdate");
+                },
                 onRowClick: (e) => {
                     this.selectedRowData = e.data;
                     // Resolve luôn hiển thị (ngay sau Delete); Unsolve chỉ hiện khi dòng đã được resolve
@@ -196,6 +202,7 @@
         },
 
         openNewModal: function () {
+            this.isEditTrace = false;
             $("#ar_trace_textPopup").text("AR Trace New");
             $("#ar_trace_btnOkAutoUpdate").hide();
             $("#ar_trace_btnSearchAuto, #ar_trace_btnSaveAuto").show();
@@ -211,6 +218,7 @@
                 showToast('Warning', "Please select a row to edit!", false);
                 return;
             }
+            this.isEditTrace = true;
             $("#ar_trace_textPopup").text("AR Trace Edit");
             $("#ar_trace_btnOkAutoUpdate").show();
             $("#ar_trace_btnSearchAuto, #ar_trace_btnSaveAuto").hide();
@@ -279,7 +287,7 @@
             });
         },
 
-        saveNewTrace: function () {
+        saveNewTrace: function (closeAfter) {
             if (this.selectedAccounts.length === 0) {
                 showToast('Warning', "Please select accounts!", false);
                 return;
@@ -297,7 +305,12 @@
                 }),
                 success: (result) => {
                     if (result.success) {
-                        $('#new_ar_trace_modal').modal("hide");
+                        if (closeAfter) {
+                            $('#new_ar_trace_modal').modal("hide");
+                        } else {
+                            showToast("Success", "Saved successfully!", true);
+                            $("#ar_trace_traceText").val(""); // trace mới đã lưu: làm trống nội dung để không lưu trùng
+                        }
                         this.reloadMainGrid();
                     }
                     $("#ar_trace_loading").hide();
@@ -305,7 +318,7 @@
             });
         },
 
-        updateTrace: function () {
+        updateTrace: function (closeAfter) {
             $("#ar_trace_loading").show();
             $.ajax({
                 url: '/Accounting/ARTraceUpdate',
@@ -318,7 +331,11 @@
                 },
                 success: (result) => {
                     if (result.success) {
-                        $('#new_ar_trace_modal').modal("hide");
+                        if (closeAfter) {
+                            $('#new_ar_trace_modal').modal("hide");
+                        } else {
+                            showToast("Success", "Saved successfully!", true);
+                        }
                         this.reloadMainGrid();
                     }
                     $("#ar_trace_loading").hide();
