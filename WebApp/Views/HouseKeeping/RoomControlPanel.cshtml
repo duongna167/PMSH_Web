@@ -151,11 +151,17 @@
                     success: function (result) {
                         // $("#reportViewerContainer").html(result);
                         // $("#loadingSpinner").hide();
-                        console.log(result);
-                        rcp_Module.initializeReservationSummaryGrid(result, $("#rcp_fromDate").val(), $("#rcp_toDate").val());
+                        // Thủ tục đang ghi sai chính tả "Childen"
+                        if (Array.isArray(result)) {
+                            result.forEach(function (row) {
+                                row.Statisticname = (row.Statisticname || "").replace("Childen", "Children");
+                            });
+                        }
+                        // Hiện lưới trước khi dựng để lưới đo đúng độ rộng popup
                         $("#rcp_reportModal.mui-card").show();
                         $("#rcp_gridContainer").show();
                         $("#rcp_loadingSpinner").hide();
+                        rcp_Module.initializeReservationSummaryGrid(result, $("#rcp_fromDate").val(), $("#rcp_toDate").val());
                     },
                     error: function () {
                         showToast("Error", "Unable to load data.", false);
@@ -167,12 +173,12 @@
             });
 
             $("#rcp_btnExportExcel").off("click.rcp").on("click.rcp", function () {
-                const grid = $("#rcp_gridContainer").dxDataGrid("instance"); var selectedReport2 = '@ViewBag.ReportTitle';
-                var selectedReport = '@ViewBag.ReportTitle';
-                if (!selectedReport) {
-                    showToast("Warning", "Please select the report before exporting to Excel.", false);
+                const grid = $("#rcp_gridContainer").dxDataGrid("instance");
+                if (!grid) {
+                    showToast("Warning", "There is no data to export.", false);
                     return;
                 }
+                const selectedReport = "Room Control Panel";
 
                 const workbook = new ExcelJS.Workbook(); const companyName = localStorage.getItem("CompanyName") || "Tên công ty chưa xác định";
                 const worksheet = workbook.addWorksheet("Sheet 1");
@@ -208,7 +214,12 @@
                     component: grid,
                     worksheet: worksheet,
                     autoFilterEnabled: true,
-                    topLeftCell: { row: 7, column: 1 } // d? li?u b?t d?u t? dòng 7
+                    topLeftCell: { row: 7, column: 1 }, // d? li?u b?t d?u t? dòng 7
+                    customizeCell: function ({ gridCell, excelCell }) {
+                        if (gridCell.rowType === "data" && gridCell.column.dataField !== "Statisticname") {
+                            excelCell.numFmt = rcp_Module.isPercentRow(gridCell.data) ? "#,##0.0" : "#,##0";
+                        }
+                    }
                 }).then(function () {
                     // Footer
                     const lastRow = worksheet.lastRow.number + 2;
@@ -233,6 +244,11 @@
                 DevExpress.pdfExporter.exportDataGrid({
                     jsPDFDocument: doc,
                     component: $("#rcp_gridContainer").dxDataGrid("instance"),
+                    customizeCell: function ({ gridCell, pdfCell }) {
+                        if (gridCell && gridCell.rowType === "data" && gridCell.column.dataField !== "Statisticname") {
+                            pdfCell.text = rcp_Module.formatValue(gridCell.value, gridCell.data);
+                        }
+                    },
                     autoTableOptions: {
                         styles: { cellPadding: 2, fontSize: 8 },
                         margin: { top: 20 }
@@ -306,13 +322,13 @@
 
                 columns.push({
                     dataField: dateStr,
-                    width: 82,
+                    caption: `${day}-${month} ${weekday}`, // dùng cho file Excel/PDF
+                    minWidth: 82,
                     dataType: "number",
-                    format: {
-                        type: "fixedPoint",
-                        precision: 1 // luôn có 1 ch? s? th?p phân
-                    },
                     alignment: "center",
+                    cellTemplate: function (container, options) {
+                        container.text(rcp_Module.formatValue(options.value, options.data));
+                    },
                     headerCellTemplate: function (container) {
                         // nowrap: chỉ xuống dòng ở <br> (30-Oct / Thu / CW-44), không gãy giữa chừng
                         container.html(`<div style="white-space: nowrap; text-align:center; font-size:11px;">${captionHtml}</div>`);
@@ -323,6 +339,17 @@
             }
 
             return columns;
+        },
+
+        isPercentRow: function (row) {
+            return !!row && (row.Statisticname || "").indexOf("%") >= 0;
+        },
+
+        // Số phòng, số khách hiện số nguyên; chỉ các dòng % mới có 1 số lẻ
+        formatValue: function (value, row) {
+            if (value === null || value === undefined || value === "") return "";
+            const precision = rcp_Module.isPercentRow(row) ? 1 : 0;
+            return DevExpress.localization.formatNumber(Number(value), { type: "fixedPoint", precision: precision });
         },
 
         getWeekNumber: function (date) {
@@ -341,10 +368,12 @@
 
             $("#rcp_gridContainer").dxDataGrid({
                 dataSource: data,
+                width: "100%",
                 allowColumnResizing: true,
                 columnAutoWidth: true,
+                // Cột không đặt width cố định: ít ngày thì giãn đầy popup, nhiều ngày thì cuộn ngang
                 columns: [
-                    { dataField: "Statisticname", caption: "Statistic Name", width: columnWidth + 40 },
+                    { dataField: "Statisticname", caption: "Statistic Name", minWidth: columnWidth + 40 },
                     ...dateColumns
                 ],
 
