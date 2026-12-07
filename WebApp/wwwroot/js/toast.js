@@ -5,7 +5,10 @@
 //   Lỗi (error)        : đỏ
 // Gồm: showToast, DevExpress.ui.notify, alert, confirm, Swal.fire (kiểu dáng ở css/assets/confirm-popup.css).
 (function () {
-    if (window.PmshDialog) return; // file bị nạp lại bởi màn con
+    if (window.PmshDialog) {
+        if (window.PmshDialog.refresh) window.PmshDialog.refresh();
+        return;
+    }
 
     var TITLES = { confirm: 'Confirm', warning: 'Warning', error: 'Error', success: 'Success', info: 'Information' };
     var ICONS = {
@@ -15,6 +18,12 @@
         success: '<circle cx="12" cy="12" r="10"/><path d="M8 12l3 3 5-6"/>',
         info: '<circle cx="12" cy="12" r="10"/><line x1="12" y1="11" x2="12" y2="16"/><line x1="12" y1="8" x2="12.01" y2="8"/>'
     };
+
+    function normalizeType(value, fallback) {
+        var aliases = { question: 'confirm', confirm: 'confirm', warning: 'warning', warn: 'warning',
+            error: 'error', danger: 'error', success: 'success', info: 'info', information: 'info' };
+        return aliases[String(value || '').trim().toLowerCase()] || fallback || 'info';
+    }
 
     var queue = [];
     var current = null;
@@ -78,7 +87,7 @@
 
     // options: { type, title, message (HTML), text (chữ thuần), ask (hỏi Yes/No) } -> Promise<boolean>
     function open(options) {
-        var type = TITLES[options.type] ? options.type : 'info';
+        var type = normalizeType(options.type);
         var html = options.message;
         if (html == null) {
             var holder = document.createElement('div');
@@ -96,7 +105,7 @@
         // Thông báo giống hệt đang hiện hoặc đang chờ thì không xếp thêm
         if (!item.ask) {
             var same = [current].concat(queue).filter(function (x) {
-                return x && !x.ask && x.title === item.title && x.html === item.html;
+                return x && !x.ask && x.type === item.type && x.title === item.title && x.html === item.html;
             })[0];
             if (same) return same.promise;
         }
@@ -191,25 +200,31 @@
 
     window.PmshDialog = {
         open: open,
+        refresh: patchLibraries,
+        loadError: function (container, message) {
+            var placeholder = document.createElement('div');
+            placeholder.className = 'text-muted p-3';
+            placeholder.textContent = 'No data';
+            if (container && typeof container.empty === 'function') container.empty().append(placeholder);
+            else if (container && container.replaceChildren) container.replaceChildren(placeholder);
+            return open({ type: 'error', text: message || 'Unable to load data. Please try again.' });
+        },
         confirm: function (text, title) { return open({ type: 'confirm', title: title, text: text, ask: true }); }
     };
 
-    // ========== showToast ==========
-    // Thông báo thành công của showToast vẫn ẩn như trước, chỉ cảnh báo và lỗi hiện lên.
+    // All message severities use the same dialog, including successful operations.
     window.showToast = function (title, message, isSuccess) {
+        if (message == null || message === '') return;
         var rawTitle = String(title == null ? '' : title).trim();
-        if (isSuccess === true || /^success$/i.test(rawTitle)) return;
-        if (!message) return;
-        var isWarning = /^warning$/i.test(rawTitle);
-        // Yêu cầu bị chặn do đang chạy Night Audit: chỉ giữ cảnh báo vàng, bỏ thông báo lỗi đỏ của màn gọi
-        if (!isWarning && Date.now() - (window.pmshNightAuditBlockedAt || 0) < 1500) return;
-        open({ type: isWarning ? 'warning' : 'error', title: rawTitle || null, message: message });
+        var type = normalizeType(rawTitle, isSuccess === true ? 'success' : isSuccess === false ? 'error' : 'info');
+        if (type === 'error' && Date.now() - (window.pmshNightAuditBlockedAt || 0) < 1500) return;
+        return open({ type: type, title: rawTitle || null, message: message });
     };
 
     // ========== alert ==========
     window.alert = function (message) {
         var text = String(message == null ? '' : message);
-        var type = /error|fail|cannot|can't|could not|unable|không thể|lỗi/i.test(text) ? 'error'
+        var type = /error|fail|cannot|can't|could not|unable|không thể|kh[oô?]ng\s+th[ểe?]|lỗi|l[ỗ?]i(?:\s|:|!)/i.test(text) ? 'error'
             : /success|thành công/i.test(text) ? 'success'
             : 'warning';
         open({ type: type, text: text });
@@ -261,13 +276,13 @@
         var options = typeof args[0] === 'object' && args[0] !== null
             ? Object.assign({}, args[0])
             : { title: args[0], text: args[1], icon: args[2] };
-        if (options.toast) return options;
+        if (options.toast) options.showConfirmButton = true;
+        options.toast = false;
+        options.position = "center";
 
         var ask = !!(options.showCancelButton || options.showDenyButton);
         var heading = String(options.title || '');
-        var type = ask
-            ? (options.icon === 'error' ? 'error' : /^warning$/i.test(heading) ? 'warning' : 'confirm')
-            : ({ error: 'error', warning: 'warning', success: 'success', info: 'info' }[options.icon] || 'confirm');
+        var type = ask ? 'confirm' : normalizeType(options.icon || options.type || heading, 'info');
 
         // Hộp thoại chỉ có một câu ở title: chuyển câu đó xuống nội dung và đặt tiêu đề theo loại
         if (!options.text && !options.html && !options.input) {
@@ -279,7 +294,7 @@
 
         if (ask && !options.input && isGenericTitle(options.title)) {
             var content = [heading, options.text, options.html, options.confirmButtonText].join(' ');
-            options.title = actionTitle(content) || options.title;
+            options.title = actionTitle(content) || TITLES[type];
         }
 
         // Bỏ tự tắt: người dùng phải bấm nút
@@ -295,6 +310,13 @@
         }
 
         delete options.icon;
+        delete options.iconHtml;
+        delete options.imageUrl;
+        delete options.grow;
+        delete options.padding;
+        delete options.background;
+        delete options.color;
+        delete options.buttonsStyling;
         delete options.width;
         delete options.confirmButtonColor;
         delete options.cancelButtonColor;
@@ -302,32 +324,41 @@
         options.reverseButtons = false;
         options.allowOutsideClick = false;
 
-        var custom = Object.assign({}, options.customClass);
+        var custom = typeof options.customClass === "string" ? { popup: options.customClass } : Object.assign({}, options.customClass);
         custom.popup = [custom.popup, 'pmsh-swal', 'pmsh-swal-' + type].filter(Boolean).join(' ');
         options.customClass = custom;
         return options;
     }
 
-    function patchSwal() {
-        if (!window.Swal || window.Swal.fire.pmshPatched) return;
-        var original = window.Swal.fire;
-        window.Swal.fire = function () {
+    function patchSwal(instance) {
+        instance = instance || window.Swal;
+        if (!instance || !instance.fire || instance.fire.pmshPatched) return;
+        var original = instance.fire;
+        instance.fire = function () {
             return original.call(this, normalizeSwal(arguments));
         };
-        window.Swal.fire.pmshPatched = true;
+        instance.fire.pmshPatched = true;
     }
 
-    patchSwal();
-    document.addEventListener('DOMContentLoaded', patchSwal);
-    window.addEventListener('load', patchSwal);
-
-    // ========== DevExpress.ui.notify ==========
-    // Giữ nguyên cách gọi: notify(message, type, displayTime) hoặc notify({ message, type }).
-    if (window.DevExpress && DevExpress.ui) {
-        DevExpress.ui.notify = function (message, type) {
-            var config = message && typeof message === 'object' ? message : { message: message, type: type };
-            if (!config.message) return;
-            open({ type: String(config.type || 'info').toLowerCase(), text: config.message });
-        };
+    function patchLibraries() {
+        patchSwal(window.Swal);
+        if (window.swal !== window.Swal) patchSwal(window.swal);
+        var ui = window.DevExpress && window.DevExpress.ui;
+        if (ui && ui.notify && !ui.notify.pmshPatched) {
+            ui.notify = function (message, type) {
+                var config = message && typeof message === 'object' ? message : { message: message, type: type };
+                if (config.message == null || config.message === '') return;
+                return open({ type: normalizeType(config.type), text: config.message });
+            };
+            ui.notify.pmshPatched = true;
+        }
     }
+
+    patchLibraries();
+    document.addEventListener('DOMContentLoaded', patchLibraries);
+    window.addEventListener('load', patchLibraries);
+    // A library loaded by a later partial must also use the shared appearance.
+    document.addEventListener('load', function (event) {
+        if (event.target && event.target.tagName === 'SCRIPT') patchLibraries();
+    }, true);
 })();

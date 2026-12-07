@@ -2489,27 +2489,15 @@ namespace Billing.Controllers
             {
                 int userID = HttpContext.Session.GetInt32("UserID") ?? 0;
                 string loginName = HttpContext.Session.GetString("LoginName") ?? "";
-                if (userID <= 0 || loginName == "") return Json(new ShiftModel());
-
+                if (userID <= 0 || string.IsNullOrWhiteSpace(loginName))
+                    return Unauthorized(new { message = "Session expired. Please sign in again." });
                 DateTime businessDate = PropertyUtils.ConvertToList<BusinessDateModel>(BusinessDateBO.Instance.FindAll())[0].BusinessDate;
-                var open = ShiftBO.GetShiftByUser(businessDate, userID);
-                if (open.Count > 0) return Json(open[0]);
-
-                ShiftModel shift = new ShiftModel();
-                shift.LoginTime = shift.LogoutTime = businessDate.Date + DateTime.Now.TimeOfDay;
-                shift.UserID = shift.UserInsertID = shift.UserUpdateID = userID;
-                shift.UserName = loginName;
-                shift.CreateDate = shift.UpdateDate = DateTime.Now;
-                shift.Status = false;
-                ShiftBO.Instance.Insert(shift);
-
-                // Đọc lại để có ID vừa tạo
-                open = ShiftBO.GetShiftByUser(businessDate, userID);
-                return Json(open.Count > 0 ? open[0] : new ShiftModel());
+                return Json(ShiftBO.GetOrCreateForUser(businessDate, userID, loginName));
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                return Json(new ShiftModel());
+                _logger.LogError(ex, "Unable to prepare cashier context for the signed-in user.");
+                return StatusCode(500, new { message = "Unable to continue. Please try again." });
             }
         }
 

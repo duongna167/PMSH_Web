@@ -1,12 +1,20 @@
-// Việt Anh - 03/12/2026
-// Tự lấy (hoặc mở) ca thu ngân của chính người đang đăng nhập web, không hỏi mật khẩu lần nữa.
-// Trả về "InShift" khi đã có ca; "NotYet" khi không lấy được (ví dụ hết phiên) để màn hiện Cashier Login như cũ.
+// Reuse the signed-in web user; cashier context is prepared automatically without a second login.
+function clearCashierShift() {
+    localStorage.removeItem("shiftID");
+    localStorage.removeItem("shiftName");
+    localStorage.setItem("crashierLogin", "NotYet");
+}
+
 function ensureCashierShift() {
     var state = "NotYet";
+    var expired = false;
+    var message = "Unable to continue. Please try again.";
+    clearCashierShift();
     $.ajax({
         url: "/Billing/EnsureShift",
         type: "POST",
-        async: false, // các màn gọi cần biết kết quả ngay trước khi mở popup
+        async: false,
+        headers: { "X-CSRF-TOKEN-HEADERNAME": $("input[name='__RequestVerificationToken']").val() || "" },
         success: function (shift) {
             if (shift && shift.id > 0) {
                 localStorage.setItem("shiftID", shift.id);
@@ -14,7 +22,15 @@ function ensureCashierShift() {
                 localStorage.setItem("crashierLogin", "InShift");
                 state = "InShift";
             }
+        },
+        error: function (xhr) {
+            expired = xhr.status === 401;
+            message = xhr.responseJSON?.message || message;
         }
     });
+    if (state !== "InShift") {
+        if (expired && typeof sessionTimeout === "function") sessionTimeout();
+        else if (typeof showToast === "function") showToast("Error", message, false);
+    }
     return state;
 }

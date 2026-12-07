@@ -1551,14 +1551,9 @@ namespace Cashiering.Controllers
                     return Ok(new { success = false, message = "Master currency not found." });
                 master = m.Rows[0][0].ToString() ?? "";
 
-                // Ca thu ngân phải đang mở (thay cho CasheringUtils.CheckCashier của Win)
-                if (dto.ShiftID <= 0)
-                    return Ok(new { success = false, message = "Please login to cashier shift first." });
-                DataTable sh = DataTableHelper.ExecuteQuery(
-                    "SELECT COUNT(1) FROM Shift WITH (NOLOCK) WHERE ID = @ID AND ISNULL(Status, 0) = 0",
-                    new SqlParameter[] { new SqlParameter("@ID", dto.ShiftID) });
-                if (Convert.ToInt32(sh.Rows[0][0]) == 0)
-                    return Ok(new { success = false, message = "Cashier shift is closed. Please login to cashier shift again." });
+                int userID = HttpContext.Session.GetInt32("UserID") ?? 0;
+                if (userID <= 0) return Unauthorized(new { success = false, message = "Session expired. Please sign in again." });
+                dto.ShiftID = ShiftBO.GetOrCreateForUser(ExCuBusinessDate(), userID, loginName).ID;
 
                 // Tính lại số tiền và tỷ giá trên server (không tin giá trị từ trình duyệt)
                 var calc = new List<(ExchangeCurrencyLineDto Line, decimal Amount, decimal Rate, decimal Vnd)>();
