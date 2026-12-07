@@ -1,5 +1,5 @@
 ﻿<style>
-    .modal-body {
+    #agingLevelsModal .modal-body {
         padding: 0 12px 0 12px !important;
     }
 </style>
@@ -23,11 +23,11 @@
                             {
                                 <div class="row align-items-center mb-2">
                                     <div class="col-4 text-end">
-                                        <label class="form-label mb-0">@levels[i] :</label>
+                                        <label class="form-label mb-0" id="agingStartLabel@(i + 1)" for="level@(i + 1)">@levels[i] :</label>
                                     </div>
                                     <div class="col-5">
                                         <input type="number" id="level@(i + 1)" name="level@(i + 1)"
-                                            class="form-control form-control-sm aging-input" />
+                                            class="form-control form-control-sm aging-input" required min="1" max="2147483647" step="1" />
                                     </div>
                                     <div class="col-3">
                                         <span class="text-muted small">Level @(i + 1)</span>
@@ -38,7 +38,7 @@
                     </div>
                     <div class="row mt-3">
                         <div class="col-12 text-center">
-                            <small class="text-danger fw-bold">* Insert -1 for unlimited age</small>
+                            <small class="text-danger fw-bold">* Enter positive whole numbers in strictly increasing order.</small>
                         </div>
                     </div>
                 </form>
@@ -63,46 +63,76 @@
         });
     });
 
-    $(document).off("click", "#btnOk").on("click", "#btnOk", function () {
+    $(document).off("submit", "#agingForm").on("submit", "#agingForm", function (e) { e.preventDefault(); });
+    $(document).off("input.aging", "#agingForm .aging-input").on("input.aging", "#agingForm .aging-input", function () {
+        this.setCustomValidity("");
+        updateAgingLabels();
+    });
+
+    $(document).off("click", "#agingLevelsModal #btnOk").on("click", "#agingLevelsModal #btnOk", function () {
+        const form = document.getElementById("agingForm");
+        const inputs = Array.from({ length: 5 }, (_, i) => form.elements.namedItem(`level${i + 1}`));
+        if (inputs.some(input => input.disabled)) return;
+        const values = inputs.map(input => input.value.trim());
+        inputs.forEach(input => input.setCustomValidity(""));
+        values.forEach((value, i) => {
+            const number = Number(value);
+            if (!/^\d+$/.test(value) || !Number.isInteger(number) || number <= 0 || number > 2147483647)
+                inputs[i].setCustomValidity(`Level ${i + 1} must be a positive whole number (maximum 2147483647).`);
+            else if (i > 0 && number <= Number(values[i - 1]))
+                inputs[i].setCustomValidity(`Level ${i + 1} must be greater than Level ${i}.`);
+        });
+        if (!form.reportValidity()) return;
 
         $("#loadingSpinner").show();
         $.ajax({
             url: '/Accounting/ARAgingLevelsSave',
             type: 'POST',
             data: {
-                level1: $("#level1").val(),
-                level2: $("#level2").val(),
-                level3: $("#level3").val(),
-                level4: $("#level4").val(),
-                level5: $("#level5").val(),
-                user: localStorage.getItem("Loginname")
-
+                level1: values[0],
+                level2: values[1],
+                level3: values[2],
+                level4: values[3],
+                level5: values[4],
+                user: (localStorage.getItem("Loginname") || "").replace(/^"(.*)"$/, '$1')
             },
             traditional: true,
             crossDomain: false,
             headers: { "X-CSRF-TOKEN-HEADERNAME": jQuery("input[name='__RequestVerificationToken']").val() },
             success: function (result) {
-                if (result.success) {
-                    $("#loadingSpinner").hide();
-                    setTimeout(function () {
-                        location.reload();
-                    }, 1500);
-                } else {
-                    showToast('Warning', 'Please select a Task Code before saving.', false);
-                }
-
-            },
-            error: function () {
-                alert("Không th? t?i báo cáo.");
                 $("#loadingSpinner").hide();
+                if (result.success) {
+                    setTimeout(function () { location.reload(); }, 1500);
+                } else {
+                    showToast('Warning', result.message || 'Unable to save aging levels.', false);
+                }
+            },
+            error: function (xhr) {
+                $("#loadingSpinner").hide();
+                const response = xhr.responseJSON || {};
+                (response.errors || []).forEach(error => {
+                    const input = form.elements.namedItem(error.field || error.Field);
+                    if (input && input.setCustomValidity) input.setCustomValidity(error.message || error.Message);
+                });
+                form.reportValidity();
+                showToast('Error', response.message || 'Unable to save aging levels. Please try again.', false);
             }
         });
     });
 
+    function updateAgingLabels() {
+        const form = document.getElementById("agingForm");
+        for (let i = 1; i <= 5; i++) {
+            const previous = i > 1 ? Number(form.elements.namedItem(`level${i - 1}`).value) : 0;
+            const text = i === 1 ? "Up to :" : Number.isInteger(previous) && previous > 0 && previous < 2147483647 ? `${previous + 1}- :` : "From :";
+            document.getElementById(`agingStartLabel${i}`).textContent = text;
+        }
+    }
+
     // Function dùng để lấy dữ liệu từ Server và đổ vào Form
     async function loadARAgingLevels() {
         // Hiển thị hiệu ứng loading (nếu có class placeholder)
-        $('.aging-input').prop('disabled', true).addClass('opacity-50');
+        $('#agingForm .aging-input').prop('disabled', true).addClass('opacity-50');
 
         try {
             const response = await $.ajax({
@@ -113,12 +143,12 @@
 
             if (response.success && response.data) {
                 // Duyệt và điền dữ liệu
-                response.data.forEach((item, index) => {
-                    const input = $(`#level${index + 1}`);
-                    if (input.length) {
-                        input.val(item.agingValue);
-                    }
+                $("#agingForm .aging-input").val("");
+                response.data.forEach(item => {
+                    const level = String(item.levels);
+                    if (/^[1-5]$/.test(level)) $("#agingForm #level" + level).val(item.agingValue);
                 });
+                updateAgingLabels();
             }
         } catch (error) {
             console.error("Lỗi nạp dữ liệu Aging Levels:", error);
@@ -127,7 +157,7 @@
             }
         } finally {
             // Gỡ bỏ hiệu ứng loading dù thành công hay thất bại
-            $('.aging-input').prop('disabled', false).removeClass('opacity-50');
+            $('#agingForm .aging-input').prop('disabled', false).removeClass('opacity-50');
         }
     }
 </script>

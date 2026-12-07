@@ -310,12 +310,23 @@ namespace RoomManagement.Services.Implements
 
         public int ItemSave(ItemSaveRequest r, int userId, DateTime businessDate)
         {
+            ArgumentNullException.ThrowIfNull(r);
+            if (r.QuantityStock == null || r.QuantityStock < 0)
+                throw new ArgumentOutOfRangeException(nameof(r.QuantityStock), "Quantity in stock must be a non-negative whole number.");
+            if (r.QuantityDefault < 0)
+                throw new ArgumentOutOfRangeException(nameof(r.QuantityDefault), "Default quantity must be a non-negative whole number.");
+            if ((r.Description?.Length ?? 0) > ItemSaveRequest.DescriptionMaxLength)
+                throw new ArgumentException($"Description must be at most {ItemSaveRequest.DescriptionMaxLength} characters.", nameof(r.Description));
+
             var p = new List<SqlParameter>
             {
                 new SqlParameter("@ItemGroupID", r.ItemGroupID),
                 new SqlParameter("@Code", (object?)r.Code?.Trim() ?? DBNull.Value),
                 new SqlParameter("@Name", r.Name!.Trim()),
-                new SqlParameter("@Description", (object?)r.Description?.Trim() ?? DBNull.Value),
+                new SqlParameter("@Description", SqlDbType.NVarChar, ItemSaveRequest.DescriptionMaxLength)
+                {
+                    Value = (object?)r.Description?.Trim() ?? DBNull.Value
+                },
                 new SqlParameter("@TransactionCode", (object?)r.TransactionCode?.Trim() ?? DBNull.Value),
                 new SqlParameter("@DepartmentID", r.DepartmentID),
                 new SqlParameter("@QuantityStock", r.QuantityStock ?? 0),

@@ -3,6 +3,9 @@ namespace RoomManagement.Dto
     /// <summary>Thêm (ID = 0) hoặc sửa một Item (màn Item List).</summary>
     public class ItemSaveRequest
     {
+        // dbo.Item.Description is nvarchar(100).
+        public const int DescriptionMaxLength = 100;
+
         public int ID { get; set; }
         public int ItemGroupID { get; set; }
         public string? Code { get; set; }

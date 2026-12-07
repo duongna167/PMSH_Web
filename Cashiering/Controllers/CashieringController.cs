@@ -69,6 +69,10 @@ namespace Cashiering.Controllers
             string groupID,
             string subgroupID)
         {
+            if (!PostingJournalRoomFilter.TryNormalize(roomNoList, out var normalizedRooms))
+                return BadRequest(new { success = false, message = PostingJournalRoomFilter.ValidationMessage });
+            roomNoList = normalizedRooms;
+
             try
             {
                 DataTable dataTable = _iCashieringService.PostingJournal(cashierNo, transactionCodeList, roomNoList, fromDate, toDate, fromProfitCode, toProfitCode, groupID, subgroupID);
@@ -129,7 +133,9 @@ namespace Cashiering.Controllers
             catch (Exception ex)
             {
 
-                return BadRequest(new { success = false, message = ex.Message });
+                _logger.LogError(ex, "Failed to load Posting Journal.");
+                return StatusCode(StatusCodes.Status500InternalServerError,
+                    new { success = false, message = "Unable to load Posting Journal. Please try again." });
             }
         }
         [HttpGet]
@@ -137,6 +143,10 @@ namespace Cashiering.Controllers
             string cashierNo, string transactionCodeList, string roomNoList,
             DateTime fromDate, DateTime toDate, string fromProfitCode, string toProfitCode, string groupID, string subgroupID)
         {
+            if (!PostingJournalRoomFilter.TryNormalize(roomNoList, out var normalizedRooms))
+                return BadRequest(new { success = false, message = PostingJournalRoomFilter.ValidationMessage });
+            roomNoList = normalizedRooms;
+
             try
             {
                 DataTable dataTable = _iCashieringService.SearchTransactionJournalByNotVatInfor(
@@ -197,7 +207,9 @@ namespace Cashiering.Controllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new { success = false, message = ex.Message });
+                _logger.LogError(ex, "Failed to load Posting Journal.");
+                return StatusCode(StatusCodes.Status500InternalServerError,
+                    new { success = false, message = "Unable to load Posting Journal. Please try again." });
             }
         }
 
@@ -206,6 +218,10 @@ namespace Cashiering.Controllers
             string cashierNo, string transactionCodeList, string roomNoList,
             DateTime fromDate, DateTime toDate, string fromProfitCode, string toProfitCode, string groupID, string subgroupID)
         {
+            if (!PostingJournalRoomFilter.TryNormalize(roomNoList, out var normalizedRooms))
+                return BadRequest(new { success = false, message = PostingJournalRoomFilter.ValidationMessage });
+            roomNoList = normalizedRooms;
+
             try
             {
                 DataTable dataTable = _iCashieringService.SearchTransactionJournalByVatInfor(
@@ -266,7 +282,9 @@ namespace Cashiering.Controllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new { success = false, message = ex.Message });
+                _logger.LogError(ex, "Failed to load Posting Journal.");
+                return StatusCode(StatusCodes.Status500InternalServerError,
+                    new { success = false, message = "Unable to load Posting Journal. Please try again." });
             }
         }
         [HttpGet]
@@ -818,11 +836,15 @@ namespace Cashiering.Controllers
         #endregion
 
         [HttpPost]
-        public IActionResult GetFolioHistoryView(DateTime fromDate, DateTime toDate, string fromFolioID, string toFolioID, string fromRoom, string toRoom, string actionType, string user)
+        public IActionResult GetFolioHistoryView(DateTime fromDate, DateTime toDate, string? fromFolioID, string? toFolioID, string? fromRoom, string? toRoom, string? actionType, string? user)
         {
             try
             {
-                DataTable dataTable = _iCashieringService.FolioHistoryView(fromDate, toDate, fromFolioID, fromRoom, toRoom, toFolioID, actionType, user);
+                if (!ModelState.IsValid) return BadRequest(new { message = "Please enter valid Folio History filters." });
+                DataTable dataTable = _iCashieringService.FolioHistoryView(
+                    fromDate: fromDate, toDate: toDate,
+                    fromFolioID: fromFolioID ?? "", toFolioID: toFolioID ?? "",
+                    fromRoom: fromRoom ?? "", toRoom: toRoom ?? "", actionType: actionType ?? "", user: user ?? "");
                 var result = (from d in dataTable.AsEnumerable()
                               select new
                               {
@@ -845,9 +867,14 @@ namespace Cashiering.Controllers
                               }).ToList();
                 return Json(result);
             }
+            catch (ArgumentException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
             catch (Exception ex)
             {
-                return Json(ex.Message);
+                _logger.LogError(ex, "Failed to load Folio History.");
+                return StatusCode(500, new { message = "Unable to load Folio History. Please try again." });
             }
             //  report.DataSource = dataTable;
 
@@ -1354,7 +1381,7 @@ namespace Cashiering.Controllers
         {
             try
             {
-                DataTable cur = DataTableHelper.ExecuteQuery("SELECT ID, Description FROM Currency WITH (NOLOCK) WHERE MasterStatus = 0");
+                DataTable cur = DataTableHelper.ExecuteQuery("SELECT ID AS Id, Description FROM Currency WITH (NOLOCK) WHERE MasterStatus = 0");
                 DataTable master = DataTableHelper.ExecuteQuery("SELECT TOP 1 ID FROM Currency WITH (NOLOCK) WHERE MasterStatus = 1");
                 return Ok(new
                 {
@@ -1836,7 +1863,7 @@ WHERE r.ID = @ID",
             try
             {
                 DataTable cur = DataTableHelper.ExecuteQuery(
-                    "SELECT ID, ID + ' - ' + Description AS Code FROM Currency WITH (NOLOCK) WHERE Inactive = 0 ORDER BY ID");
+                    "SELECT ID AS Id, ID + ' - ' + Description AS Code FROM Currency WITH (NOLOCK) WHERE Inactive = 0 ORDER BY ID");
                 DataTable master = DataTableHelper.ExecuteQuery(
                     "SELECT TOP 1 ID, ID + ' - ' + Description AS Code FROM Currency WITH (NOLOCK) WHERE MasterStatus = 1");
                 return Ok(new

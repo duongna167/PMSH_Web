@@ -489,6 +489,15 @@ namespace RoomManagement.Controllers
         {
             try
             {
+                if (ModelState.ErrorCount > 0)
+                {
+                    var quantityErrors = new List<ValidationError>();
+                    if (ModelState.Any(e => e.Key.EndsWith("QuantityStock", StringComparison.OrdinalIgnoreCase) && e.Value!.Errors.Count > 0))
+                        quantityErrors.Add(new ValidationError { Field = "quantityStock", Message = "Quantity in stock must be a non-negative whole number." });
+                    if (ModelState.Any(e => e.Key.EndsWith("QuantityDefault", StringComparison.OrdinalIgnoreCase) && e.Value!.Errors.Count > 0))
+                        quantityErrors.Add(new ValidationError { Field = "quantityDefault", Message = "Default quantity must be a non-negative whole number." });
+                    return Json(new { success = false, message = "Invalid item data.", errors = quantityErrors });
+                }
                 if (model == null) return Json(new { success = false, message = "No data received." });
 
                 string right = model.ID > 0 ? "rmg_ItemListEdit" : "rmg_ItemListNew";
@@ -498,9 +507,11 @@ namespace RoomManagement.Controllers
                     Check(model.Name, "name", "Name must not be blank."),
                     Check(model.ItemGroupID, "group", "Item Group must not be blank."),
                     Check(model.QuantityStock == null, "quantityStock", "Quantity in stock must not be blank."),
+                    Check(model.QuantityStock < 0, "quantityStock", "Quantity in stock must be a non-negative whole number."),
+                    Check(model.QuantityDefault < 0, "quantityDefault", "Default quantity must be a non-negative whole number."),
                     Check((model.Code?.Length ?? 0) > 200, "code", "Code must be at most 200 characters."),
                     Check((model.Name?.Length ?? 0) > 200, "name", "Name must be at most 200 characters."),
-                    Check((model.Description?.Length ?? 0) > 200, "description", "Description must be at most 200 characters."),
+                    Check((model.Description?.Length ?? 0) > ItemSaveRequest.DescriptionMaxLength, "description", $"Description must be at most {ItemSaveRequest.DescriptionMaxLength} characters."),
                     Check((model.TransactionCode?.Length ?? 0) > 400, "transactionCode", "Transaction Code is too long."),
                     Check((model.Traces?.Length ?? 0) > 510, "traces", "Trace Text must be at most 510 characters."),
                     Check((model.SetupTime?.Length ?? 0) > 100, "setupTime", "Setup Time must be at most 100 characters."),
@@ -518,7 +529,8 @@ namespace RoomManagement.Controllers
             }
             catch (Exception ex)
             {
-                return Json(new { success = false, message = ex.Message });
+                _logger.LogError(ex, "Failed to save Item {ItemId}.", model?.ID);
+                return Json(new { success = false, message = "Unable to save item. Please try again." });
             }
         }
 

@@ -11,51 +11,148 @@
 }
 
 <style>
-    /* Keep your tomselect sizing behavior */
-    .ts-wrapper {
-        width: 300px !important;
-        display: inline-block !important;
-        max-width: 250px !important;
-        padding-left: 5px !important;
+    /* Match the large Add On Reservation dialog while retaining viewport margins. */
+    #posj_modalMain .modal-dialog {
+        max-width: 1250px;
+        min-width: 0;
     }
 
-    /* Ô ngày gọn lại để From/To Date lên cùng hàng với Ref.No */
-    #posj_modalMain [data-date-input] {
-        width: 122px;
-        position: relative;
+    #posj_modalMain .posj-filters {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        margin-bottom: 8px;
     }
-    #posj_modalMain #posj_arrangementCode,
-    #posj_modalMain #posj_ref {
+
+    #posj_modalMain .posj-filter-row {
+        display: grid;
+        align-items: center;
+        gap: 10px;
+    }
+
+    #posj_modalMain .posj-filter-primary {
+        grid-template-columns: minmax(240px, 300px) minmax(240px, 270px) minmax(280px, 330px);
+    }
+
+    #posj_modalMain .posj-filter-secondary {
+        grid-template-columns: minmax(200px, 1fr) repeat(5, max-content);
+    }
+
+    #posj_modalMain .posj-field,
+    #posj_modalMain .posj-option-group,
+    #posj_modalMain .posj-choice {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+    }
+
+    #posj_modalMain .posj-field > label {
+        flex-shrink: 0;
+    }
+
+    #posj_modalMain .posj-field > .form-control,
+    #posj_modalMain .posj-field > .ts-wrapper {
+        flex: 1 1 0;
+        width: 100% !important;
+        min-width: 0 !important;
+        max-width: 100% !important;
+    }
+
+    #posj_modalMain .posj-field > .ts-wrapper {
+        padding-left: 0 !important;
+    }
+
+    #posj_modalMain .posj-field-code > .form-control {
+        flex: 0 0 48px;
+        width: 48px !important;
+    }
+
+    #posj_modalMain .posj-field-room > .form-control {
+        flex: 0 0 64px;
         width: 64px !important;
     }
-    #posj_modalMain #posj_listOfRoom {
-        width: 88px !important;
-    }
-    /* Khoảng cách giữa các mục trong hàng bộ lọc gọn lại để vừa 1 hàng */
-    #posj_modalMain .search-filter .d-flex.flex-wrap {
-        column-gap: 2px !important;
-    }
-    #posj_modalMain [data-date-input] .date-ui {
-        width: 100% !important;
-        padding-right: 30px !important; /* chừa chỗ cho biểu tượng lịch, không đè lên ngày */
+
+    #posj_modalMain [data-date-input] {
+        flex: 0 0 116px;
+        width: 116px;
+        position: relative;
     }
 
-    .ts-control {
-        min-height: calc(1.5em + .5rem + 2px) !important;
-        height: calc(1.5em + .5rem + 2px) !important;
-        max-height: calc(1.5em + .5rem + 2px) !important;
-        padding: .25rem .5rem !important;
-        display: flex !important;
-        align-items: center !important;
-        overflow-x: hidden !important;
-        overflow-y: auto !important;
+    #posj_modalMain [data-date-input] .date-ui {
+        width: 100% !important;
+        padding-right: 28px !important;
+    }
+
+    #posj_modalMain .posj-filter-options {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px 12px;
+    }
+
+    #posj_modalMain .posj-option-group {
+        flex-wrap: wrap;
+        gap: 6px 10px;
+    }
+
+    #posj_modalMain .posj-choice > input {
+        flex-shrink: 0;
+        margin: 0;
+    }
+
+    #posj_modalMain .posj-filters label {
+        margin: 0 !important;
+    }
+
+    @@media (max-width: 1249px) {
+        #posj_modalMain .posj-filter-primary,
+        #posj_modalMain .posj-filter-secondary {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+    }
+
+    @@media (max-width: 767px) {
+        #posj_modalMain .posj-filter-primary,
+        #posj_modalMain .posj-filter-secondary {
+            grid-template-columns: minmax(0, 1fr);
+        }
+    }
+
+    #posj_modalMain .search-filter {
+        flex-shrink: 0;
+    }
+
+    #posj_modalMain .search-filter label {
+        white-space: nowrap;
+    }
+
+    #posj_modalMain .mui-card {
+        min-height: 220px;
+    }
+    #posj_gridContainer .dx-datagrid-total-footer {
+        padding-top: 0 !important;
+        padding-bottom: 0 !important;
+    }
+
+    #posj_gridContainer .dx-datagrid-total-footer .dx-row > td {
+        padding: 2px !important;
+        line-height: 22px;
+        vertical-align: middle;
+    }
+
+    #posj_gridContainer .dx-datagrid-summary-item {
+        padding: 0 !important;
+        margin: 0;
+        min-height: 0;
+        line-height: 22px;
     }
 </style>
 <!-- =========================
      MAIN MODAL (BS5, XL)
 ========================= -->
 <div class="modal fade" id="posj_modalMain" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-fullscreen modal-dialog-centered">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable modal-4by3">
         <div class="modal-content">
 
             <div class="modal-header py-2">
@@ -74,11 +171,11 @@
                     </div>
 
                     <!-- FILTER -->
-                    <div class="mt-1">
-                        <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                    <div class="posj-filters mt-1">
+                        <div class="posj-filter-row posj-filter-primary">
 
                             <!-- CASHIER -->
-                            <div class="d-flex align-items-center me-2">
+                            <div class="posj-field">
                                 <label class="me-2 mb-0" for="posj_cashierNo">Cashier.No:</label>
                                 <select id="posj_cashierNo" name="posj_cashierNo" class="tomselect-custom" multiple>
                                     @foreach (var u in ViewBag.UsersList)
@@ -89,9 +186,9 @@
                             </div>
 
                             <!-- GROUP -->
-                            <div class="d-flex align-items-center me-2">
+                            <div class="posj-field">
                                 <label class="me-2 mb-0" for="posj_groupCode">Group.Code:</label>
-                                <select id="posj_groupCode" name="posj_groupCode" class="form-control form-control-sm w-auto">
+                                <select id="posj_groupCode" name="posj_groupCode" class="form-control form-control-sm">
                                     <option value="0">-- Select Group --</option>
                                     @foreach (var g in ViewBag.TransactionGroupList)
                                     {
@@ -101,9 +198,9 @@
                             </div>
 
                             <!-- SUBGROUP -->
-                            <div class="d-flex align-items-center me-2">
+                            <div class="posj-field">
                                 <label class="me-2 mb-0" for="posj_subGroupCode">Subgroup.Code:</label>
-                                <select id="posj_subGroupCode" name="posj_subGroupCode" class="form-control form-control-sm w-auto">
+                                <select id="posj_subGroupCode" name="posj_subGroupCode" class="form-control form-control-sm">
                                     <option value="0">-- Select SubGroup --</option>
                                     @foreach (var sg in ViewBag.TransactionSubGroupList)
                                     {
@@ -112,8 +209,11 @@
                                 </select>
                             </div>
 
+                        </div>
+
+                        <div class="posj-filter-row posj-filter-secondary">
                             <!-- TRANSACTION CODE -->
-                            <div class="d-flex align-items-center me-2">
+                            <div class="posj-field">
                                 <label class="me-2 mb-0" for="posj_transactionCode">Transaction Code:</label>
                                 <select id="posj_transactionCode" name="posj_transactionCode" class="tomselect-custom" multiple>
                                     @foreach (var tr in ViewBag.TransactionsList)
@@ -124,75 +224,74 @@
                             </div>
 
                             <!-- ARRANGEMENT / ROOM LIST / REF -->
-                            <div class="d-flex align-items-center me-2">
+                            <div class="posj-field posj-field-code">
                                 <label class="me-2 mb-0" for="posj_arrangementCode">Arrangement Code:</label>
-                                <input style="width: 80px;" type="text" id="posj_arrangementCode" name="posj_arrangementCode"
+                                <input type="text" id="posj_arrangementCode" name="posj_arrangementCode"
                                     class="form-control form-control-sm" readonly />
                             </div>
 
-                            <div class="d-flex align-items-center me-2">
+                            <div class="posj-field posj-field-room">
                                 <label class="me-2 mb-0" for="posj_listOfRoom">List Of Room:</label>
-                                <input style="width: 120px;" type="text" id="posj_listOfRoom" name="posj_listOfRoom"
+                                <input type="text" id="posj_listOfRoom" name="posj_listOfRoom" maxlength="2000"
+                                    title="Room numbers separated by commas, for example: 040206,040207"
                                     class="form-control form-control-sm" />
                             </div>
 
-                            <div class="d-flex align-items-center me-2">
+                            <div class="posj-field posj-field-code">
                                 <label class="me-2 mb-0" for="posj_ref">Ref.No:</label>
-                                <input style="width: 80px;" type="text" id="posj_ref" name="posj_ref"
+                                <input type="text" id="posj_ref" name="posj_ref"
                                     class="form-control form-control-sm" readonly />
                             </div>
 
                             <!-- DATES -->
-                            <div class="d-flex flex-column">
-                                <div class="d-flex align-items-center">
-                                    <div class="d-flex align-items-center me-2">
+                                    <div class="posj-field">
                                         <label class="me-2 mb-0" for="posj_fromDateUi">From Date:</label>
                                         <div data-date-input data-format="DD/MM/YYYY" business-date data-name="posj_fromDate">
                                             <input id="posj_fromDateUi"
                                                 name="posj_fromDateUi"
                                                 type="text"
-                                                class="date-ui form-control form-control-sm w-auto"
+                                                class="date-ui form-control form-control-sm"
                                                 placeholder="dd/mm/yyyy"
                                                 autocomplete="off" />
                                         </div>
                                         <input type="hidden" id="posj_fromDate" name="posj_fromDate" />
                                     </div>
 
-                                    <div class="d-flex align-items-center me-2">
+                                    <div class="posj-field">
                                         <label class="me-2 mb-0" for="posj_toDateUi">To Date:</label>
                                         <div data-date-input data-format="DD/MM/YYYY" business-date data-name="posj_toDate">
                                             <input id="posj_toDateUi"
                                                 name="posj_toDateUi"
                                                 type="text"
-                                                class="date-ui form-control form-control-sm w-auto"
+                                                class="date-ui form-control form-control-sm"
                                                 placeholder="dd/mm/yyyy"
                                                 autocomplete="off" />
                                         </div>
                                         <input type="hidden" id="posj_toDate" name="posj_toDate" />
                                     </div>
-                                </div>
-                            </div>
+                        </div>
 
                             <!-- VIEW MODE + OPTION FILTER: nằm ngang hết trên 1 dòng -->
-                            <div class="d-flex align-items-center flex-nowrap me-2">
+                        <div class="posj-filter-options">
+                            <div class="posj-option-group">
                                 <label class="mb-0 me-2 fw-semibold">View Mode:</label>
-                                <div class="d-flex align-items-center">
+                                <div class="posj-choice">
                                     <input type="checkbox" id="posj_rebateCode" name="posj_rebateCode" value="Rebate">
                                     <label for="posj_rebateCode" class="mb-0 ms-1 text-nowrap">View Only Rebate Code</label>
                                 </div>
                             </div>
 
-                            <div class="d-flex align-items-center flex-nowrap me-2">
+                            <div class="posj-option-group">
                                 <label class="mb-0 me-2 fw-semibold">Option Filter:</label>
-                                <div class="d-flex align-items-center me-3">
+                                <div class="posj-choice">
                                     <input type="radio" name="posj_optionFilter" id="posj_byTotal" value="Total" checked>
                                     <label for="posj_byTotal" class="mb-0 ms-1 text-nowrap">By Total</label>
                                 </div>
-                                <div class="d-flex align-items-center me-3">
+                                <div class="posj-choice">
                                     <input type="radio" name="posj_optionFilter" id="posj_byDetail" value="Detail">
                                     <label for="posj_byDetail" class="mb-0 ms-1 text-nowrap">By Detail</label>
                                 </div>
-                                <div class="d-flex align-items-center">
+                                <div class="posj-choice">
                                     <input type="radio" name="posj_optionFilter" id="posj_byDetailVat" value="DetailVat">
                                     <label for="posj_byDetailVat" class="mb-0 ms-1 text-nowrap">By Detail and VAT Information</label>
                                 </div>
@@ -204,7 +303,7 @@
 
                 <!-- GRID -->
                 <div class="mui-card">
-                    <div class="gridContainer" id="posj_gridContainer" style="height:500px;"></div>
+                    <div class="gridContainer" id="posj_gridContainer"></div>
                 </div>
 
                 <!-- LOADING -->
@@ -231,7 +330,6 @@
 
         // Grid state
         let gridMain = null;
-        let cachedGrandTotal = null;
 
         const sel = {
             modal: "#posj_modalMain",
@@ -291,12 +389,14 @@
             // room quick filter (client-side)
             $(document)
                 .off("input.posj", sel.listOfRoom).on("input.posj", sel.listOfRoom, function () {
-                    const value = $(this).val();
+                    const value = normalizeRoomNoList($(this).val());
                     const grid = getGrid();
-                    if (!grid) return;
+                    if (!grid || value === null) return;
 
-                    if (value) grid.filter(["room", "contains", value]);
-                    else grid.clearFilter();
+                    if (value) {
+                        const roomFilters = value.split(",").map(room => ["room", "=", room]);
+                        grid.filter(roomFilters.reduce((filter, next) => [filter, "or", next]));
+                    } else grid.clearFilter();
                 });
 
             // group -> subgroup filter
@@ -406,13 +506,23 @@
             return "/Cashiering/GetPostingJournal";
         }
 
+        const roomValidationMessage = "List Of Room must contain up to 100 comma-separated room numbers, each containing 1 to 10 digits.";
+
+        function normalizeRoomNoList(input) {
+            const value = String(input ?? "");
+            if (value.length > 2000) return null;
+            if (!value.trim()) return "";
+
+            const rooms = value.split(",").map(room => room.trim());
+            if (rooms.length > 100 || rooms.some(room => !/^[0-9]{1,10}$/.test(room))) return null;
+            return [...new Set(rooms)].join(",");
+        }
+
         function getPayload() {
             const cashierNo = ($(sel.cashierNo).val() || []).map(r => (r || "").replace("''")).join("','");
             const transactionCodeList = ($(sel.transactionCode).val() || []).map(r => (r || "").replace("''")).join("','");
 
-            // NOTE: original code uses $("#roomNoList").val() but input id is listOfRoom.
-            // Strict refactor: use the actual field posj_listOfRoom.
-            const roomNoList = $(sel.listOfRoom).val() || "";
+            const roomNoList = normalizeRoomNoList($(sel.listOfRoom).val());
 
             const fromDate = $(sel.fromDateHidden).val() || "";
             const toDate = $(sel.toDateHidden).val() || "";
@@ -437,6 +547,13 @@
             const url = buildUrlByMode(mode);
             const payload = getPayload();
 
+            if (payload.roomNoList === null) {
+                $(sel.loading).hide();
+                destroyGrid();
+                showToast("Warning", roomValidationMessage, false);
+                return;
+            }
+
             // strict: require dates
             if (!payload.fromDate || !payload.toDate) {
                 $(sel.loading).hide();
@@ -460,10 +577,11 @@
 
                     renderGrid(data);
                 },
-                error: function () {
+                error: function (xhr) {
                     $(sel.loading).hide();
                     destroyGrid();
-                    showToast("Error", "Failed to load data", false);
+                    if (xhr.status === 400) showToast("Warning", roomValidationMessage, false);
+                    else showToast("Error", "Unable to load Posting Journal. Please try again.", false);
                 }
             });
         }
@@ -472,16 +590,10 @@
             let result = [];
             let grouped = {};
 
-            let grandDebitVND = 0, grandCreditVND = 0, grandDebitUSD = 0, grandCreditUSD = 0;
-
             data.forEach(item => {
+                if (item.isSubtotal || item.isGrandTotal) return;
                 if (!grouped[item.transactionCode]) grouped[item.transactionCode] = [];
                 grouped[item.transactionCode].push(item);
-
-                grandDebitVND += (item.debitVND || 0);
-                grandCreditVND += (item.creditVND || 0);
-                grandDebitUSD += (item.debitUSD || 0);
-                grandCreditUSD += (item.creditUSD || 0);
             });
 
             Object.keys(grouped).forEach(code => {
@@ -490,10 +602,10 @@
                 let subtotal = {
                     transactionCode: code,
                     description: "Subtotal :",
-                    debitVND: items.reduce((s, x) => s + (x.debitVND || 0), 0),
-                    creditVND: items.reduce((s, x) => s + (x.creditVND || 0), 0),
-                    debitUSD: items.reduce((s, x) => s + (x.debitUSD || 0), 0),
-                    creditUSD: items.reduce((s, x) => s + (x.creditUSD || 0), 0),
+                    debitVND: items.reduce((s, x) => s + (Number(x.debitVND) || 0), 0),
+                    creditVND: items.reduce((s, x) => s + (Number(x.creditVND) || 0), 0),
+                    debitUSD: items.reduce((s, x) => s + (Number(x.debitUSD) || 0), 0),
+                    creditUSD: items.reduce((s, x) => s + (Number(x.creditUSD) || 0), 0),
                     isSubtotal: true
                 };
 
@@ -501,17 +613,7 @@
                 result.push(subtotal);
             });
 
-            cachedGrandTotal = {
-                transactionCode: "",
-                description: "Grand Total :",
-                debitVND: grandDebitVND,
-                creditVND: grandCreditVND,
-                debitUSD: grandDebitUSD,
-                creditUSD: grandCreditUSD,
-                isGrandTotal: true
-            };
-            result.push(cachedGrandTotal);
-
+            // Grand Total belongs only in the footer (and its Excel summary).
             return result;
         }
 
@@ -522,11 +624,18 @@
             } catch { }
             $(sel.grid).empty();
             gridMain = null;
-            cachedGrandTotal = null;
         }
 
         function getGrid() {
             try { return $(sel.grid).dxDataGrid("instance"); } catch { return null; }
+        }
+
+        function formatAmount(cell) {
+            const value = Number(cell.value ?? 0);
+            return value === 0 ? "0" : value.toLocaleString("vi-VN", {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2
+            });
         }
 
         function renderGrid(data) {
@@ -538,7 +647,7 @@
             $(sel.grid).dxDataGrid({
                 dataSource: preparedData,
                 width: "100%",
-                height: 500, // fixed height requirement
+                height: "100%",
                 allowColumnResizing: true,
                 columnAutoWidth: false,
                 selection: { mode: "single" },
@@ -562,10 +671,7 @@
                                 width: 180,
                                 dataType: "number",
                                 alignment: "right",
-                                customizeText: function (e) {
-                                    const v = e.value || 0;
-                                    return v.toLocaleString("vi-VN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-                                }
+                                customizeText: formatAmount
                             },
                             {
                                 dataField: "creditVND",
@@ -573,10 +679,7 @@
                                 width: 180,
                                 dataType: "number",
                                 alignment: "right",
-                                customizeText: function (e) {
-                                    const v = e.value || 0;
-                                    return v.toLocaleString("vi-VN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-                                }
+                                customizeText: formatAmount
                             },
                             {
                                 dataField: "debitUSD",
@@ -584,10 +687,7 @@
                                 width: 120,
                                 dataType: "number",
                                 alignment: "right",
-                                customizeText: function (e) {
-                                    const v = e.value || 0;
-                                    return v.toLocaleString("vi-VN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-                                }
+                                customizeText: formatAmount
                             },
                             {
                                 dataField: "creditUSD",
@@ -595,10 +695,7 @@
                                 width: 120,
                                 dataType: "number",
                                 alignment: "right",
-                                customizeText: function (e) {
-                                    const v = e.value || 0;
-                                    return v.toLocaleString("vi-VN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-                                }
+                                customizeText: formatAmount
                             },
 
                             { dataField: "confirmationNo", caption: "Confirm.No", width: 120, dataType: "number" },
@@ -664,55 +761,59 @@
                     showNavigationButtons: true
                 },
 
-                filterRow: { visible: true, applyFilter: "auto" },
+                filterRow: { visible: false },
                 showBorders: true,
                 noDataText: "No records to display",
 
                 summary: {
                     totalItems: [
-                        { column: "description", summaryType: "custom", name: "posj_grandLabel",
+                        { showInColumn: "description", summaryType: "custom", name: "posj_grandLabel",
                         customizeText: () => "Grand Total :" },
 
-                        { column: "debitVND",  summaryType: "custom", name: "posj_sumDebitVND",
-                        customizeText: (e) => (e.value ?? 0).toLocaleString("vi-VN",{ minimumFractionDigits:2, maximumFractionDigits:2 }) },
+                        { showInColumn: "debitVND",  summaryType: "custom", name: "posj_sumDebitVND",
+                        customizeText: formatAmount },
 
-                        { column: "creditVND", summaryType: "custom", name: "posj_sumCreditVND",
-                        customizeText: (e) => (e.value ?? 0).toLocaleString("vi-VN",{ minimumFractionDigits:2, maximumFractionDigits:2 }) },
+                        { showInColumn: "creditVND", summaryType: "custom", name: "posj_sumCreditVND",
+                        customizeText: formatAmount },
 
-                        { column: "debitUSD",  summaryType: "custom", name: "posj_sumDebitUSD",
-                        customizeText: (e) => (e.value ?? 0).toLocaleString("vi-VN",{ minimumFractionDigits:2, maximumFractionDigits:2 }) },
+                        { showInColumn: "debitUSD",  summaryType: "custom", name: "posj_sumDebitUSD",
+                        customizeText: formatAmount },
 
-                        { column: "creditUSD", summaryType: "custom", name: "posj_sumCreditUSD",
-                        customizeText: (e) => (e.value ?? 0).toLocaleString("vi-VN",{ minimumFractionDigits:2, maximumFractionDigits:2 }) },
+                        { showInColumn: "creditUSD", summaryType: "custom", name: "posj_sumCreditUSD",
+                        customizeText: formatAmount },
                     ],
 
                     calculateCustomSummary: function(options) {
                         // label item: không cần tính toán
                         if (options.name === "posj_grandLabel") {
-                        if (options.summaryProcess === "start") options.totalValue = "";
-                        return;
+                            if (options.summaryProcess === "start") options.totalValue = "";
+                            return;
                         }
 
-                        // các cột số: cộng dồn
-                        const wanted = new Set(["posj_sumDebitVND","posj_sumCreditVND","posj_sumDebitUSD","posj_sumCreditUSD"]);
-                        if (!wanted.has(options.name)) return;
+                        const field = {
+                            posj_sumDebitVND: "debitVND",
+                            posj_sumCreditVND: "creditVND",
+                            posj_sumDebitUSD: "debitUSD",
+                            posj_sumCreditUSD: "creditUSD"
+                        }[options.name];
+                        if (!field) return;
 
                         if (options.summaryProcess === "start") {
-                        options.totalValue = 0;
+                            options.totalValue = 0;
                         }
 
                         if (options.summaryProcess === "calculate") {
-                        // bỏ qua các dòng subtotal / grandTotal do bạn tự thêm vào datasource
-                        const row = options.data;
-                        if (row && (row.isSubtotal || row.isGrandTotal)) return;
+                            // With no column set, DevExtreme passes the whole row in value.
+                            const row = options.value;
+                            if (!row || row.isSubtotal || row.isGrandTotal) return;
 
-                        options.totalValue += (options.value || 0);
+                            const amount = Number(row[field]);
+                            if (Number.isFinite(amount)) options.totalValue += amount;
                         }
                     } 
                 },
                 onRowPrepared: function (e) {
                     if (e.data && e.data.isSubtotal) e.rowElement.css({ "font-weight": "bold" });
-                    if (e.data && e.data.isGrandTotal) e.rowElement.css({ "font-weight": "bold" });
                 }
             });
 
@@ -755,7 +856,14 @@
                 component: grid,
                 worksheet: worksheet,
                 autoFilterEnabled: true,
-                topLeftCell: { row: 7, column: 1 }
+                topLeftCell: { row: 7, column: 1 },
+                customizeCell: function ({ gridCell, excelCell }) {
+                    const amountFields = ["debitVND", "creditVND", "debitUSD", "creditUSD"];
+                    if ((gridCell.rowType === "data" || gridCell.rowType === "totalFooter") &&
+                        amountFields.includes(gridCell.column?.dataField)) {
+                        excelCell.numFmt = "#,##0.00;-#,##0.00;0";
+                    }
+                }
             }).then(function () {
                 const lastRow = worksheet.lastRow.number + 2;
                 worksheet.mergeCells(`A${lastRow}:D${lastRow}`);

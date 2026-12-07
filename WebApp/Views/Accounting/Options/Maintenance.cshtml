@@ -348,7 +348,20 @@
 @await Html.PartialAsync("Options/Invoice")
 
 <script>
+    var arMaintenanceAccountId = null;
+    var arMaintenanceDetailId = null;
+
     function openModalMaintenance() {
+        let grid;
+        try { grid = $("#aras_gridContainer").dxDataGrid("instance"); } catch { }
+        const row = grid?.getSelectedRowsData()?.[0];
+        const id = Number(row?.ID);
+        if (!Number.isInteger(id) || id <= 0) {
+            showToast("Warning", "Please select a row first.", false);
+            return;
+        }
+        arMaintenanceAccountId = id;
+        arMaintenanceDetailId = null;
         const today = new Date().toISOString().split('T')[0];
 
         // Set default values for From Date and To Date
@@ -359,6 +372,8 @@
     function closeModalMaintenance() {
         $('#modalMaintenance').modal('hide');
         resetMaintenanceFilter();
+        arMaintenanceAccountId = null;
+        arMaintenanceDetailId = null;
     }
 
     $(document).off("click", "#btn-clear-maintenanace").on("click", "#btn-clear-maintenanace", function () {
@@ -422,19 +437,24 @@
         reloadBusinessDate();
     }
      function getdetailReceivable() {
-            var grid = $("#aras_gridContainer").dxDataGrid("instance");
-         var selectedRows = grid.getSelectedRowsData();
-         var selectedIds = selectedRows.map(row => row.ID);
+        const id = arMaintenanceAccountId;
+        if (!id) { showToast("Warning", "Please select an AR account first.", false); return; }
         $.ajax({
             url: '/Accounting/GetAccountReceivable',
             type: 'get',
             dataType: 'json',
             data: {              
-                id: selectedIds[0]
+                id: id
             },
             crossDomain: false,
             headers: { "X-CSRF-TOKEN-HEADERNAME": jQuery("input[name='__RequestVerificationToken']").val() },
             success: function (result) {
+                if (arMaintenanceAccountId !== id) return;
+                if (Number(result?.id) !== id) {
+                    showToast("Warning", "AR Account Receivable not found.", false);
+                    return;
+                }
+                arMaintenanceDetailId = id;
                 console.log(result);
                 $("#aras_accountTypeDetail").val(result.accountTypeID);
                 $("#aras_accountNumberDetail").val(result.accountNo);
@@ -478,12 +498,11 @@
         const userName = JSON.parse(localStorage.getItem("Loginname") || "null");
         const userID = JSON.parse(localStorage.getItem("userID") || "null");
 
-         var grid = $("#aras_gridContainer").dxDataGrid("instance");
-        var selectedRows = grid.getSelectedRowsData();
-        var selectedIds = selectedRows.map(row => row.ID);
+        const id = arMaintenanceDetailId;
+        if (!id || id !== arMaintenanceAccountId) { showToast("Warning", "Please load the AR account details first.", false); return; }
 
         const formData = new FormData();
-        formData.append("id", selectedIds[0]);
+        formData.append("id", id);
 
         formData.append("accountType", $("#aras_accountTypeDetail").val());
         formData.append("accountNumber", $("#aras_accountNumberDetail").val());
@@ -531,16 +550,15 @@
     }
 
     function searchMaintenance() {
-         var grid = $("#aras_gridContainer").dxDataGrid("instance");
-         var selectedRows = grid.getSelectedRowsData();
-         var selectedIds = selectedRows.map(row => row.ID);
+         const id = arMaintenanceAccountId;
+         if (!id) { showToast("Warning", "Please select an AR account first.", false); return; }
          $.ajax({
              url: '/Accounting/SearchMaintenance',
              type: 'get',
              dataType: 'json',
              data: {
                  dateCheck: $('#dateMaintenance[type="checkbox"]').is(':checked') ? "1" : "",
-                 arID: selectedIds[0],
+                 arID: id,
                  folioNo: $('#folioMaintenance').val(),
                  isActive: $('input[name="isActiveMaintenance"]:checked').val(),
                  paymentOnly: $('#paymentMaintenance[type="checkbox"]').is(':checked') ? "1" : "",
@@ -551,6 +569,7 @@
              crossDomain: false,
              headers: { "X-CSRF-TOKEN-HEADERNAME": jQuery("input[name='__RequestVerificationToken']").val() },
              success: function (result) {
+                 if (arMaintenanceAccountId !== id) return;
                  initializeDataGridMaintenance(result);
              },
              error: function (xhr, statusText, err) {
