@@ -799,55 +799,92 @@ namespace Cashiering.Controllers
         }
 
         [HttpPost]
-        public IActionResult AccountTypeSave(string typeacc, string descriptionaccty, int creditLimit, string currencyacc, string statementmode, string remindercycle, int dayofmonth, string check, int dayolderthan, int amountorPercentage, string includePayment, string id, string user)
+        public IActionResult AccountTypeSave(string? typeacc, string? descriptionaccty, decimal? creditLimit, string? currencyacc, string? statementmode, string? remindercycle, int? dayofmonth, string? check, int? dayolderthan, decimal? amountorPercentage, string? includePayment, string? id, string? user)
         {
             try
             {
+                var errors = new List<ValidationErrorDto>();
+                void Error(string field, string message) => errors.Add(new ValidationErrorDto { Field = field, Message = message });
+                foreach (var entry in ModelState.Where(e => e.Value!.Errors.Count > 0))
+                    Error(entry.Key, "Enter a valid value.");
+
+                // Match dbo.ARAccountType: nvarchar(100), nvarchar(150), decimal(18,2).
+                const decimal maxMoney = 9999999999999999.99m;
+                if (string.IsNullOrWhiteSpace(typeacc)) Error("typeacc", "Type is required.");
+                else if (typeacc.Length > 100) Error("typeacc", "Type must be at most 100 characters.");
+                if (string.IsNullOrWhiteSpace(descriptionaccty)) Error("descriptionaccty", "Description is required.");
+                else if (descriptionaccty.Length > 150) Error("descriptionaccty", "Description must be at most 150 characters.");
+                var limit = creditLimit ?? 0m;
+                if (limit < 0 || limit > maxMoney || decimal.Round(limit, 2) != limit)
+                    Error("creditLimit", "Credit Limit must be non-negative with at most 2 decimal places (maximum 9999999999999999.99).");
+                var day = dayofmonth ?? 0;
+                if (day < 0 || day > 31) Error("dayofmonth", "Day of Month must be a whole number from 0 to 31 (0 = not set).");
+                var older = dayolderthan ?? 0;
+                if (older < 0) Error("dayolderthan", "Days Older Than must be a non-negative whole number.");
+                var charge = amountorPercentage ?? 0m;
+                if (charge < 0 || charge > maxMoney || decimal.Round(charge, 2) != charge)
+                    Error("amountorPercentage", "Charge must be non-negative with at most 2 decimal places (maximum 9999999999999999.99).");
+                if (!string.IsNullOrEmpty(check) && check != "amount" && check != "percentage")
+                    Error("check", "Select Amount or Percentage.");
+                else if (charge > 0 && string.IsNullOrEmpty(check))
+                    Error("check", "Select Amount or Percentage when entering a charge.");
+                if (check == "percentage" && charge > 100)
+                    Error("amountorPercentage", "Percentage must be between 0 and 100.");
+                if (statementmode != "Individual Open Items" && statementmode != "Balance Brought Forward")
+                    Error("statementmode", "Select a valid Statement Mode.");
+                if (remindercycle != "End of Month" && remindercycle != "Days")
+                    Error("remindercycle", "Select a valid Reminder Cycle.");
+                var currencyCode = currencyacc?.Trim().ToUpperInvariant() ?? "";
+                if (!System.Text.RegularExpressions.Regex.IsMatch(currencyCode, "^[A-Z]{3}$"))
+                    Error("currencyacc", "Select a valid Currency.");
+                int accountTypeId = 0;
+                if (!string.IsNullOrWhiteSpace(id) && (!int.TryParse(id, out accountTypeId) || accountTypeId < 0))
+                    Error("id", "Invalid account type ID.");
+                if (!string.IsNullOrEmpty(includePayment) && includePayment != "0" && includePayment != "1"
+                    && !bool.TryParse(includePayment, out _))
+                    Error("includePayment", "Invalid payment option.");
+                if (errors.Count > 0)
+                    return BadRequest(new { success = false, message = "Please correct the highlighted fields.", errors });
+
+                var currency = PropertyUtils.ConvertToList<CurrencyModel>(CurrencyBO.Instance.FindByAttribute("ID", currencyCode)).FirstOrDefault();
+                if (currency == null || string.IsNullOrEmpty(currency.ID))
+                    return BadRequest(new { success = false, message = "Select a valid Currency.", errors = new[] { new ValidationErrorDto { Field = "currencyacc", Message = "Select a valid Currency." } } });
+
+                var model = accountTypeId > 0
+                    ? ARAccountTypeBO.Instance.FindByPrimaryKey(accountTypeId) as ARAccountTypeModel
+                    : new ARAccountTypeModel();
+                if (model == null || (accountTypeId > 0 && model.ID != accountTypeId))
+                    return BadRequest(new { success = false, message = "Account type was not found." });
                 List<BusinessDateModel> businessDateModel = PropertyUtils.ConvertToList<BusinessDateModel>(BusinessDateBO.Instance.FindAll());
-                ARAccountTypeModel _Model = new ARAccountTypeModel();
-                _Model.Type = typeacc;
-                _Model.Description = descriptionaccty;
-                _Model.CreditLimit = creditLimit;
-                _Model.StatementMode = statementmode;
-                _Model.ReminderCycle = remindercycle;
-                _Model.DayOfMonth = dayofmonth;
-                _Model.DayOrderThan = dayolderthan;
-
-                if (check == "amount")
+                model.Type = typeacc!.Trim();
+                model.Description = descriptionaccty!.Trim();
+                model.CreditLimit = limit;
+                model.StatementMode = statementmode;
+                model.ReminderCycle = remindercycle;
+                model.DayOfMonth = day;
+                model.DayOrderThan = older;
+                model.Amount = check == "amount" ? charge : 0;
+                model.Percentage = check == "percentage" ? charge : 0;
+                model.CurrencyID = currencyCode;
+                model.IncludePayment = includePayment == "1" || string.Equals(includePayment, "true", StringComparison.OrdinalIgnoreCase);
+                model.UpdatedBy = user;
+                model.UpdatedDate = businessDateModel[0].BusinessDate;
+                if (accountTypeId > 0)
                 {
-                    _Model.Amount = amountorPercentage;
-                    _Model.Percentage = 0;
+                    ARAccountTypeBO.Instance.Update(model);
                 }
                 else
                 {
-                    _Model.Percentage = amountorPercentage;
-                    _Model.Amount = 0;
+                    model.CreatedBy = user;
+                    model.CreatedDate = model.UpdatedDate;
+                    ARAccountTypeBO.Instance.Insert(model);
                 }
-
-                _Model.CurrencyID = currencyacc;
-                _Model.IncludePayment = includePayment == "1" ? true : false;
-
-                if (!string.IsNullOrEmpty(id) && id != "0")
-                {
-                    _Model.UpdatedBy = user;
-                    _Model.UpdatedDate = businessDateModel[0].BusinessDate;
-                    _Model.ID = int.Parse(id);
-                    ARAccountTypeBO.Instance.Update(_Model);
-                }
-                else
-                {
-                    _Model.CreatedBy = user;
-                    _Model.UpdatedBy = user;
-                    _Model.CreatedDate = businessDateModel[0].BusinessDate;
-                    _Model.UpdatedDate = _Model.CreatedDate;
-                    ARAccountTypeBO.Instance.Insert(_Model);
-                }
-
                 return Json(new { success = true, message = "Success" });
             }
             catch (Exception ex)
             {
-                return BadRequest(new { success = false, message = ex.Message });
+                _logger.LogError(ex, "Failed to save AR Account Type.");
+                return StatusCode(500, new { success = false, message = "Unable to save account type. Please try again." });
             }
         }
 
@@ -879,65 +916,66 @@ namespace Cashiering.Controllers
             return Json(new { success = true, data = list });
         }
         [HttpPost]
-        public IActionResult ARAgingLevelsSave(string level1, string level2, string level3, string level4, string level5, string user)
+        public IActionResult ARAgingLevelsSave(string? level1, string? level2, string? level3, string? level4, string? level5, string? user)
         {
+            ProcessTransactions? pt = null;
             try
             {
-                List<BusinessDateModel> businessDateModel = PropertyUtils.ConvertToList<BusinessDateModel>(BusinessDateBO.Instance.FindAll());
-
-                var levels = new List<string> { level1, level2, level3, level4, level5 };
-
-                for (int i = 1; i <= 5; i++)
+                var submitted = new[] { level1, level2, level3, level4, level5 };
+                var levels = new int[5];
+                var errors = new List<ValidationErrorDto>();
+                // Validate the entire set before opening a transaction or changing any level.
+                for (int i = 0; i < submitted.Length; i++)
                 {
-                    string value = levels[i - 1];
+                    if (!int.TryParse(submitted[i]?.Trim(), System.Globalization.NumberStyles.None,
+                            System.Globalization.CultureInfo.InvariantCulture, out levels[i]) || levels[i] <= 0)
+                        errors.Add(new ValidationErrorDto { Field = $"level{i + 1}", Message = $"Level {i + 1} must be a positive whole number (maximum {int.MaxValue})." });
+                    else if (i > 0 && levels[i - 1] > 0 && levels[i] <= levels[i - 1])
+                        errors.Add(new ValidationErrorDto { Field = $"level{i + 1}", Message = $"Level {i + 1} must be greater than Level {i}." });
+                }
+                if (errors.Count > 0 || !ModelState.IsValid)
+                    return BadRequest(new { success = false, message = "Aging levels must be positive whole numbers in strictly increasing order.", errors });
 
-                    // kiểm tra phải là số
-                    if (!int.TryParse(value, out int number))
+                List<BusinessDateModel> businessDateModel = PropertyUtils.ConvertToList<BusinessDateModel>(BusinessDateBO.Instance.FindAll());
+                var businessDate = businessDateModel[0].BusinessDate;
+                pt = new ProcessTransactions();
+                pt.OpenConnection();
+                pt.BeginTransaction();
+                var existing = pt.Select("SELECT Levels FROM ARAgingLevels WITH (UPDLOCK, HOLDLOCK)");
+                for (int i = 0; i < levels.Length; i++)
+                {
+                    var level = (i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    if (existing.AsEnumerable().Any(row => Convert.ToString(row["Levels"]) == level))
                     {
-                        return BadRequest(new { success = false, message = $"Day of Levels{i} must be number" });
-                    }
-                    if (number == 0)
-                    {
-                        return BadRequest(new { success = false, message = $"Day of Levels{i} cannot be 0" });
-                    }
-
-                    // Kiểm tra DB đã có record Levels = i chưa
-                    DataTable dt = TextUtils.Select("SELECT * FROM ARAgingLevels WHERE Levels='" + i + "'");
-
-                    if (dt.Rows.Count > 0)
-                    {
-                        // Update
-                        ARAgingLevelsModel model = (ARAgingLevelsModel)ARAgingLevelsBO.Instance.FindByPrimaryKey(Convert.ToInt32(dt.Rows[0]["ID"].ToString()));
-
-                        model.AgingValue = number;
-                        model.UpdatedDate = businessDateModel[0].BusinessDate; ;
-                        model.UpdatedBy = user;
-
-                        ARAgingLevelsBO.Instance.Update(model);
+                        pt.UpdateAttribute("ARAgingLevels", new[] { "Levels" }, new object[] { level },
+                            new[] { "AgingValue", "UpdatedDate", "UpdatedBy" }, new object[] { levels[i], businessDate, user ?? "" });
                     }
                     else
                     {
-                        // Insert
-                        ARAgingLevelsModel model = new ARAgingLevelsModel
+                        pt.Insert(new ARAgingLevelsModel
                         {
-                            Levels = i.ToString(),
-                            AgingValue = number,
+                            Levels = level,
+                            AgingValue = levels[i],
                             Description = "",
-                            CreatedDate = businessDateModel[0].BusinessDate,
-                            UpdatedDate = businessDateModel[0].BusinessDate,
-                            CreatedBy = user,
-                            UpdatedBy = user
-                        };
-
-                        ARAgingLevelsBO.Instance.Insert(model);
+                            CreatedDate = businessDate,
+                            UpdatedDate = businessDate,
+                            CreatedBy = user ?? "",
+                            UpdatedBy = user ?? ""
+                        });
                     }
                 }
-
+                pt.CommitTransaction();
                 return Json(new { success = true, message = "Save success!" });
             }
             catch (Exception ex)
             {
-                return BadRequest(new { success = false, message = ex.Message });
+                if (pt?.Transaction?.Connection != null) pt.RollBack();
+                _logger.LogError(ex, "Failed to save AR Aging Levels.");
+                return StatusCode(500, new { success = false, message = "Unable to save aging levels. Please try again." });
+            }
+            finally
+            {
+                pt?.CloseConnection();
             }
         }
 

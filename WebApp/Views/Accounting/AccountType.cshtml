@@ -58,17 +58,17 @@
                             <h6 class="fw-bold mb-3 border-bottom pb-2"> Info </h6>
                             <div class="row g-3">
                                 <div class="col-md-4">
-                                    <label class="form-label small fw-bold" for="ar_type_typeacc">Type</label>
-                                    <input type="text" id="ar_type_typeacc" name="typeacc" class="form-control form-control-sm" />
+                                    <label class="form-label small fw-bold" for="ar_type_typeacc">Type <span class="text-danger">*</span></label>
+                                    <input type="text" id="ar_type_typeacc" name="typeacc" required maxlength="100" class="form-control form-control-sm" />
                                 </div>
                                 <div class="col-md-8">
-                                    <label class="form-label small fw-bold" for="ar_type_descriptionaccty">Description</label>
-                                    <input type="text" id="ar_type_descriptionaccty" name="descriptionaccty" class="form-control form-control-sm" />
+                                    <label class="form-label small fw-bold" for="ar_type_descriptionaccty">Description <span class="text-danger">*</span></label>
+                                    <input type="text" id="ar_type_descriptionaccty" name="descriptionaccty" required maxlength="150" class="form-control form-control-sm" />
                                 </div>
                                 <div class="col-md-4">
                                     <label class="form-label small fw-bold">Credit Limit</label>
                                     <div class="input-group input-group-sm">
-                                        <input type="number" id="ar_type_creditLimit" name="creditLimit" class="form-control" />
+                                        <input type="number" id="ar_type_creditLimit" name="creditLimit" min="0" max="9999999999999999.99" step="0.01" class="form-control" />
                                         <select id="ar_type_currencyacc" name="currencyacc" class="form-select w-auto flex-grow-0" style="min-width: 80px;">
                                             @foreach (var item in currencylist)
                                             {
@@ -98,7 +98,7 @@
                             <div class="row g-3 align-items-end">
                                 <div class="col-md-3">
                                     <label class="form-label small fw-bold" for="ar_type_dayofmonth">Day of Month</label>
-                                    <input type="number" id="ar_type_dayofmonth" name="dayofmonth" class="form-control form-control-sm" />
+                                    <input type="number" id="ar_type_dayofmonth" name="dayofmonth" min="0" max="31" step="1" title="0 = not set; otherwise 1 to 31" class="form-control form-control-sm" />
                                 </div>
                                 <div class="col-md-6">
                                     <label class="form-label small fw-bold">Charge Calculation</label>
@@ -111,12 +111,12 @@
                                             <input class="form-check-input mt-0" type="checkbox" id="ar_type_percentage" name="ar_type_includeOptionsTurndown" value="percentage">
                                             <label class="form-check-label small ms-2" for="ar_type_percentage">Percentage</label>
                                         </div>
-                                        <input type="number" id="ar_type_amountorPercentage" name="amountorPercentage" class="form-control form-control-sm ms-auto me-1" style="width: 80px;" />
+                                        <input type="number" id="ar_type_amountorPercentage" name="amountorPercentage" min="0" max="9999999999999999.99" step="0.01" class="form-control form-control-sm ms-auto me-1" style="width: 80px;" />
                                     </div>
                                 </div>
                                 <div class="col-md-3">
                                     <label class="form-label small fw-bold" for="ar_type_dayolderthan">Days Older Than</label>
-                                    <input type="number" id="ar_type_dayolderthan" name="dayolderthan" class="form-control form-control-sm" />
+                                    <input type="number" id="ar_type_dayolderthan" name="dayolderthan" min="0" max="2147483647" step="1" class="form-control form-control-sm" />
                                 </div>
                                 <div class="col-12">
                                     <div class="form-check d-flex align-items-center mt-2">
@@ -161,6 +161,10 @@
             $("#ar_type_btnOkAuto").on("click", () => this.saveData(true));
             $("#ar_type_btnSaveAuto").on("click", () => this.saveData(false));
             $("#ar_type_btnExportExcel").on("click", () => this.exportExcel());
+            $("#ar_type_formContainer").on("submit", e => e.preventDefault());
+            $("input[name='ar_type_includeOptionsTurndown']").on("change", function () {
+                if (this.checked) $("input[name='ar_type_includeOptionsTurndown']").not(this).prop("checked", false);
+            });
         },
 
         reloadData: function () {
@@ -286,6 +290,29 @@
                 return this.value;
             }).get();
 
+            const form = document.getElementById("ar_type_formContainer");
+            form.querySelectorAll("input, select").forEach(input => input.setCustomValidity(""));
+            const type = String($("#ar_type_typeacc").val() || "").trim();
+            const description = String($("#ar_type_descriptionaccty").val() || "").trim();
+            if (!type) document.getElementById("ar_type_typeacc").setCustomValidity("Type is required.");
+            if (!description) document.getElementById("ar_type_descriptionaccty").setCustomValidity("Description is required.");
+            for (const id of ["ar_type_creditLimit", "ar_type_amountorPercentage"]) {
+                const input = document.getElementById(id);
+                const value = input.value.trim();
+                if (value && (!/^\d+(?:\.\d{1,2})?$/.test(value) || value.split(".")[0].replace(/^0+/, "").length > 16))
+                    input.setCustomValidity("Enter a non-negative amount with at most 2 decimal places (maximum 9999999999999999.99).");
+            }
+            for (const id of ["ar_type_dayofmonth", "ar_type_dayolderthan"]) {
+                const input = document.getElementById(id);
+                if (input.value && !/^\d+$/.test(input.value))
+                    input.setCustomValidity("Enter a non-negative whole number.");
+            }
+            const chargeInput = document.getElementById("ar_type_amountorPercentage");
+            chargeInput.max = checks[0] === "percentage" ? "100" : "9999999999999999.99";
+            if (checks.length > 1 || (Number(chargeInput.value) > 0 && checks.length !== 1))
+                chargeInput.setCustomValidity("Select either Amount or Percentage.");
+            if (!form.reportValidity()) return;
+
             let loginName = (localStorage.getItem("Loginname") || "").trim().replace(/^"(.*)"$/, '$1');
 
             $("#ar_type_loading").show();
@@ -293,17 +320,17 @@
                 url: '/Accounting/AccountTypeSave',
                 type: 'POST',
                 data: {
-                    typeacc: $("#ar_type_typeacc").val(),
-                    descriptionaccty: $("#ar_type_descriptionaccty").val(),
-                    creditLimit: $("#ar_type_creditLimit").val(),
+                    typeacc: type,
+                    descriptionaccty: description,
+                    creditLimit: $("#ar_type_creditLimit").val() || "0",
                     currencyacc: $("#ar_type_currencyacc").val(),
                     statementmode: $("#ar_type_statementmode").val(),
                     remindercycle: $("#ar_type_remindercycle").val(),
-                    dayofmonth: $("#ar_type_dayofmonth").val(),
-                    check: checks,
-                    dayolderthan: $("#ar_type_dayolderthan").val(),
-                    amountorPercentage: $("#ar_type_amountorPercentage").val(),
-                    includePayment: $("#ar_type_includeUnallocated").is(":checked"),
+                    dayofmonth: $("#ar_type_dayofmonth").val() || "0",
+                    check: checks[0] || "",
+                    dayolderthan: $("#ar_type_dayolderthan").val() || "0",
+                    amountorPercentage: $("#ar_type_amountorPercentage").val() || "0",
+                    includePayment: $("#ar_type_includeUnallocated").is(":checked") ? "1" : "0",
                     id: $("#ar_type_id").val(),
                     user: loginName
                 },
@@ -323,8 +350,15 @@
                     }
                     $("#ar_type_loading").hide();
                 },
-                error: () => {
-                    alert("Không thể lưu dữ liệu.");
+                error: (xhr) => {
+                    const response = xhr.responseJSON || {};
+                    (response.errors || []).forEach(error => {
+                        const field = error.field || error.Field;
+                        const input = field === "check" ? chargeInput : form.elements.namedItem(field);
+                        if (input && input.setCustomValidity) input.setCustomValidity(error.message || error.Message);
+                    });
+                    form.reportValidity();
+                    showToast("Error", response.message || "Unable to save account type. Please try again.", false);
                     $("#ar_type_loading").hide();
                 }
             });
@@ -355,6 +389,7 @@
 
         clearForm: function () {
             $("#ar_type_formContainer")[0].reset();
+            document.querySelectorAll("#ar_type_formContainer input, #ar_type_formContainer select").forEach(input => input.setCustomValidity(""));
             $("#ar_type_id").val("0");
             $("#ar_type_currencyacc").val("VND");
         },
