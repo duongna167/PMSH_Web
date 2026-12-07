@@ -44,7 +44,7 @@ namespace Security.Controllers
             if (string.IsNullOrWhiteSpace(userName))
                 userName = HttpContext.Session.GetString("LoginName") ?? "";
             var r = _service.Save(ID, codetagnew, namerightnew, descriptionnew, groupnew, isHide, _IsDataRight, userName);
-            return Json(new { success = r.Success, message = r.Message });
+            return Json(new { success = r.Success, message = r.Message, data = r.Data });
         }
 
         [HttpPost]
@@ -80,7 +80,7 @@ namespace Security.Controllers
         {
             var userName = HttpContext.Session.GetString("LoginName") ?? "";
             var r = _service.SaveGroup(id, code, name, description, parentId, isHide, isDataRight, userName);
-            return Json(new { success = r.Success, message = r.Message });
+            return Json(new { success = r.Success, message = r.Message, data = r.Data });
         }
 
         [HttpPost]

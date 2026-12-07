@@ -124,7 +124,7 @@
             this.xrLabel18.Name = "xrLabel18";
             this.xrLabel18.Padding = new DevExpress.XtraPrinting.PaddingInfo(2, 2, 0, 0, 100F);
             this.xrLabel18.SizeF = new System.Drawing.SizeF(120.8333F, 23F);
-            this.xrLabel18.Text = "Receipter (signature)";
+            this.xrLabel18.Text = "Receiver (signature)";
             // 
             // xrLabel17
             // 
@@ -133,7 +133,7 @@
             this.xrLabel17.Name = "xrLabel17";
             this.xrLabel17.Padding = new DevExpress.XtraPrinting.PaddingInfo(2, 2, 0, 0, 100F);
             this.xrLabel17.SizeF = new System.Drawing.SizeF(120.8333F, 23F);
-            this.xrLabel17.Text = "Player (signature)";
+            this.xrLabel17.Text = "Payer (signature)";
             // 
             // xrLabel8
             // 

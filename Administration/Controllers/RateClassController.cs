@@ -161,7 +161,7 @@ namespace Administration.Controllers
                     _Model.CreatedBy = user;
                     _Model.CreatedDate = systemNow;
                     _Model.UpdatedDate = _Model.CreatedDate;
-                    RateClassBO.Instance.Insert(_Model);
+                    _Model.ID = (int)RateClassBO.Instance.Insert(_Model);
                     return Json(new { success = true, message = "Record has been created successfully.", data = new { id = _Model.ID } });
 
                 }

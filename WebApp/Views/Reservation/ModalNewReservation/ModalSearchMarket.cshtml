@@ -55,17 +55,19 @@
     function treeListMarket(data) {
         $("#treeListMarket").dxTreeList({
             dataSource: data,
-            keyExpr: "id", // Khóa duy nhất cho mỗi node
-            parentIdExpr: "parentId", // Trường xác định quan hệ cha-con
+            keyExpr: "key", // "T<id>" = Market Type (cha), "M<id>" = Market (con)
+            parentIdExpr: "parentKey",
+            rootValue: "",
             height: "500px",
+            searchPanel: { visible: true, width: 240, placeholder: "Search..." }, // ô tìm Code / Name
             columns: [
                 {
                     dataField: "code",
-                    caption: "Mã"
+                    caption: "Code"
                 },
                 {
                     dataField: "name",
-                    caption: "Tên"
+                    caption: "Name"
                 }
                 // Thêm các cột khác nếu cần
             ],
@@ -74,17 +76,14 @@
             showBorders: true,
             columnAutoWidth: true,
             onRowDblClick: function (e) {
-                // Kiểm tra nếu node là node con (có parentId)
-                if (e.data.parentId !== null && e.data.parentId !== undefined && e.data.parentId != 0) {
-                    // // Xử lý sự kiện double-click cho node con
-                    // console.log("Đã nhấp đúp vào node con:", e.data);
-                    // // Thêm logic của bạn tại đây, ví dụ: hiển thị thông tin node, mở form, v.v.
-                    // alert("Node con được nhấp đúp: " + e.data.name);
-                    $('#txtMarket').val(e.data.name);
-                    $('#txtMarketID').val(e.data.id);
-
-                    $('#modalMarket').modal('hide');
+                // Chỉ chọn Market (cấp con); Market Type (cấp cha) chỉ để mở/đóng nhóm
+                if (!e.data || e.data.isGroup) {
+                    if (e.data) { e.component.isRowExpanded(e.key) ? e.component.collapseRow(e.key) : e.component.expandRow(e.key); }
+                    return;
                 }
+                $('#txtMarket').val(e.data.code);
+                $('#txtMarketID').val(e.data.id);
+                $('#modalMarket').modal('hide');
             }
         });
     }

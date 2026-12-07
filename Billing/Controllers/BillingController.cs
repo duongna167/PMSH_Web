@@ -2582,9 +2582,14 @@ namespace Billing.Controllers
 
                 return Json(new { columns = columns.Select(c => c.ColumnName), rows });
             }
-            catch (Exception ex)
+            catch (ArgumentException ex)
             {
                 return Json(new { error = ex.Message });
+            }
+            catch (Exception)
+            {
+                // Không trả lỗi SQL ra trình duyệt
+                return Json(new { error = "Search folio failed." });
             }
         }
         #endregion

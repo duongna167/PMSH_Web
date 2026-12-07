@@ -56,10 +56,19 @@
         margin-top: 0rem !important;
         margin-bottom: 0rem !important;
     }
+    #modalGroup .modal-content {
+        max-height: calc(100dvh - 2rem);
+        overflow: hidden;
+    }
+
+    #modalGroup > .modal-dialog > .modal-content > .modal-body {
+        min-height: 0;
+        overflow-y: auto;
+    }
 </style>
 <div class="modal fade profile-modal" id="modalGroup" tabindex="-1" data-bs-backdrop="static" aria-labelledby="modalProfileGroupLabel"
      aria-hidden="true">
-    <div class="modal-dialog modal-xl modal-dialog-centered">
+    <div class="modal-dialog modal-xl modal-dialog-centered profile-dialog">
         <div class="modal-content">
             <div class="modal-header">
                 <h5 class="modal-title">Profile - Group</h5>
@@ -158,10 +167,10 @@
                                         <div class="col-md-6 mui-card">
                                             <hr class="my-2">
                                             <div class="row mb-1 align-items-center">
-                                                <label class="col-sm-2 col-form-label text-end">Search Name</label>
+                                                <label class="col-sm-4 col-form-label text-end text-nowrap">Search Name</label>
                                                 <div class="col-sm-4">
                                                     <input type="text" id="gro_search_name" name="gro_search_name" class="form-control form-control-sm"
-                                                           placeholder="Enter user name" />
+                                                           placeholder="Enter group name" />
                                                 </div>
                                             </div>
                                             <div id="pro_groupGrid" class="gridContainer"></div>
@@ -186,12 +195,7 @@
                                                     <select id="gro_txtCurrency" name="gro_txtCurrency" class="tomselect-custom" data-placeholder="Please select Currency"></select>
                                                 </div>
                                             </div>
-                                            <div class="row align-items-center mb-1">
-                                                <label class="col-sm-4 col-form-label text-sm-end">Account Type</label>
-                                                <div class="col-sm-6">
-                                                    <select id="gro_txtAccountType" name="gro_txtAccountType" class="tomselect-custom"></select>
-                                                </div>
-                                            </div>
+
                                             <div class="row align-items-center mb-1">
                                                 <label class="col-sm-4 col-form-label text-sm-end">VIP</label>
                                                 <div class="col-sm-6">
@@ -349,7 +353,8 @@
             ];
 
             self.cityCountry = bindCitySelectToCountry("#gro_txtCountry", "#gro_txtCity");
-            Promise.all(loadTasks);
+            this.tomSelectsReady = Promise.all(loadTasks);
+            return this.tomSelectsReady;
         },
 
         getFormData: function () {
@@ -431,7 +436,12 @@
             $("#gro_txtCode").focus();
         },
 
-        saveProfile: function () {
+        saveProfile: async function () {
+            const lookups = await this.tomSelectsReady;
+            if (lookups?.some(result => result?.success === false)) {
+                showToast("Error", "Cannot save until the profile lists have loaded. Please reopen the profile.", false);
+                return;
+            }
             const self = this;
             const wasNew = !(parseInt($("#gro_id").val(), 10) > 0);
             const data = this.getFormData();
@@ -472,9 +482,10 @@
             });
         },
 
-        fillForm: function (data) {
+        fillForm: async function (data) {
 
             if (!data) return;
+            await this.tomSelectsReady;
 
             const setTS = (id, value) => {
                 const ts = getTomSelect(id);
@@ -509,7 +520,7 @@
 
             setTS("#gro_txtCurrency", data.currencyID);
 
-            setTS("#gro_txtVIP", data.vipID);
+            setTS("#gro_txtVIP", data.vipid ?? data.vipID);
 
             $("#gro_txtVIPReason").val(data.vipReason || "");
 

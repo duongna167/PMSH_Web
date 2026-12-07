@@ -5,6 +5,13 @@
    Layout: ERP-style dense filter (right-aligned labels, nested rows)
    Keep: DevExtreme AspNet store, remote ops, Excel export, TomSelect validation sync
    ========================================= *@
+<style>
+    #transArL_modalNew .modal-body,
+    #transArL_modalEdit .modal-body {
+        padding-block: 0.75rem 2rem !important;
+    }
+</style>
+
 <!-- =========================
      MAIN MODAL (modal-xl)
      ========================= -->
@@ -102,6 +109,7 @@
 
             <div class="modal-body">
                 <div class="search-filter">
+                    <button type="button" class="mui-button mui-button-save" data-save-close-for="transArL_btnSaveNew">OK</button>
                     <button type="button" id="transArL_btnSaveNew" class="mui-button mui-button-save">Save</button>
                     <button type="button" id="transArL_btnRefreshNew" class="mui-button mui-button-close">Refresh</button>
                     <button type="button" id="transArL_btnCloseNew" class="mui-button mui-button-close" data-bs-dismiss="modal">Close</button>
@@ -172,6 +180,7 @@
             </div>
             <div class="modal-body">
                 <div class="search-filter">
+                    <button type="button" class="mui-button mui-button-save" data-save-close-for="transArL_btnSaveEdit">OK</button>
                     <button type="button" id="transArL_btnSaveEdit" class="mui-button mui-button-save">Save</button>
                     <button type="button" id="transArL_btnRefreshEdit" class="mui-button mui-button-close">Refresh</button>
                     <button type="button" id="transArL_btnCloseEdit" class="mui-button mui-button-close" data-bs-dismiss="modal">Close</button>
@@ -388,6 +397,7 @@
                 remoteOperations: { filtering: true, sorting: true, paging: true, grouping: true },
 
                 showBorders: true,
+                onRowDblClick: function (e) { pmshEditGridRow(e, "#transArL_btnEdit"); },
                 selection: { mode: "single" },
 
                 paging: { pageSize: 20 },
@@ -460,7 +470,7 @@
             bootstrap.Modal.getOrCreateInstance(document.querySelector(SEL.modalEdit)).show();
         }
 
-        function saveNew() {
+        function saveNew(closeAfterSave) {
             showLoading(true);
 
             const selectedArticles = _tomSelected[SEL.articleCodeSelect]?.items || [];
@@ -471,7 +481,7 @@
                 SelectedTransactions: selectedTransactions
             };
 
-            $.ajax({
+            return $.ajax({
                 url: "/Administration/Transaction/InsertTAL",
                 type: "POST",
                 contentType: "application/json",
@@ -481,8 +491,9 @@
                     showLoading(false);
 
                     if (response && response.success) {
-                        clearNewModal();
-                        bootstrap.Modal.getOrCreateInstance(document.querySelector(SEL.modalNew)).hide();
+                        if (closeAfterSave) {
+                            bootstrap.Modal.getOrCreateInstance(document.querySelector(SEL.modalNew)).hide();
+                        }
                         refreshGrid();
                     } else {
                         if (response && Array.isArray(response.errors) && typeof applyValidationErrors === "function") {
@@ -516,7 +527,7 @@
             clearEditModal();
         }
 
-        function saveEdit() {
+        function saveEdit(closeAfterSave) {
             showLoading(true);
 
             const data = {
@@ -525,7 +536,7 @@
                 ArticleEdit: ($(SEL.articleEdit).val() || "").trim()
             };
 
-            $.ajax({
+            return $.ajax({
                 url: "/Administration/Transaction/UpdateTAL",
                 type: "POST",
                 contentType: "application/json",
@@ -535,7 +546,9 @@
                     showLoading(false);
 
                     if (response && response.success) {
-                        bootstrap.Modal.getOrCreateInstance(document.querySelector(SEL.modalEdit)).hide();
+                        if (closeAfterSave) {
+                            bootstrap.Modal.getOrCreateInstance(document.querySelector(SEL.modalEdit)).hide();
+                        }
                         refreshGrid();
                     } else {
                         if (Array.isArray(response?.errors) && typeof applyValidationErrors === "function") {
@@ -644,10 +657,10 @@
                 .off("click.transArL", SEL.btnDelete).on("click.transArL", SEL.btnDelete, deleteNotImplemented)
                 .off("click.transArL", SEL.btnExportExcel).on("click.transArL", SEL.btnExportExcel, exportExcel)
 
-                .off("click.transArL", SEL.btnSaveNew).on("click.transArL", SEL.btnSaveNew, saveNew)
                 .off("click.transArL", SEL.btnRefreshNew).on("click.transArL", SEL.btnRefreshNew, refreshNewModal)
-                .off("click.transArL", SEL.btnRefreshEdit).on("click.transArL", SEL.btnRefreshEdit, refreshEditModal)
-                .off("click.transArL", SEL.btnSaveEdit).on("click.transArL", SEL.btnSaveEdit, saveEdit);
+                .off("click.transArL", SEL.btnRefreshEdit).on("click.transArL", SEL.btnRefreshEdit, refreshEditModal);
+            FormModal.bindSave("transArL_btnSaveNew", saveNew);
+            FormModal.bindSave("transArL_btnSaveEdit", saveEdit);
 
             // blur main when child modals open
             $(SEL.modalNew)
@@ -660,7 +673,8 @@
             $(SEL.modalEdit)
                 .off("shown.bs.modal.transArL").on("shown.bs.modal.transArL", function () {  })
                 .off("hidden.bs.modal.transArL").on("hidden.bs.modal.transArL", function () {
-                    if (typeof applyValidationErrors === "function") applyValidationErrors([], SEL.modalEdit);
+                    clearEditModal();
+                    $(SEL.ID).val("");
                     showLoading(false);
                 });
 

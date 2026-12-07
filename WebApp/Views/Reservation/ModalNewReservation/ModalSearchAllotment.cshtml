@@ -1,7 +1,20 @@
 ﻿<!-- Modal search allotment-->
-<div class="modal fade modal-xl" id="modalAllotment" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1"
+<style>
+    /* Khung 4:3 (rộng 960 x cao ~720), nằm giữa màn hình; lưới nằm gọn trong khung */
+    #modalAllotment .modal-dialog { max-width: 960px; width: calc(100% - 32px); }
+    #modalAllotment .modal-dialog.modal-dialog-centered { margin: 1.75rem auto; min-height: calc(100% - 3.5rem); }
+    #modalAllotment .modal-body { padding: 10px 14px 14px; }
+    #modalAllotment .alm-grids { display: grid; grid-template-columns: 1.25fr 1fr; gap: 10px; margin-top: 8px; }
+    #modalAllotment .alm-grids > .mui-card { min-width: 0; height: 470px; padding: 6px; overflow: hidden; }
+    #modalAllotment .alm-grids .dx-datagrid { height: 100%; }
+    #gridContainerSearchAllotment, #gridContainerSearchAllotmentDetail { height: 100%; }
+    /* Nút chọn Profile không bị kéo dài theo chiều cao dòng; nhãn không xuống dòng */
+    #modalAllotment #allotmentSearchForm .btn-search-icon { flex: 0 0 auto; align-self: center; height: 26px; }
+    #modalAllotment #allotmentSearchForm .col-form-label { white-space: nowrap; }
+</style>
+<div class="modal fade" id="modalAllotment" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1"
     aria-labelledby="staticBackdropLabel" aria-hidden="true">
-    <div class="modal-dialog">
+    <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
 
             <div class="modal-header">
@@ -63,7 +76,7 @@
                                 <label class="col-12 col-md-4 col-form-label text-md-end">
                                     Profile
                                 </label>
-                                <div class="col-12 col-md-8 d-flex gap-1">
+                                <div class="col-12 col-md-8 d-flex align-items-center gap-1">
                                     <input type="hidden" class="form-control clearable" id="IDprofileAllotmentSearch">
                                     <input type="text" class="form-control clearable" id="profileAllotmentSearch">
                                     <button type="button" onclick="openModalSearchProfileInAllotment()"
@@ -94,7 +107,7 @@
                                     Default
                                 </label>
                                 <div class="col-12 col-md-5 d-flex align-items-center">
-                                    <input class="clearable" type="checkbox" name="default" value="1">
+                                    <input class="clearable" type="checkbox" id="defaultAllotmentSearch" name="default" value="1">
                                 </div>
                             </div>
                         </div>
@@ -102,18 +115,18 @@
                     </div>
                 </div>
 
-            </div>
-            <div id="loadingSpinnerAllotment" style="display: none; text-align: center; padding: 20px;">
-                <div class="spinner-border text-primary" role="status">
-                    <span class="visually-hidden">Loading...</span>
+                <div id="loadingSpinnerAllotment" style="display: none; text-align: center; padding: 20px;">
+                    <div class="spinner-border text-primary" role="status">
+                        <span class="visually-hidden">Loading...</span>
+                    </div>
                 </div>
-            </div>
-            <div class="row mt-1">
-                <div class="mui-card col-md-6 gridContainer">
-                    <div id="gridContainerSearchAllotment" class="mt-2 "></div>
-                </div>
-                <div class="mui-card col-md-6 gridContainer" id="SearchAllotmentDetail_wrapper">
-                    <div id="gridContainerSearchAllotmentDetail" class="mt-2 "></div>
+                <div class="alm-grids">
+                    <div class="mui-card gridContainer">
+                        <div id="gridContainerSearchAllotment"></div>
+                    </div>
+                    <div class="mui-card gridContainer" id="SearchAllotmentDetail_wrapper">
+                        <div id="gridContainerSearchAllotmentDetail"></div>
+                    </div>
                 </div>
             </div>
         </div>
@@ -154,7 +167,7 @@
         $("#modalAllotment .mui-card").hide();
         $("#loadingSpinnerAllotment").show();
 
-        var check = $('#default').is(':checked') ? 1 : '';
+        var check = $('#defaultAllotmentSearch').is(':checked') ? 1 : '';
 
         $.ajax({
             url: '/Reservation/GetAllotmentSearch',
@@ -196,11 +209,11 @@
 
 
                 { dataField: "ID", caption: "ID", width: columnWidth - 80, visible: false },
-                { dataField: "code", caption: "All.Code", width: columnWidth - 80 },
-                { dataField: "allotmentName", caption: "All. Name", width: columnWidth * 2 },
-                { dataField: "accountName", caption: "Profile", width: columnWidth },
-                { dataField: "market", caption: "Market", width: columnWidth },
-                { dataField: "allotmentType", caption: "All. Type", width: columnWidth },
+                { dataField: "code", caption: "All.Code", width: 80 },
+                { dataField: "allotmentName", caption: "All. Name", width: 190 },
+                { dataField: "accountName", caption: "Profile", width: 150 },
+                { dataField: "market", caption: "Market", width: 90 },
+                { dataField: "allotmentType", caption: "All. Type", width: 90 },
 
             ],
             paging: { pageSize: 15 },
@@ -233,15 +246,47 @@
                 $('#marketAllotmentSearch').val(e.data.marketID)
                 $('#allotmentTypeSearch').val(e.data.allotmentTypeID)
                 $('#profileAllotmentSearch').val(e.data.profileID)
-                $('#txtName').val(e.data.profile)
-                $('#txtID').val(e.data.profileID)
+                // Như WinForm btnAllotment_Click: không ghi đè tên khách; Market chỉ điền khi đang trống;
+                // Profile của allotment → ô Agent (Type 1) hoặc Company (Type 2), hỏi đổi Reservation Holder
+                applyAllotmentToReservation(e.data.id);
 
             }
         });
     }
 
+    function applyAllotmentToReservation(allotmentID) {
+        $.get('/Reservation/GetAllotmentPickInfo', { allotmentID: allotmentID }, async function (r) {
+            if (!r || r.code != 0) return;
+            if (r.marketID > 0 && !($('#txtMarket').val() || '').trim()) {
+                $('#txtMarket').val(r.marketCode);
+                $('#txtMarketID').val(r.marketID);
+            }
+            if (!(r.profileID > 0) || (r.profileType !== 1 && r.profileType !== 2)) return;
+            const agentID = Number($('#txtAgentID').val()) || 0, companyID = Number($('#txtCompanyID').val()) || 0;
+            const current = companyID > 0 ? companyID : agentID;
+            if (current !== r.profileID) {
+                const ask = await Swal.fire({
+                    text: 'Do you want to change Reservation Holder?', icon: 'question',
+                    showCancelButton: true, confirmButtonText: 'Yes', cancelButtonText: 'No', allowOutsideClick: false
+                });
+                if (!ask.isConfirmed) return;
+            }
+            if (r.profileType === 1) {
+                $('#txtCompany').val(''); $('#txtCompanyID').val('0');
+                $('#txtAgent').val(r.account); $('#txtAgentID').val(r.profileID);
+            } else {
+                $('#txtAgent').val(''); $('#txtAgentID').val('0');
+                $('#txtCompany').val(r.account); $('#txtCompanyID').val(r.profileID);
+            }
+            // Chưa có khách và ô tên trống → "Tên agent/company, TA"
+            if ((Number($('#txtID').val()) || 0) === 0 && !($('#txtName').val() || '').trim()) {
+                $('#txtName').val(r.account + ', TA').trigger('focus');
+            }
+        });
+    }
+
     function getAllotmentDetail(id) {
-        var check = $('#default').is(':checked') ? 1 : '';
+        var check = $('#defaultAllotmentSearch').is(':checked') ? 1 : '';
         $.ajax({
             url: '/Reservation/GetAllotmentSearchDetail',
             type: 'get',

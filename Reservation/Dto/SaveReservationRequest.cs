@@ -91,6 +91,11 @@ namespace Reservation.Dto
         public string? WalkIn { get; set; }
         public string? PrintRate { get; set; }
         public string? NoPost { get; set; }
+        // Cờ Video C/Out, Confirmation, CRS No, Promotion (trước đây server gán cứng / bỏ qua)
+        public string? VideoCheckOut { get; set; }
+        public string? Confirmation { get; set; }
+        public string? CrsNo { get; set; }
+        public string? PromotionId { get; set; }
 
         [FromForm(Name = "perrsonInCharge")]
         public string? PerrsonInCharge { get; set; }

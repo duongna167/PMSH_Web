@@ -9,6 +9,7 @@
             <div class="modal-body">
                 <form id="cfC_form">
                     <div class="search-filter">
+                        <button type="button" class="mui-button mui-button-save" data-save-close-for="cfC_btnSave">OK</button>
                         <button type="button" id="cfC_btnSave" class="mui-button mui-button-save">Save</button>
                         <button type="button" class="mui-button mui-button-save" data-bs-dismiss="modal" aria-label="Close">Close</button>
                     </div>
@@ -207,7 +208,7 @@
 
         function bindEvents() {
             // Delegated binding helps when this partial is injected multiple times
-            $(document).off("click.cfC", selectors.btnSave).on("click.cfC", selectors.btnSave, saveConfirmationConfig);
+            FormModal.bindSave("cfC_btnSave", saveConfirmationConfig);
 
             $(document)
                 .off("input.cfC change.cfC", `${selectors.form} input, ${selectors.form} select, ${selectors.form} textarea`)
@@ -273,7 +274,7 @@
             applyValidationErrors([], selectors.form);
         }
 
-        function saveConfirmationConfig() {
+        function saveConfirmationConfig(closeAfterSave) {
             if (saveInFlight) return;
             saveInFlight = true;
             $(selectors.loading).show();
@@ -294,7 +295,7 @@
                 updatedBy: loginName
             };
 
-            $.ajax({
+            return $.ajax({
                 url: "/Administration/ConfirmationConfigSave",
                 type: "POST",
                 contentType: "application/json",
@@ -306,7 +307,8 @@
                 },
                 success: function (res) {
                     if (res.success) {
-                        loadConfirmationConfig();
+                        if (closeAfterSave) $(selectors.mainModal).modal("hide");
+                        else loadConfirmationConfig();
                         return;
                     }
 

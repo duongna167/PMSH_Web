@@ -54,6 +54,15 @@
         margin: 0;
     }
 
+    #pak_modalMain .pak-save-action:disabled {
+        color: #606a75;
+        background-color: #f1f3f5;
+        border-color: #c3cbd3;
+        opacity: 1;
+        box-shadow: none;
+        transform: none;
+        cursor: default;
+    }
 </style>
 
 <!-- MAIN MODAL (XL) -->
@@ -72,14 +81,13 @@
                     <button id="pak_btnSearch" type="button" class="mui-button mui-button-search">Search</button>
                     <button id="pak_btnNew" type="button" class="mui-button mui-button-new">New</button>
                     <button id="pak_btnEdit" type="button" class="mui-button mui-button-edit">Edit</button>
-
-                    <button id="pak_btnSaveHeader" type="button" class="mui-button mui-button-export">Save</button>
                     <button id="pak_btnDeleteHeader" type="button" class="mui-button button-report-delete">Delete</button>
-
-                    <button id="pak_btnRefreshDetail" type="button" class="mui-button mui-button-clear">Refresh</button>
-                    <button id="pak_btnSaveDetail" type="button" class="mui-button mui-button-new">Save</button>
-                    <button id="pak_btnDeleteDetail" type="button" class="mui-button button-report-delete">Delete</button>
-
+                    <button id="pak_btnRefreshDetail" type="button" class="mui-button mui-button-clear" style="display:none">Refresh</button>
+                    <button id="pak_btnDeleteDetail" type="button" class="mui-button button-report-delete" style="display:none">Delete</button>
+                    <button type="button" class="pak-save-action mui-button mui-button-export" data-save-close-for="pak_btnSaveHeader" disabled>OK</button>
+                    <button type="button" class="pak-save-action mui-button mui-button-new" data-save-close-for="pak_btnSaveDetail" style="display:none" disabled>OK</button>
+                    <button id="pak_btnSaveHeader" type="button" class="pak-save-action mui-button mui-button-export" disabled>Save</button>
+                    <button id="pak_btnSaveDetail" type="button" class="pak-save-action mui-button mui-button-new" disabled style="display:none">Save</button>
                     <button id="pak_btnClose" type="button" class="mui-button mui-button-new ms-auto">Close</button>
                 </div>
 
@@ -188,7 +196,7 @@
                                             Active
                                         </label>
                                         <div class="col-md-10">
-                                            <div class="form-check form-check-inline">
+                                            <div class="form-check form-check-inline align-items-center gap-1 p-0 m-0">
                                                 <input type="checkbox" id="pak_chkActive" name="pak_chkActive" checked>
                                                 <label class="form-check-label" for="pak_chkActive">Active</label>
                                             </div>
@@ -201,11 +209,11 @@
                                     <div class="row g-2">
                                         <div class="col-12 col-md-6 border p-2 rounded">
                                             <div class="small fw-bold mb-1">Default Display</div>
-                                            <div class="form-check">
+                                            <div class="form-check align-items-center gap-1">
                                                 <input type="radio" name="pak_attr" value="1" id="pak_chkIncludedInRate" checked>
                                                 <label class="form-check-label" for="pak_chkIncludedInRate">Included In Rate</label>
                                             </div>
-                                            <div class="form-check">
+                                            <div class="form-check align-items-center gap-1">
                                                 <input type="radio" name="pak_attr" value="0" id="pak_chkRateSeparateLine">
                                                 <label class="form-check-label" for="pak_chkRateSeparateLine">Add Rate Separate Line</label>
                                             </div>
@@ -214,15 +222,15 @@
 
                                         <div class="col-12 col-md-6 border p-2 rounded">
                                             <div class="small fw-bold mb-1">Meal Info</div>
-                                            <div class="form-check">
+                                            <div class="form-check align-items-center gap-1">
                                                 <input type="checkbox" id="pak_breakfast" name="pak_breakfast" checked>
                                                 <label class="form-check-label" for="pak_breakfast">Breakfast</label>
                                             </div>
-                                            <div class="form-check">
+                                            <div class="form-check align-items-center gap-1">
                                                 <input type="checkbox" id="pak_lunch" name="pak_lunch" checked>
                                                 <label class="form-check-label" for="pak_lunch">Lunch</label>
                                             </div>
-                                            <div class="form-check">
+                                            <div class="form-check align-items-center gap-1">
                                                 <input type="checkbox" id="pak_dinner" name="pak_dinner" checked>
                                                 <label class="form-check-label" for="pak_dinner">Dinner</label>
                                             </div>
@@ -513,6 +521,8 @@
         let searchModal = null;
         let tabsInstance = null;
         let detailGridInstance = null;
+        let searchRowTimer;
+        let packageLoadRequest = 0;
 
         let selectedDetailRow = null;
 
@@ -596,16 +606,25 @@
             });
             
             $(sel.modalSearch).off("hidden.bs.modal.pak").on("hidden.bs.modal.pak", function () {
+                clearTimeout(searchRowTimer);
                 $('#pak_modalMain .modal-content').removeClass('modal-blur');
 
             });
 
-            // search table row click
-            $(document).off("click.pak", `${sel.searchTableBody} tr`).on("click.pak", `${sel.searchTableBody} tr`, function () {
-                const id = parseInt($(this).attr("data-id")) || 0;
-                if (!id) return;
-                selectPackage(id);
-            });
+            const searchRows = `${sel.searchTableBody} tr[data-id]`;
+            $(document).off("click.pak dblclick.pak", searchRows)
+                .on("click.pak dblclick.pak", searchRows, function (event) {
+                    const id = Number(this.dataset.id);
+                    if (!id) return;
+
+                    clearTimeout(searchRowTimer);
+                    if (event.type === "dblclick") {
+                        selectPackage(id, true);
+                    } else {
+                        // Give the second click time to arrive before the single click closes search.
+                        searchRowTimer = setTimeout(() => selectPackage(id), 500);
+                    }
+                });
 
             // search filter
             $(document).off("input.pak", sel.searchInput).on("input.pak", sel.searchInput, function () {
@@ -619,6 +638,9 @@
 
         function cleanup() {
             $(document).off(".pak");
+            clearTimeout(searchRowTimer);
+            packageLoadRequest++;
+            showLoading(false);
             try { if (detailGridInstance) detailGridInstance.dispose(); } catch { }
             detailGridInstance = null;
             selectedDetailRow = null;
@@ -663,11 +685,11 @@
                 pakClearPackageHeaderFieldErrorIfResolved();
 
                 $(sel.btnNew).hide();
-                $(sel.btnSaveHeader).hide();
+                $(sel.btnSaveHeader).add('[data-save-close-for="pak_btnSaveHeader"]').hide();
                 $(sel.btnDeleteHeader).hide();
 
                 $(sel.btnRefreshDetail).show();
-                $(sel.btnSaveDetail).show();
+                $(sel.btnSaveDetail).add('[data-save-close-for="pak_btnSaveDetail"]').show();
                 $(sel.btnDeleteDetail).show();
 
                 setTimeout(function () {
@@ -675,17 +697,19 @@
                 }, 0);
             } else {
                 $(sel.btnNew).show();
-                $(sel.btnSaveHeader).show();
+                $(sel.btnSaveHeader).add('[data-save-close-for="pak_btnSaveHeader"]').show();
                 $(sel.btnDeleteHeader).show();
 
                 $(sel.btnRefreshDetail).hide();
-                $(sel.btnSaveDetail).hide();
+                $(sel.btnSaveDetail).add('[data-save-close-for="pak_btnSaveDetail"]').hide();
                 $(sel.btnDeleteDetail).hide();
             }
         }
 
         // ---------- Readonly ----------
         function setFormsReadOnly(readOnly) {
+            $(sel.modalMain).find(".pak-save-action").prop("disabled", readOnly);
+
             // Không disable hidden (pak_ID, pak_packageID, …) — tránh mất/khó đọc PackageID khi Save Detail
             $(sel.modalMain)
                 .find("input:not([type='hidden']), textarea, select")
@@ -782,17 +806,13 @@
                 setFormsReadOnly(!nowDisabled); // if disabled -> enable, else disable
             });
 
-            $(document).off("click.pak", sel.btnSaveHeader).on("click.pak", sel.btnSaveHeader, function () {
-                saveHeader();
-            });
+            FormModal.bindSave("pak_btnSaveHeader", saveHeader);
 
             $(document).off("click.pak", sel.btnDeleteHeader).on("click.pak", sel.btnDeleteHeader, function () {
                 deleteHeader();
             });
 
-            $(document).off("click.pak", sel.btnSaveDetail).on("click.pak", sel.btnSaveDetail, function () {
-                saveDetail();
-            });
+            FormModal.bindSave("pak_btnSaveDetail", saveDetail);
 
             $(document).off("click.pak", sel.btnRefreshDetail).on("click.pak", sel.btnRefreshDetail, function () {
                 clearDetailOnly();
@@ -881,8 +901,10 @@
                     { dataField: "postingDay", caption: "Posting Day", width: 80 }
                 ],
                 onRowDblClick: function (e) {
-                    selectedDetailRow = e.data || null;
-                    if (selectedDetailRow) fillDetailForm(selectedDetailRow);
+                    if (e.rowType !== "data" || !e.data) return;
+                    selectedDetailRow = e.data;
+                    fillDetailForm(selectedDetailRow);
+                    pmshEditGridRow(e, sel.btnEdit);
                 },
                 noDataText: "No records to display"
             }).dxDataGrid("instance");
@@ -911,7 +933,8 @@
         }
 
         // ---------- API: select package ----------
-        async function selectPackage(id) {
+        async function selectPackage(id, editAfterLoad = false) {
+            const request = ++packageLoadRequest;
             try {
                 showLoading(true);
 
@@ -920,6 +943,7 @@
                     method: "GET",
                     data: { id }
                 });
+                if (request !== packageLoadRequest) return;
 
                 if (!resPackage?.success) {
                     showToast("Error", resPackage?.message || "Failed to load package.", false);
@@ -957,6 +981,7 @@
                     method: "GET",
                     data: { id }
                 });
+                if (request !== packageLoadRequest) return;
 
                 if (!resDetail?.success) {
                     showToast("Error", resDetail?.message || "Failed to load package detail.", false);
@@ -969,11 +994,13 @@
                 }, 0);
 
                 searchModal.hide();
+                if (editAfterLoad) $(sel.btnEdit).filter(":visible").get(0)?.click();
             } catch (err) {
+                if (request !== packageLoadRequest) return;
                 console.error(err);
                 showToast("Error", "Failed to load data.", false);
             } finally {
-                showLoading(false);
+                if (request === packageLoadRequest) showLoading(false);
             }
         }
 
@@ -1089,18 +1116,23 @@
         }
 
         // ---------- Save/Delete ----------
-        function saveHeader() {
+        function saveHeader(closeAfterSave) {
             showLoading(true);
 
             const payload = getHeaderPayload();
 
-            $.ajax({
+            return $.ajax({
                 url: "/Administration/RateCode/SavePackage",
                 type: "POST",
                 contentType: "application/json",
                 data: JSON.stringify(payload),
                 success: function (res) {
                     if (res?.success) {
+                        if (closeAfterSave) {
+                            clearAll();
+                            mainModal.hide();
+                            return;
+                        }
                         const id = res.data?.id;
                         if (id) {
                             selectPackage(id).catch(function () { }).finally(function () { showLoading(false); });
@@ -1139,6 +1171,7 @@
                     if (res?.success) {
                         showToast("Success", res.message, true);
                         clearAll();
+                        setFormsReadOnly(true);
                     } else {
                         showToast("Error", res?.message || "Delete failed.", false);
                     }
@@ -1152,7 +1185,7 @@
             });
         }
 
-        function saveDetail() {
+        function saveDetail(closeAfterSave) {
             pakResolvePackageId();
             const pid = pakResolvePackageId();
             if (!pid) {
@@ -1172,7 +1205,7 @@
 
             const payload = getDetailPayload();
 
-            $.ajax({
+            return $.ajax({
                 url: "/Administration/RateCode/SaveDetailPackage",
                 type: "POST",
                 contentType: "application/json",
@@ -1180,6 +1213,12 @@
                 success: function (res) {
                     if (res?.success) {
                         applyValidationErrors(res?.errors || [], "#pak_detailForm");
+                        if (closeAfterSave) {
+                            clearAll();
+                            mainModal.hide();
+                            return;
+                        }
+                        FormModal.keepSavedRecord(sel.packageDetailID, res.data?.id);
                         const pkgId = parseInt($(sel.packageID).val(), 10) || 0;
                         if (pkgId) {
                             selectPackage(pkgId).catch(function () { }).finally(function () { showLoading(false); });

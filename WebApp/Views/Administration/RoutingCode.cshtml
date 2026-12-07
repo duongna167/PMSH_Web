@@ -9,6 +9,17 @@
    - Keep existing endpoints + payload shapes
    ========================================= *@
 
+<style>
+    @@media (min-width: 769px) {
+        #rouC_modalMain .modal-md-4by3 {
+            max-width: 840px;
+        }
+        #rouC_modalMain .modal-content {
+            aspect-ratio: 16 / 10;
+        }
+    }
+</style>
+
 <!-- =========================
      MAIN MODAL (modal-xl)
      ========================= -->
@@ -55,6 +66,7 @@
             <div class="modal-body">
 
                 <div class="search-filter">
+                    <button type="button" class="mui-button mui-button-search" data-save-close-for="rouC_btnSaveEdit">OK</button>
                     <button id="rouC_btnSaveEdit" type="button" class="mui-button mui-button-search">Save</button>
                     <button id="rouC_btnEditClose" type="button" class="mui-button mui-button-clear"
                             data-bs-dismiss="modal">Close</button>
@@ -206,6 +218,7 @@
                 showBorders: true,
                 width: "100%",
 
+                onRowDblClick: function (e) { pmshEditGridRow(e, "#rouC_btnEdit"); },
                 selection: { mode: "single" },
 
                 paging: { pageSize: 20 },
@@ -316,21 +329,25 @@
             });        
         }
 
-        function saveEdit() {
+        function saveEdit(closeAfterSave) {
             let data = {
                 id: $("#rouC_id").val(),
                 code: $("#rouC_codeAdd").val(),
                 description: $("#rouC_descriptionAdd").val(),
                 transactionCodes: $("#rouC_transactionCodeIDAdd").val()
             };
-            $.ajax({
+            return $.ajax({
                 url: '/Administration/RoutingCode/UpsertRoutingCode',
                 type: 'POST',
                 data: JSON.stringify(data),
                 contentType: "application/json",
                 success: function (data) {
                     if (data.success == true) {
-                        closeModalNew();
+                        if (closeAfterSave) {
+                            closeModalNew();
+                        } else {
+                            FormModal.keepSavedRecord("#rouC_id", data.id ?? data.data?.id);
+                        }
                         searchMain();
                     } else {
                         showToast('Error', data.message, false);
@@ -351,12 +368,12 @@
             if (_bound) return;
             _bound = true;
             initTomSelect("#rouC_transactionCodeIDAdd")
+            FormModal.bindSave("rouC_btnSaveEdit", saveEdit);
             $(document)
                 .off("click.rouC", SEL.btnView).on("click.rouC", SEL.btnView, searchMain)
                 .off("click.rouC", SEL.btnNew).on("click.rouC", SEL.btnNew, openNew)
                 .off("click.rouC", SEL.btnEdit).on("click.rouC", SEL.btnEdit, openEdit)
-                .off("click.rouC", SEL.btnDelete).on("click.rouC", SEL.btnDelete, deleteSelected)
-                .off("click.rouC", SEL.btnSaveEdit).on("click.rouC", SEL.btnSaveEdit, saveEdit);
+                .off("click.rouC", SEL.btnDelete).on("click.rouC", SEL.btnDelete, deleteSelected);
 
             // blur main when edit opens
             $(SEL.modalEdit)

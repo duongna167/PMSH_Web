@@ -98,7 +98,7 @@ namespace Reservation.Services.Implements
             //   đều đã thành status 3
             // - thì master row (ReservationNo == "0") cũng đổi sang status 3
             UpdateMasterStatusIfAllGuestsCancelled(currentRsv.ConfirmationNo);
-            return ProcessResult.Ok("Cancel Resserrvation successffully.");
+            return ProcessResult.Ok("Cancel Reservation successfully.");
         }
 
         public ProcessResult ProcessCheckedInReinstates(ProcessTransactions pt, ReservationModel rsv, int userId, string userName, bool changeRoomToDirty)

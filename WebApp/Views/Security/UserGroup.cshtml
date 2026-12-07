@@ -113,6 +113,7 @@
             <div class="modal-body mb-2">
 
                 <div class="search-filter">
+                    <button type="button" class="mui-button mui-button-save" data-save-close-for="usGr_btnSave">OK</button>
                     <button type="button" id="usGr_btnSave" class="mui-button mui-button-save">Save</button>
                     <button type="button" id="usGr_btnCloseUpsert" data-bs-dismiss="modal" class="mui-button mui-button-close">Close</button>
                 </div>
@@ -122,27 +123,26 @@
 
                     <div class="row g-2">
 
-                        <div class="col-12 col-lg-6">
+                        <div class="col-12">
                             <div class="row g-1 align-items-center">
-                                <label for="usGr_code" class="col-md-4 col-form-label col-form-label-sm text-md-end">
+                                <label for="usGr_code" class="col-md-2 col-form-label col-form-label-sm text-md-end">
                                     Code <span class="text-danger">*</span>
                                 </label>
-                                <div class="col-md-8">
-                                    <input type="text" id="usGr_code" name="code" class="form-control form-control-sm" />
+                                <div class="col-md-10">
+                                    <input type="text" id="usGr_code" name="code" class="form-control form-control-sm w-50" />
                                     <div class="invalid-feedback"></div>
                                 </div>
                             </div>
                         </div>
 
-                        <div class="col-12 col-lg-6">
+                        <div class="col-12">
                             <div class="row g-1 align-items-center">
-                                <label for="usGr_inactive" class="col-md-4 col-form-label col-form-label-sm text-md-end">
+                                <label for="usGr_inactive" class="col-md-2 col-form-label col-form-label-sm text-md-end">
                                     Inactive
                                 </label>
-                                <div class="col-md-8">
-                                    <div class="form-check mb-0">
+                                <div class="col-md-10">
+                                    <div class="form-check ps-0 mb-0">
                                         <input type="checkbox" id="usGr_inactive" name="inactive" />
-                                        <label class="form-check-label text-danger" for="usGr_inactive">Yes</label>
                                     </div>
                                     <div class="invalid-feedback"></div>
                                 </div>
@@ -155,7 +155,7 @@
                                     Name <span class="text-danger">*</span>
                                 </label>
                                 <div class="col-md-10">
-                                    <input type="text" id="usGr_name" name="name" class="form-control form-control-sm" />
+                                    <input type="text" id="usGr_name" name="name" class="form-control form-control-sm w-50" />
                                     <div class="invalid-feedback"></div>
                                 </div>
                             </div>
@@ -326,9 +326,7 @@
                 if (mainModal) mainModal.hide();
             });
 
-            $(document).off("click.usGr", sel.btnSave).on("click.usGr", sel.btnSave, function () {
-                save();
-            });
+            FormModal.bindSave("usGr_btnSave", save);
 
             $(document).off("keydown.usGrEsc");
         }
@@ -389,6 +387,7 @@
                 width: "100%",
 
                 allowColumnResizing: true,
+                onRowDblClick: function (e) { pmshEditGridRow(e, "#usGr_btnEdit"); },
                 selection: { mode: "single" },
 
                 paging: { pageSize: 50 },
@@ -469,10 +468,10 @@
             upsertModal.show();
         }
 
-        function save() {
+        function save(closeAfterSave) {
             showLoading(true);
 
-            $.ajax({
+            return $.ajax({
                 url: "/UserGroup/UserGroupSave",
                 type: "POST",
                 data: {
@@ -488,7 +487,11 @@
                     showLoading(false);
 
                     if (result?.success) {
-                        upsertModal.hide();
+                        if (closeAfterSave) {
+                            upsertModal.hide();
+                        } else {
+                            FormModal.keepSavedRecord(sel.id, result.id ?? result.data?.id);
+                        }
                         reloadGrid();
                     } else {
                         if (typeof window.applyValidationErrors === "function") {

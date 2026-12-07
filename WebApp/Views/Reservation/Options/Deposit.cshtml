@@ -1,4 +1,17 @@
-﻿<div style="z-index:1056" class="modal fade modal-xl" id="modalDeposit" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1"
+<style>
+    /* Deposit Information: khung 4:3 ngang (960 x ~720), giữa màn hình; 2 lưới cao cố định, cuộn bên trong */
+    #modalDeposit .modal-dialog { max-width: 960px; width: calc(100% - 32px); }
+    #modalDeposit #gridContainerDepositRequest, #modalDeposit #gridContainerDepositPayment { height: 270px; }
+    /* Deposit Request / Deposit Payment: khung 4:3 ngang (560 x ~420), các ô xếp 1 cột */
+    #modalDepositRequest .modal-dialog, #modalDepositPayment .modal-dialog { max-width: 560px; width: calc(100% - 32px); }
+    #modalDepositRequest .container-fluid .col-lg-6, #modalDepositPayment .container-fluid .col-lg-6 { flex: 0 0 100%; max-width: 100%; width: 100%; }
+    #modalDepositRequest .container-fluid .row.mb-1, #modalDepositPayment .container-fluid .row.mb-1 { margin-bottom: 8px !important; }
+    #modalDepositRequest .col-form-label, #modalDepositPayment .col-form-label { white-space: nowrap; }
+    /* CSS chung đặt popup sát mép trên → ghi đè để nằm giữa màn hình */
+    #modalDeposit .modal-dialog.modal-dialog-centered, #modalDepositRequest .modal-dialog.modal-dialog-centered,
+    #modalDepositPayment .modal-dialog.modal-dialog-centered { margin: 1.75rem auto; min-height: calc(100% - 3.5rem); }
+</style>
+<div style="z-index:1056" class="modal fade" id="modalDeposit" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1"
     aria-labelledby="staticBackdropLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
@@ -33,7 +46,7 @@
 <!-- Modal request-->
 <div class="modal fade" id="modalDepositRequest" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1"
     aria-labelledby="depositModalLabel" aria-hidden="true" style="z-index: 1057;">
-    <div class="modal-dialog modal-lg modal-dialog-centered">
+    <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
             <div class="modal-header">
                 <h5 class="modal-title" id="depositModalLabel">Deposit Request</h5>
@@ -137,7 +150,7 @@
 <!-- Modal payment-->
 <div style="z-index: 1057;" class="modal fade" id="modalDepositPayment" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1"
     aria-labelledby="paymentModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-centered">
+    <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
             <div class="modal-header">
                 <h5 class="modal-title" id="paymentModalLabel">Deposit Payment</h5>
@@ -354,7 +367,7 @@
         }
         GetDepositRequestByReservationID(idReservation);
         localStorage.setItem("currentFromID", "modalDeposit");
-        const crashierLogin = ensureCashierShift();
+        const crashierLogin = localStorage.getItem("crashierLogin");
         if (crashierLogin == "NotYet") {
             openModalShilftLogin();
 
@@ -395,7 +408,7 @@
         const processed = (data || []).map(x => ({
             ...x,
             request: parseLocalizedNumber(x.request),
-            paidAmount: parseLocalizedNumber(x.paidAmount),
+            paidAmount: Math.abs(parseLocalizedNumber(x.paidAmount) || 0), // DB lưu Paid âm (như WinForm) → hiện số dương
             dueAmount: parseLocalizedNumber(x.dueAmount),
         }));
 

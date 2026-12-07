@@ -3,7 +3,7 @@
 }
 
 <div class="modal fade" id="pro_ex_modal" data-bs-backdrop="static" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-xl">
+    <div class="modal-dialog modal-xl modal-dialog-centered profile-dialog">
         <div class="modal-content modal-full-height">
             <div class="modal-header bg-light py-2">
                 <h5 class="modal-title">Profile Export</h5>
@@ -109,11 +109,19 @@
             $("#pro_ex_xml").on("click", () => this.exportToXML());
         },
 
+        getDateRange: function () {
+            const fromDate = $("#pro_ex_fromDate").val();
+            const toDate = $("#pro_ex_toDate").val();
+            if (!fromDate || !toDate || fromDate > toDate) {
+                showToast("Warning", "Please select valid dates. From date must be before To date.", false);
+                return null;
+            }
+            return { fromDate, toDate };
+        },
+
         reloadGrid: function (){
-            const filterData = {
-                fromDate: $("#pro_ex_fromDate").val() || dateSystem ,
-                toDate: $("#pro_ex_toDate").val() || dateSystem,
-            };
+            const filterData = this.getDateRange();
+            if (!filterData) return;
             $("#pro_ex_loading").show();
             $.ajax({
                 url: '/Profile/SearchProfileExport',
@@ -137,10 +145,10 @@
                 columns: [
                     { dataField: "Indexs", caption: "TT" },
                     { dataField: "AccountName", caption: "Name" },
-                    { dataField: "ArrivalDate", caption: "Arrival" },
-                    { dataField: "DepartureDate", caption: "Deparure" },
+                    { dataField: "ArrivalDate", caption: "Arrival", dataType: "date", format: "dd/MM/yyyy" },
+                    { dataField: "DepartureDate", caption: "Departure", dataType: "date", format: "dd/MM/yyyy" },
                     { dataField: "Nationality", caption: "Nationality" },
-                    { dataField: "DateOfBirth", caption: "Date Of Birth" },
+                    { dataField: "DateOfBirth", caption: "Date Of Birth", dataType: "date", format: "dd/MM/yyyy" },
                     { dataField: "Address", caption: "Address" },
                     { dataField: "HandPhone", caption: "HandPhone" },
                     { dataField: "Telephone", caption: "Telephone" },
@@ -153,8 +161,10 @@
         },
 
         exportToXML: function(){
-            const from = getDateIso('#pro_ex_fromDate');
-            const to = getDateIso('#pro_ex_toDate');
+            const dates = this.getDateRange();
+            if (!dates) return;
+            const from = dates.fromDate;
+            const to = dates.toDate;
             window.location.href = `/Profile/ExportXML?fromDate=${from}&toDate=${to}`;
         },
 

@@ -69,11 +69,41 @@
             color: #fff !important;
             border-color: #000 !important;
         }
+
+    /* Các ô chọn (TomSelect: Title, Language, Nationality, Country, City, State, VIP...)
+       trông giống ô nhập .form-control (First Name / Middle Name):
+       bo góc, viền, cỡ chữ và hiệu ứng focus theo Bootstrap */
+    #modalIndividual select.tomselect-custom + .ts-wrapper .ts-control {
+        border: var(--bs-border-width) solid var(--bs-border-color) !important;
+        border-radius: var(--bs-border-radius) !important;
+        background-color: var(--bs-body-bg) !important;
+        font-size: 1rem !important;
+        color: var(--bs-body-color) !important;
+        box-shadow: none !important;
+    }
+
+    #modalIndividual select.tomselect-custom + .ts-wrapper.focus .ts-control {
+        box-shadow: 0 0 0 0.1rem white, 0 0 0 0.25rem #258cfb !important;
+    }
+
+    /* Giữ viền đỏ khi ô bị lỗi validate (vd. Nationality, Country, City) */
+    #modalIndividual select.tomselect-custom + .ts-wrapper.is-invalid .ts-control {
+        border-color: #dc3545 !important;
+    }
+    #modalIndividual .modal-content {
+        max-height: calc(100dvh - 2rem);
+        overflow: hidden;
+    }
+
+    #modalIndividual > .modal-dialog > .modal-content > .modal-body {
+        min-height: 0;
+        overflow-y: auto;
+    }
 </style>
 
 <div class="modal fade" id="modalIndividual" tabindex="-1"
      aria-labelledby="modalIndividualLabel" aria-hidden="true" data-bs-backdrop="static">
-    <div class="modal-dialog modal-xl modal-dialog-centered">
+    <div class="modal-dialog modal-xl modal-dialog-centered profile-dialog">
         <div class="modal-content">
             <div class="modal-header">
                 <h5 class="modal-title" id="modalIndividualLabel">CPMS - Individual Profile</h5>
@@ -151,11 +181,14 @@
 
                                             <div class="row align-items-center mb-1">
                                                 <label class="col-sm-4 col-form-label text-sm-end">
-                                                    Middle Name
+                                                    Middle Name / Title
                                                 </label>
-                                                <div class="col-sm-6">
+                                                <div class="col-sm-3">
                                                     <input type="text" class="form-control"
                                                            id="ind_txtMiddleName" name="ind_txtMiddleName">
+                                                </div>
+                                                <div class="col-sm-3">
+                                                    <select id="ind_txtTitle" class="tomselect-custom"></select>
                                                 </div>
                                             </div>
                                             <div class="row align-items-center mb-1">
@@ -169,30 +202,24 @@
                                             <hr class="my-2">
 
                                             <div class="row align-items-center mb-1">
-                                                <label class="col-sm-4 col-form-label text-sm-end">Language / Title</label>
+                                                <label class="col-sm-4 col-form-label text-end">
+                                                    Language / Nationality <span class="text-danger">*</span>
+                                                </label>
                                                 <div class="col-sm-3">
                                                     <select id="ind_txtLanguage" class="tomselect-custom"></select>
                                                 </div>
-                                                <div class="col-sm-3 ">
-                                                    <select id="ind_txtTitle" class="tomselect-custom"></select>
-                                                </div>
-                                            </div>
-                                            <div class="row align-items-center mb-1">
-                                                <label class="col-sm-4 col-form-label text-end">
-                                                    Nationality <span class="text-danger">*</span>/ Country
-                                                </label>
-                                                <div class="col-sm-3 ">
+                                                <div class="col-sm-3">
                                                     <select id="ind_txtNationality" class="tomselect-custom"
                                                             name="ind_txtNationality"></select>
-                                                </div>
-                                                <div class="col-sm-3 ">
-                                                    <select id="ind_txtCountry" class="tomselect-custom"></select>
                                                 </div>
                                             </div>
 
                                             <div class="row align-items-center mb-1">
-                                                <label class="col-sm-4 col-form-label text-end">City</label>
-                                                <div class="col-sm-6">
+                                                <label class="col-sm-4 col-form-label text-end">Country / City</label>
+                                                <div class="col-sm-3">
+                                                    <select id="ind_txtCountry" class="tomselect-custom"></select>
+                                                </div>
+                                                <div class="col-sm-3">
                                                     <select id="ind_txtCity" class="tomselect-custom"
                                                             name="ind_txtCity"></select>
                                                 </div>
@@ -211,8 +238,10 @@
 
                                             <div class="row align-items-center mb-1">
                                                 <label class="col-sm-4 col-form-label text-end">Religion / Nation</label>
-                                                <div class="col-sm-6 d-flex gap-1">
+                                                <div class="col-sm-3">
                                                     <input type="text" class="form-control" id="ind_txtReligion" name="ind_txtReligion">
+                                                </div>
+                                                <div class="col-sm-3">
                                                     <input type="text" class="form-control" id="ind_txtNation" name="ind_txtNation">
                                                 </div>
                                             </div>
@@ -420,7 +449,7 @@
 </div>
 
 <div class="modal fade modal-search" id="pro_search_modalIndividualSearch" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered modal-md">
+    <div class="modal-dialog modal-dialog-centered modal-md profile-dialog">
         <div class="modal-content">
             <div class="modal-header py-2">
                 <h6 class="modal-title mb-0">Search</h6>
@@ -533,6 +562,8 @@
         initTomSelects: function () {
             const self = this;
 
+            // Title: không hiện chữ "Enter or select..." (khởi tạo riêng trước, lời gọi chung sẽ bỏ qua)
+            initTomSelect('#ind_txtTitle', { placeholder: '' });
             initTomSelect('.tomselect-custom');
 
             const mapCode = (item) => ({
@@ -540,6 +571,8 @@
                 text: (item.code || item.Code) + "-" + (item.name || item.Name),
                 data: item
             });
+
+            this.cityCountry = bindCitySelectToCountry("#ind_txtCountry", "#ind_txtCity");
 
             const loadTasks = [
                 loadDataToTomSelect("#ind_txtLanguage", "/Profile/GetAllLanguage", mapCode),
@@ -552,7 +585,6 @@
                 }),
                 loadDataToTomSelect("#ind_txtNationality", "/Profile/GetAllNationality", mapCode),
                 loadDataToTomSelect("#ind_txtCountry", "/Profile/GetAllCountry", mapCode),
-                loadDataToTomSelect("#ind_txtCity", "/Profile/GetAllCity", mapCode),
                 loadDataToTomSelect("#ind_txtState", "/Profile/GetAllState", (item) => {
                     const zip = item.zipCode || item.ZipCode || "";
 
@@ -645,6 +677,7 @@
 
                 Salutation: $("#ind_txtSalutation").val()?.trim(),
                 VIPID: parseInt(getTS("#ind_txtVIP")) || 0,
+                Description: $("#ind_txtNote").val()?.trim() || "",
                 VIPReason: $("#ind_txtVipReason").val()?.trim(),
                 PrefRoom: $("#ind_txtPrefRoom").val()?.trim(),
                 Other: $("#ind_txtOther").val()?.trim(),
@@ -732,7 +765,12 @@
             $("#ind_txtCode").focus();
         },
 
-        saveProfile: function () {
+        saveProfile: async function () {
+            const lookups = await this.tomSelectsReady;
+            if (lookups?.some(result => result?.success === false)) {
+                showToast("Error", "Cannot save until the profile lists have loaded. Please reopen the profile.", false);
+                return;
+            }
             const self = this;
             const wasNew = !(parseInt($("#ind_id").val(), 10) > 0);
             const data = self.getFormData();
@@ -830,7 +868,7 @@
 
             const setTS = (id, value) => {
                 const ts = getTomSelect(id);
-                if (ts) ts.setValue(value || 0);
+                if (ts) ts.setValue(value || 0, true);
             };
 
             // Ô text hiển thị ngay; dropdown set khi danh sách đã nạp xong (tránh mất giá trị)
@@ -841,9 +879,9 @@
                 setTS("#ind_txtTitle", data.titleID);
                 setTS("#ind_txtNationality", data.nationalityID);
                 setTS("#ind_txtCountry", data.countryID);
-                setTS("#ind_txtCity", data.city);
+                self.cityCountry.load(data.countryID, data.city);
                 setTS("#ind_txtState", data.stateID);
-                setTS("#ind_txtVIP", data.vipID);
+                setTS("#ind_txtVIP", data.vipid ?? data.vipID);
             });
 
             self.initStateControls();
@@ -996,13 +1034,48 @@
             const fullName = $("#ind_txtFullName").val();
             if (!fullName) return;
 
-            const p = GuestNameEngine.parseFullName(fullName);
+            // Định dạng WinForm: "LastName MiddleName, FirstName, Mr." -> tách danh xưng ở cuối ra
+            const titleMatch = this.extractTitle(fullName);
+            const nameOnly = titleMatch ? titleMatch.name : fullName;
+
+            const p = GuestNameEngine.parseFullName(nameOnly);
 
             $("#ind_txtFirstName").val(p.first);
             $("#ind_txtMiddleName").val(p.middle);
             $("#ind_txtLastName").val(p.last);
 
             this.updateSalutation(p.first, p.last);
+
+            // Tự chọn Title (vd. "Nguyễn Hà, An, Mrs" -> Mrs)
+            if (titleMatch) {
+                const ts = getTomSelect("#ind_txtTitle");
+                if (ts && String(ts.getValue()) !== String(titleMatch.value)) {
+                    ts.setValue(titleMatch.value);
+                }
+            }
+        },
+
+        // Tìm danh xưng ở cuối Full Name (sau dấu phẩy hoặc khoảng trắng) trong danh sách Title.
+        // So khớp không phân biệt hoa/thường và bỏ dấu chấm: "Mrs", "mrs.", "MRS" đều = Mrs.
+        // Trả về { value, name } với name là phần họ tên đã bỏ danh xưng; không khớp thì null.
+        extractTitle: function (fullName) {
+            const ts = getTomSelect("#ind_txtTitle");
+            if (!ts) return null;
+
+            const m = /^(.*?)[\s,]+([^\s,]+)\s*$/.exec((fullName || "").trim());
+            if (!m || !m[1].trim()) return null;
+
+            const norm = (s) => String(s || "").replace(/\./g, "").trim().toLowerCase();
+            const token = norm(m[2]);
+            if (!token) return null;
+
+            const option = Object.values(ts.options).find(o => o.value !== "" && norm(o.text) === token);
+            if (!option) return null;
+
+            return {
+                value: option.value,
+                name: m[1].replace(/[\s,]+$/, "").trim()
+            };
         },
 
         updateSalutation: function(first, last) {

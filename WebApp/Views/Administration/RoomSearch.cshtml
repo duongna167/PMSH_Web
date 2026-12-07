@@ -160,6 +160,7 @@
             </div>
             <div class="modal-body">
                 <div class="search-filter">
+                    <button type="button" class="mui-button mui-button-new" data-save-close-for="rmS_btnSave">OK</button>
                     <button type="button" id="rmS_btnSave" class="mui-button mui-button-new">Save</button>
                     <button type="button" class="mui-button mui-button-close" data-bs-dismiss="modal">Close</button>
                 </div>
@@ -399,7 +400,7 @@
 
             $(document).off("click", rmS_selectors.btnView).on("click", rmS_selectors.btnView, rmS_loadData);
             $(document).off("click", rmS_selectors.btnNew).on("click", rmS_selectors.btnNew, rmS_openAddModal);
-            $(document).off("click", rmS_selectors.btnSave).on("click", rmS_selectors.btnSave, rmS_save);
+            FormModal.bindSave("rmS_btnSave", rmS_save);
             $(document).off("click", rmS_selectors.btnExportExcel).on("click", rmS_selectors.btnExportExcel, rmS_exportExcel);
             $(rmS_selectors.filterRoomNo).off("keydown").on("keydown", function (e) {
                 if (e.key === "Enter") rmS_loadData();
@@ -565,15 +566,19 @@
             };
         }
 
-        function rmS_save() {
-            $.ajax({
+        function rmS_save(closeAfterSave) {
+            return $.ajax({
                 url: "/Administration/RoomSave",
                 type: "POST",
                 contentType: "application/json",
                 data: JSON.stringify(rmS_getSaveModel()),
                 success: function (res) {
                     if (res.success) {
-                        FormModal.close(rmS_selectors.itemModal, rmS_selectors.form);
+                        if (closeAfterSave) {
+                            FormModal.close(rmS_selectors.itemModal, rmS_selectors.form);
+                        } else {
+                            FormModal.keepSavedRecord(rmS_selectors.id, res.id ?? res.data?.id);
+                        }
                         showToast("Success", res.message || "Saved.", true);
                         rmS_loadData();
                     } else {

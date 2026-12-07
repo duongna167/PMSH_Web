@@ -278,11 +278,13 @@
 
                 <!-- ACTION TOP -->
                 <div class="mt-2">
-                    <button class="mui-button mui-button-new" onclick="OkReservation(0)" id="btnSaveReservation">Save</button>
-                    <button class="mui-button mui-button-new" onclick="openModalOption();" id="btnOption">
+                    @* Như WinForm: OK = lưu rồi đóng; Save = lưu, giữ form (chuyển sang sửa booking vừa lưu → dùng được Option) *@
+                    <button class="mui-button mui-button-new" onclick="OkReservation(0, true)" id="btnOkReservation">OK</button>
+                    <button class="mui-button mui-button-new" onclick="OkReservation(0, false)" id="btnSaveReservation">Save</button>
+                    <button class="mui-button mui-button-new" onclick="openModalOption();" id="btnOption" disabled title="Save the reservation first">
                         Option
                     </button>
-                    <button class="mui-button mui-button-new" onclick="openModalMoreFields();" id="btnOption">
+                    <button class="mui-button mui-button-new" onclick="openModalMoreFields();" id="btnMoreFields">
                         More
                         fields
                     </button>
@@ -293,1010 +295,381 @@
                 </div>
 
                 <div id="partial-content">
-                    <div class="container-new-reservation mt-1 new-reservation-layout">
+                    <div class="container-new-reservation mt-1 new-reservation-layout nr-wf">
+                        <style>
+                            /* Bố cục theo WinForm frmReservation: 2 khối (Khách / Đặt phòng), mỗi khối 3 cột, nhãn bên trái ô nhập */
+                            .nr-wf .nr-sec { display: grid; grid-template-columns: 36fr 30fr 34fr; }
+                            .nr-wf .nr-col { padding: 4px 10px; min-width: 0; }
+                            .nr-wf .nr-col + .nr-col { border-left: 1px solid #e5e7eb; }
+                            .nr-wf .nr-row { display: flex; align-items: center; gap: 6px; margin-bottom: 5px; min-height: 30px; }
+                            .nr-wf .nr-lbl { flex: 0 0 92px; margin: 0; font-size: .9rem; line-height: 1.15; white-space: nowrap; }
+                            .nr-wf .nr-col.nr-narrow .nr-lbl { flex-basis: 78px; }
+                            .nr-wf .nr-lbl2 { flex: 0 0 auto; margin: 0; padding-left: 4px; font-size: .9rem; white-space: nowrap; }
+                            .nr-wf .nr-ctl { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 4px; }
+                            .nr-wf .nr-ctl > input, .nr-wf .nr-ctl > select, .nr-wf .nr-ctl > .ts-wrapper,
+                            .nr-wf .nr-ctl > [data-date-input] { flex: 1 1 auto; min-width: 0; width: auto; }
+                            .nr-wf .nr-ctl .btn-search-icon, .nr-wf .nr-ctl .btn-clear { flex: 0 0 auto; }
+                            /* ô thứ 2 trên cùng dòng (Title, RTC, RN, Curr, VIP, ETD...) */
+                            .nr-wf .nr-ctl.nr-half { flex: 0 0 34%; }
+                            .nr-wf .nr-num { text-align: right; }
+                            .nr-wf .nr-xs { flex: 0 0 46px !important; width: 46px !important; text-align: right; padding-left: 4px; padding-right: 4px; }
+                            .nr-wf .nr-day { flex: 0 0 72px; font-size: 12px; color: #8b0000; white-space: nowrap; }
+                            .nr-wf .nr-unit { flex: 0 0 auto; font-size: .85rem; color: #555; }
+                            .nr-wf .reservation-divider { margin: 6px 0; }
+                            .nr-wf .nr-bottom { border-top: 1px solid #d9d9d9; margin-top: 4px; padding-top: 4px; }
+                            .nr-wf .nr-checks { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; margin: 6px 0 4px; }
+                            .nr-wf .nr-checks label { display: flex; align-items: center; gap: 6px; margin: 0; font-size: .85rem; white-space: nowrap; cursor: pointer; }
+                            .nr-wf .nr-checks input { width: 14px; height: 14px; margin: 0; }
+                            .nr-wf #txtComment { width: 100%; min-height: 120px; resize: vertical; }
+                            /* Cỡ chữ / ô nhập nhỏ gọn như form Profile */
+                            .nr-wf .nr-row { margin-bottom: 4px; min-height: 26px; }
+                            .nr-wf .nr-lbl, .nr-wf .nr-lbl2 { font-size: 12.5px; }
+                            .nr-wf .form-control, .nr-wf select, .nr-wf .ts-wrapper .ts-control, .nr-wf .date-ui {
+                                font-size: 12.5px !important; min-height: 26px; height: 26px; padding-top: 2px; padding-bottom: 2px; line-height: 1.3;
+                            }
+                            .nr-wf .ts-wrapper .ts-control { padding-top: 2px !important; padding-bottom: 2px !important; }
+                            .nr-wf #txtComment { height: auto; min-height: 110px; }
+                            .nr-wf .btn-search-icon { height: 26px; }
+                            .nr-wf .nr-checks label { font-size: 12px; }
+                            .nr-wf .nr-day, .nr-wf .nr-unit { font-size: 11.5px; }
+                            @@media (max-width: 991.98px) {
+                                .nr-wf .nr-sec { grid-template-columns: 1fr; }
+                                .nr-wf .nr-col + .nr-col { border-left: 0; }
+                            }
+                        </style>
 
-                        <!-- ROW CHA -->
-                        <div class="row g-0">
+                        <!-- ===== KHỐI 1: THÔNG TIN KHÁCH ===== -->
+                        <div class="nr-sec">
+                            <!-- Cột 1 -->
+                            <div class="nr-col">
+                                <div class="nr-row">
+                                    <label class="nr-lbl" for="txtName">Name <span style="color:red">*</span></label>
+                                    <div class="nr-ctl">
+                                        <input type="text" id="txtName" class="form-control" autocomplete="off"
+                                               data-tooltip="Name format: Last name Middle name, First name, Title (Title optional). Example: Nguyen Van, An, Ms"
+                                               aria-invalid="false" />
+                                        <button type="button" onclick="openProSearchForNewReservation()" class="btn-search-icon">
+                                            <i class="fa-solid fa-arrow-down"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                                <div class="nr-row">
+                                    <label class="nr-lbl" for="txtFirstName">First Name</label>
+                                    <div class="nr-ctl"><input type="text" id="txtFirstName" class="form-control" readonly /></div>
+                                    <label class="nr-lbl2" for="txtTitle">Title</label>
+                                    <div class="nr-ctl nr-half"><select id="txtTitle" class="form-control" asp-items="ViewBag.cboTitle"></select></div>
+                                </div>
+                                <div class="nr-row">
+                                    <label class="nr-lbl" for="txtPhone">Phone</label>
+                                    <div class="nr-ctl"><input type="text" id="txtPhone" class="form-control" /></div>
+                                </div>
+                                <div class="nr-row">
+                                    <label class="nr-lbl" for="txtEmail">Email</label>
+                                    <div class="nr-ctl"><input type="email" id="txtEmail" class="form-control" /></div>
+                                </div>
+                                <div class="nr-row">
+                                    <label class="nr-lbl" for="txtIdentityCard">Identity Card</label>
+                                    <div class="nr-ctl"><input type="text" id="txtIdentityCard" class="form-control" /></div>
+                                </div>
+                                <div class="nr-row">
+                                    <label class="nr-lbl" for="txtPassport">Passport</label>
+                                    <div class="nr-ctl"><input type="text" id="txtPassport" class="form-control" /></div>
+                                </div>
+                                <input type="hidden" id="txtID" />
+                            </div>
 
-                            <!-- COL 1 -->
-                            <div class="col-12 col-lg-4 col-xl-4 pe-lg-2 border-end reservation-column">
-
-                                <!-- bọc toàn bộ phần Guest + Stay của bạn -->
-                                <div class="d-flex flex-column" style="height: auto;">
-
-                                    <!-- Guest Profile -->
-                                    <div class="px-1 py-1 reservation-panel reservation-panel-top">
-                                        <div class="reservation-panel-title">Guest Information</div>
-                                        <div class="section-new-reservation">
-                                            <div class="form-grid-new-reservation row">
-                                                <!-- Name -->
-                                                <div class="form-group-new-reservation col-12">
-                                                    <div class="input-with-button row g-0 align-items-start">
-                                                        <label class="col-md-4 col-form-label text-start pe-0">
-                                                            Name <span style="color:red">*</span>
-                                                        </label>
-                                                        <div class="col-md-7">
-                                                            <div class="d-flex align-items-center">
-                                                                <input type="text" id="txtName"
-                                                                       class="form-control me-1"
-                                                                       autocomplete="off"
-                                                                       data-tooltip="Name format: Last name, First name (optional middle). Example: Smith, John Paul"
-                                                                       aria-invalid="false" />
-                                                                <button type="button" onclick="openProSearchForNewReservation()"
-                                                                        class="btn-search-icon">
-                                                                    <i class="fa-solid fa-arrow-down"></i>
-                                                                </button>
-                                                            </div>
-                                                        </div>
-                                                    </div>
-                                                </div>
-
-                                                <!-- First Name -->
-                                                <div class="form-group-new-reservation col-12">
-                                                    <div class="input-with-button row g-0 align-items-start">
-                                                        <label class="col-md-4 col-form-label text-start pe-0"
-                                                               for="txtFirstName">First Name</label>
-                                                        <div class="col-md-7">
-                                                            <input type="text" id="txtFirstName" class="form-control"
-                                                                   readonly />
-                                                        </div>
-                                                    </div>
-                                                </div>
-
-
-
-                                                <!-- Identity Card -->
-                                                <div class="form-group-new-reservation col-12">
-                                                    <div class="input-with-button row g-0 align-items-start">
-                                                        <label class="col-md-4 col-form-label text-start pe-0"
-                                                               for="txtIdentityCard">ID.Card</label>
-                                                        <div class="col-md-7">
-                                                            <input type="text" id="txtIdentityCard"
-                                                                   class="form-control" />
-                                                        </div>
-                                                    </div>
-                                                </div>
-
-                                                <!-- Email -->
-                                                <div class="form-group-new-reservation col-12">
-                                                    <div class="input-with-button row g-0 align-items-start">
-                                                        <label class="col-md-4 col-form-label text-start pe-0"
-                                                               for="txtEmail">Email</label>
-                                                        <div class="col-md-7">
-                                                            <input type="email" id="txtEmail" class="form-control" />
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                                <!-- Title -->
-                                                <div class="form-group-new-reservation col-12">
-                                                    <div class="input-with-button row g-0 align-items-start">
-                                                        <label class="col-md-4 col-form-label text-start pe-0"
-                                                               for="txtTitle">Title</label>
-                                                        <div class="col-md-7">
-                                                            <select id="txtTitle" class="form-control"
-                                                                    asp-items="ViewBag.cboTitle"></select>
-                                                        </div>
-                                                    </div>
-                                                </div>
-
-                                                <!-- Phone -->
-                                                <div class="form-group-new-reservation col-12">
-                                                    <div class="input-with-button row g-0 align-items-start">
-                                                        <label class="col-md-4 col-form-label text-start pe-0"
-                                                               for="txtPhone">Phone</label>
-                                                        <div class="col-md-7">
-                                                            <input type="text" id="txtPhone" class="form-control" />
-                                                        </div>
-                                                    </div>
-                                                </div>
-
-
-                                                <!-- Passport -->
-                                                <div class="form-group-new-reservation col-12">
-                                                    <div class="input-with-button row g-0 align-items-start">
-                                                        <label class="col-md-4 col-form-label text-start pe-0"
-                                                               for="txtPassport">Passport</label>
-                                                        <div class="col-md-7">
-                                                            <input type="text" id="txtPassport" class="form-control" />
-                                                        </div>
-                                                    </div>
-                                                </div>
-
-                                                <input type="hidden" id="txtID" />
-                                            </div>
+                            <!-- Cột 2 -->
+                            <div class="nr-col">
+                                <div class="nr-row">
+                                    <label class="nr-lbl" for="txtAddress">Address</label>
+                                    <div class="nr-ctl"><input type="text" id="txtAddress" class="form-control" /></div>
+                                </div>
+                                <div class="nr-row">
+                                    <label class="nr-lbl" for="txtDob">Date of Birth</label>
+                                    <div class="nr-ctl">
+                                        <div data-date-input data-format="DD/MM/YYYY" business-date data-name="txtDob">
+                                            <input type="text" class="date-ui form-control" placeholder="dd/mm/yyyy" autocomplete="off" />
                                         </div>
                                     </div>
-
-                                    <!-- Stay Details (GIỮ NGUYÊN) -->
-                                    <div class="px-1 py-1 flex-grow-1 reservation-panel reservation-panel-bottom">
-                                        <div class="reservation-panel-title">Stay Details</div>
-                                        <div class="row g-1">
-                                            <!-- LEFT COLUMN -->
-                                            <div class="col-md-6">
-                                                <!-- Arr. -->
-                                                <div class="">
-                                                    <div class="row g-0 align-items-center">
-                                                        <label class="col-4 col-form-label text-start pe-0"
-                                                               for="arrival">Arrival</label>
-                                                        <div class="col-7">
-                                                            <div data-date-input data-format="DD/MM/YYYY" business-date
-                                                                 data-name="arrival">
-                                                                <input type="text" class="date-ui form-control"
-                                                                       placeholder="dd/mm/yyyy" autocomplete="off"
-                                                                       id="arrivalShow" />
-                                                            </div>
-                                                            <span style="font-size:12px;color:#c53030;display:none"
-                                                                  id="arrival-day"></span>
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                                <!-- Nights -->
-                                                <div class="">
-                                                    <div class="row g-0 align-items-center">
-                                                        <label class="col-4 col-form-label text-start pe-0"
-                                                               for="nights">Nights</label>
-                                                        <div class="col-7">
-                                                            <input type="number" id="nights" class="form-control"
-                                                                   style="text-align:right" min="1">
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                                <!-- Adults / C -->
-                                                <div class="">
-                                                    <div class="row g-0 align-items-center">
-                                                        <label class="col-4 col-form-label text-start pe-0"
-                                                               for="adults">Adults</label>
-                                                        <div class="col-3">
-                                                            <input value="2" id="adults" class="form-control"
-                                                                   style="text-align:right" />
-                                                        </div>
-                                                        <label class="col-form-label nr-child-lbl"
-                                                               for="c">C</label>
-                                                        <div class="col-3">
-                                                            <input value="0" id="c" class="form-control"
-                                                                   style="text-align:right" />
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                                <!-- No.Room -->
-                                                <div class="">
-                                                    <div class="row g-0 align-items-center">
-                                                        <label class="col-4 col-form-label text-start pe-0"
-                                                               for="numRooms">No.Room</label>
-                                                        <div class="col-7">
-                                                            <input id="numRooms" type="number" value="1" min="1"
-                                                                   class="form-control" style="text-align:right" />
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                                <!-- R.Type -->
-                                                <div class="">
-                                                    <div class="row g-0 align-items-center">
-                                                        <label class="col-4 col-form-label text-start pe-0"
-                                                               for="txtRoomType">
-                                                            R.Type<span style="color:red">*</span>
-                                                        </label>
-                                                        <div class="col-7">
-                                                            <select id="txtRoomType" class="form-control"
-                                                                    asp-items="ViewBag.cboRoomType"></select>
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                                <!-- Room -->
-                                                <div class="">
-                                                    <div class="row g-0 align-items-center">
-                                                        <label class="col-4 col-form-label text-start pe-0"
-                                                               for="roomSelect">Room</label>
-                                                        <div class="col-7">
-                                                            <div class="d-flex align-items-center">
-                                                                <input id="roomID" style="display:none" />
-                                                                <input id="roomSelect" readonly
-                                                                       class="form-control me-1" />
-                                                                <button type="button"
-                                                                        id="btnRoom" onclick="openRoomSearchIfSingle()"
-                                                                        class="btn-search-icon">
-                                                                    <i class="fa-solid fa-arrow-down"></i>
-                                                                </button>
-                                                                <div class="btn-clear" id="clearRoomNo"
-                                                                     onclick="clearRoomNo()"></div>
-                                                            </div>
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                                <!-- Rate+ -->
-                                                <div class="">
-                                                    <div class="row g-0 align-items-center">
-                                                        <label class="col-4 col-form-label text-start pe-0"
-                                                               for="txtRateAmount">Rate+</label>
-                                                        <div class="col-7">
-                                                            <div class="d-flex align-items-center">
-                                                                <input type="text" id="txtRateAmount" value="0"
-                                                                       class="form-control me-1" style="text-align:right" />
-                                                                @* WinForm btnRate: mở Multiple Rate Code (giá từng ngày) — luôn bấm được *@
-                                                                <button type="button" id="btnMultipleRate"
-                                                                        onclick="openMultipleRateCode()"
-                                                                        class="btn-search-icon" title="Rate by date">
-                                                                    <i class="fa-solid fa-arrow-down"></i>
-                                                                </button>
-                                                            </div>
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                                <!-- Disc. -->
-                                                <div class="">
-                                                    <div class="row g-0 align-items-center">
-                                                        <label class="col-4 col-form-label text-start pe-0"
-                                                               for="txtDiscountAmount">Disc.</label>
-                                                        <div class="col-7">
-                                                            <input type="text" id="txtDiscountAmount" value="0"
-                                                                   class="form-control" style="text-align:right" />
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                            <!-- RIGHT COLUMN -->
-                                            <div class="col-md-6">
-                                                <!-- Departure-->
-                                                <div class="">
-                                                    <div class="row g-0 align-items-center">
-                                                        <label class="col-4 col-form-label text-start pe-0"
-                                                               for="departure">Departure</label>
-                                                        <div class="col-8">
-                                                            <div data-date-input data-format="DD/MM/YYYY" business-date
-                                                                 data-name="departure">
-                                                                <input type="text" class="date-ui form-control"
-                                                                       placeholder="dd/mm/yyyy" autocomplete="off"
-                                                                       id="departureShow" />
-                                                            </div>
-                                                            <span style="font-size:12px;color:#c53030;display:none"
-                                                                  id="departure-day"></span>
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                                <!-- RN -->
-                                                <div class="">
-                                                    <div class="row g-0 align-items-center">
-                                                        <label class="col-4 col-form-label text-start pe-0"
-                                                               for="txtRN">RN</label>
-                                                        <div class="col-7">
-                                                            <input type="number" id="txtRN" value="1"
-                                                                   class="form-control" style="text-align:right" />
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                                <!-- C1 / C2 -->
-                                                <div class="">
-                                                    <div class="row g-0 align-items-center">
-                                                        <label class="col-4 col-form-label text-start pe-0"
-                                                               for="c1">C1</label>
-                                                        <div class="col-3">
-                                                            <input value="0" id="c1" class="form-control"
-                                                                   style="text-align:right" />
-                                                        </div>
-                                                        <label class="col-form-label nr-child-lbl"
-                                                               for="c2">C2</label>
-                                                        <div class="col-3">
-                                                            <input value="0" id="c2" class="form-control"
-                                                                   style="text-align:right" />
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                                <!-- RTC -->
-                                                <div class="">
-                                                    <div class="row g-0 align-items-center">
-                                                        <label class="col-4 col-form-label text-start pe-0"
-                                                               for="txtRTC">RTC</label>
-                                                        <div class="col-8">
-                                                            <select id="txtRTC" class="form-control"
-                                                                    asp-items="ViewBag.cboRoomType"></select>
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                                <!-- Rate Code -->
-                                                <div class="">
-                                                    <div class="row g-0 align-items-center">
-                                                        <label class="col-4 col-form-label text-start pe-0"
-                                                               for="txtRateCode">R.Code</label>
-                                                        <div class="col-8">
-                                                            <div class="d-flex align-items-center">
-                                                                <input id="txtRateCodeID" readonly
-                                                                       style="display:none" />
-                                                                <input id="txtRateCode" readonly
-                                                                       class="form-control me-1"
-                                                                       style="text-align:right" />
-                                                                <button type="button" onclick="openModalRateCode()"
-                                                                        class="btn-search-icon">
-                                                                    <i class="fa-solid fa-arrow-down"></i>
-                                                                </button>
-                                                                <div class="btn-clear" id="clearRateCode"
-                                                                     onclick="clearRateCode()"></div>
-                                                            </div>
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                                <!-- Currency -->
-                                                <div class=" rate-currency-row">
-                                                    <div class="row g-0 align-items-center">
-                                                        <label class="col-4 col-form-label text-start pe-0"
-                                                               for="txtRateCurrency">Curr</label>
-                                                        <div class="col-8">
-                                                            <select id="txtRateCurrency" class="form-control"
-                                                                    asp-items="ViewBag.cboCurrency"></select>
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                                <!-- Net -->
-                                                <div class="">
-                                                    <div class="row g-0 align-items-center">
-                                                        <label class="col-4 col-form-label text-start pe-0"
-                                                               for="txtNetAmount">Net</label>
-                                                        <div class="col-8">
-                                                            <input type="text" id="txtNetAmount" value="0"
-                                                                   class="form-control" style="text-align:right" />
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                                <!-- Disc.% -->
-                                                <div class="">
-                                                    <div class="row g-0 align-items-center">
-                                                        <label class="col-4 col-form-label text-start pe-0"
-                                                               for="txtDiscountPercent">Disc.%</label>
-                                                        <div class="col-7">
-                                                            <input type="text" id="txtDiscountPercent" value="0"
-                                                                   class="form-control" style="text-align:right" />
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </div>
-
+                                </div>
+                                <div class="nr-row">
+                                    <label class="nr-lbl" for="txtNationality">Nationality<span style="color:red">*</span></label>
+                                    <div class="nr-ctl"><select id="txtNationality" class="form-control" asp-items="ViewBag.cboNationality"></select></div>
+                                </div>
+                                <div class="nr-row">
+                                    <label class="nr-lbl" for="txtCity">City</label>
+                                    <div class="nr-ctl"><select id="txtCity" class="form-control" asp-items="ViewBag.cboCity"></select></div>
+                                    <label class="nr-lbl2" for="txtVIP">VIP</label>
+                                    <div class="nr-ctl nr-half"><select id="txtVIP" class="form-control" asp-items="ViewBag.cboVIP"></select></div>
+                                </div>
+                                <div class="nr-row">
+                                    <label class="nr-lbl" for="txtMemberType">Member Type</label>
+                                    <div class="nr-ctl"><select id="txtMemberType" class="form-control" asp-items="ViewBag.cboMemberType"></select></div>
+                                </div>
+                                <div class="nr-row">
+                                    <label class="nr-lbl" for="txtCardNo">Card No.</label>
+                                    <div class="nr-ctl"><input type="text" id="txtCardNo" class="form-control" /></div>
                                 </div>
                             </div>
 
-                            <!-- COL 2 -->
-                            <div class="col-12 col-lg-5 col-xl-5 px-lg-2 border-end reservation-column">
-
-                                <div class="d-flex flex-column" style="height: auto;">
-
-                                    <!-- Membership -->
-                                    <div class="px-1 py-1 reservation-panel reservation-panel-top">
-                                        <div class="reservation-panel-title">Profile Details</div>
-                                        <div class="section-new-reservation" style="margin:5px">
-                                            <div class="form-grid-new-reservation row">
-                                                <!-- Address -->
-                                                <div class="form-group-new-reservation col-12">
-                                                    <div class="input-with-button row g-0 align-items-start">
-                                                        <label class="col-md-2 col-form-label text-start pe-0"
-                                                               for="txtAddress">Address</label>
-                                                        <div class="col-md-10">
-                                                            <input type="text" id="txtAddress" class="form-control" />
-                                                        </div>
-                                                    </div>
-                                                </div>
-
-                                                <!-- Date of Birth -->
-                                                <div class="form-group-new-reservation col-12 col-xl-6">
-                                                    <div class="input-with-button row g-0 align-items-start">
-                                                        <label class="col-md-4 col-form-label text-start pe-0"
-                                                               for="txtDob">
-                                                            Date of
-                                                            Birth
-                                                        </label>
-                                                        <div class="col-md-7">
-                                                            <div data-date-input data-format="DD/MM/YYYY" business-date
-                                                                 data-name="txtDob">
-                                                                <input type="text" class="date-ui form-control"
-                                                                       placeholder="dd/mm/yyyy" autocomplete="off" />
-                                                            </div>
-                                                        </div>
-                                                    </div>
-                                                </div>
-
-
-
-                                                <!-- Member Type -->
-                                                <div class="form-group-new-reservation col-12 col-xl-6">
-                                                    <div class="input-with-button row g-0 align-items-start">
-                                                        <label class="col-md-4 col-form-label text-start pe-0"
-                                                               for="txtMemberType">Type</label>
-                                                        <div class="col-md-7">
-                                                            <select id="txtMemberType" class="form-control"
-                                                                    asp-items="ViewBag.cboMemberType"></select>
-                                                        </div>
-                                                    </div>
-                                                </div>
-
-                                                <!-- Card No. -->
-                                                <div class="form-group-new-reservation col-12 col-xl-6">
-                                                    <div class="input-with-button row g-0 align-items-start">
-                                                        <label class="col-md-4 col-form-label text-start pe-0"
-                                                               for="txtCardNo">
-                                                            Card
-                                                            No.
-                                                        </label>
-                                                        <div class="col-md-7">
-                                                            <input type="text" id="txtCardNo" class="form-control" />
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                                <!-- Nationality -->
-                                                <div class="form-group-new-reservation col-12 col-xl-6">
-                                                    <div class="input-with-button row g-0 align-items-start">
-                                                        <label class="col-md-4 col-form-label text-start pe-0"
-                                                               for="txtNationality">
-                                                            Nationality<span style="color:red">*</span>
-                                                        </label>
-                                                        <div class="col-md-7">
-                                                            <select id="txtNationality" class="form-control"
-                                                                    asp-items="ViewBag.cboNationality"></select>
-                                                        </div>
-                                                    </div>
-                                                </div>
-
-                                                <!-- City -->
-                                                <div class="form-group-new-reservation col-12 col-xl-6 ">
-                                                    <div class="input-with-button row g-0 align-items-start">
-                                                        <label class="col-md-4 col-form-label text-start pe-0"
-                                                               for="txtCity">City</label>
-                                                        <div class="col-md-7">
-                                                            <select id="txtCity" class="form-control"
-                                                                    asp-items="ViewBag.cboCity"></select>
-                                                        </div>
-                                                    </div>
-                                                </div>
-
-                                                <!-- VIP -->
-                                                <div class="form-group-new-reservation col-12 col-xl-6 ">
-                                                    <div class="input-with-button row g-0 align-items-start">
-                                                        <label class="col-md-4 col-form-label text-start pe-0"
-                                                               for="txtVIP">VIP</label>
-                                                        <div class="col-md-7">
-                                                            <select id="txtVIP" class="form-control"
-                                                                    asp-items="ViewBag.cboVIP"></select>
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                                <!-- Preferred Room -->
-                                                <div class="form-group-new-reservation col-12 col-xl-6 ">
-                                                    <div class="input-with-button row g-0 align-items-start">
-                                                        <label class="col-md-4 col-form-label text-start pe-0"
-                                                               for="txtPrefRoom">Pref.Room</label>
-                                                        <div class="col-md-7">
-                                                            <input type="text" id="txtPrefRoom" class="form-control" disabled />
-                                                        </div>
-                                                    </div>
-                                                </div>
-
-                                                <!-- Last Stay -->
-                                                <div class="form-group-new-reservation col-12 col-xl-6 ">
-                                                    <div class="input-with-button row g-0 align-items-start">
-                                                        <label class="col-md-4 col-form-label text-start pe-0"
-                                                               for="txtLastStay">Last Stay</label>
-                                                        <div class="col-md-7">
-                                                            <input type="text" id="txtLastStay" value="0"
-                                                                   class="form-control" style="text-align:right" disabled/>
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        </div>
+                            <!-- Cột 3 -->
+                            <div class="nr-col">
+                                <div class="nr-row">
+                                    <label class="nr-lbl" for="txtAgent">Agent</label>
+                                    <div class="nr-ctl">
+                                        <input id="txtAgentID" readonly style="display:none" />
+                                        <input id="txtAgent" readonly class="form-control" />
+                                        <button type="button" onclick="openModalSearchAgent()" class="btn-search-icon"><i class="fa-solid fa-arrow-down"></i></button>
+                                        <div class="btn-clear" id="clearAgent" onclick="clearAgent()"></div>
                                     </div>
-
-                                    <!-- Rate Summary -->
-                                    <div class="px-1 py-1 flex-grow-1 reservation-panel reservation-panel-bottom">
-                                        <div class="reservation-panel-title">Reservation And Rate</div>
-                                        <div class="reservation-divider">
-                                            <span>Property: PMSH TheArena</span>
-                                        </div>
-                                        <div class="section-new-reservation" style="margin:5px">
-                                            <div class="form-grid-new-reservation row">
-                                                <!-- Packages -->
-                                                <div class="form-group-new-reservation col-12 col-xl-6 ">
-                                                    <div class="input-with-button row g-0 align-items-start">
-                                                        <label class="col-md-4 col-form-label text-start pe-0"
-                                                               for="txtPackage">Package</label>
-                                                        <div class="col-md-7">
-                                                            <select id="txtPackage" class="form-control"
-                                                                    asp-items="ViewBag.cboPackage"></select>
-                                                        </div>
-                                                    </div>
-                                                </div>
-
-                                                <!-- Allotment -->
-                                                <div class="form-group-new-reservation col-12 col-xl-6 ">
-                                                    <div class="input-with-button row g-0 align-items-start">
-                                                        <label class="col-md-4 col-form-label text-start pe-0"
-                                                               for="txtAllotment">Allotment</label>
-                                                        <div class="col-md-7">
-                                                            <div class="d-flex align-items-center">
-                                                                <input id="txtAllotmentID" readonly
-                                                                       style="display:none" />
-                                                                <input id="txtAllotment" readonly
-                                                                       class="form-control me-1" />
-                                                                <button type="button"
-                                                                        onclick="openModalSearchAllotment()"
-                                                                        class="btn-search-icon">
-                                                                    <i class="fa-solid fa-arrow-down"></i>
-                                                                </button>
-                                                            </div>
-                                                        </div>
-                                                    </div>
-                                                </div>
-
-                                                <!-- Res. Type -->
-                                                <div class="form-group-new-reservation col-12 col-xl-6 ">
-                                                    <div class="input-with-button row g-0 align-items-start">
-                                                        <label class="col-md-4 col-form-label text-start pe-0"
-                                                               for="txtResType">
-                                                            Res.Type<span style="color:red">*</span>
-                                                        </label>
-                                                        <div class="col-md-7">
-                                                            <select id="txtResType" class="form-control"
-                                                                    asp-items="ViewBag.cboReservationType"></select>
-                                                        </div>
-                                                    </div>
-                                                </div>
-
-                                                <!-- Market -->
-                                                <div class="form-group-new-reservation col-12 col-xl-6 ">
-                                                    <div class="input-with-button row g-0 align-items-start">
-                                                        <label class="col-md-4 col-form-label text-start pe-0"
-                                                               for="txtMarket">
-                                                            Market<span style="color:red">*</span>
-                                                        </label>
-                                                        <div class="col-md-7">
-                                                            <div class="d-flex align-items-center">
-                                                                <input id="txtMarketID" style="display:none" />
-                                                                <input id="txtMarket" class="form-control me-1" />
-                                                                <button type="button" onclick="openModalSearchMarket()"
-                                                                        class="btn-search-icon">
-                                                                    <i class="fa-solid fa-arrow-down"></i>
-                                                                </button>
-                                                            </div>
-                                                        </div>
-                                                    </div>
-                                                </div>
-
-
-
-                                                <!-- Sale -->
-                                                <div class="form-group-new-reservation col-12 col-xl-6 ">
-                                                    <div class="input-with-button row g-0 align-items-start">
-                                                        <label class="col-md-4 col-form-label text-start pe-0"
-                                                               for="txtPersonInCharge">Sale</label>
-                                                        <div class="col-md-7">
-                                                            <select id="txtPersonInCharge" class="form-control"
-                                                                    asp-items="ViewBag.cboPersonInCharge"></select>
-                                                        </div>
-                                                    </div>
-                                                </div>
-
-                                                <!-- Payment -->
-                                                <div class="form-group-new-reservation col-12 col-xl-6 ">
-                                                    <div class="input-with-button row g-0 align-items-start">
-                                                        <label class="col-md-4 col-form-label text-start pe-0"
-                                                               for="txtPayment">Pay</label>
-                                                        <div class="col-md-7">
-                                                            <select id="txtPayment" class="form-control"
-                                                                    asp-items="ViewBag.cboPaymentMethod"></select>
-                                                        </div>
-                                                    </div>
-                                                </div>
-
-                                                <!-- CRS No -->
-                                                <div class="form-group-new-reservation col-12 col-xl-6 ">
-                                                    <div class="input-with-button row g-0 align-items-start">
-                                                        <label class="col-md-4 col-form-label text-start pe-0"
-                                                               for="txtCRSNo">
-                                                            CRS
-                                                            No
-                                                        </label>
-                                                        <div class="col-md-7">
-                                                            <input type="text" id="txtCRSNo" class="form-control" />
-                                                        </div>
-                                                    </div>
-                                                </div>
-
-                                                <!-- Booker -->
-                                                <div class="form-group-new-reservation col-12 col-xl-6 ">
-                                                    <div class="input-with-button row g-0 align-items-start">
-                                                        <label class="col-md-4 col-form-label text-start pe-0"
-                                                               for="txtBooker">Booker</label>
-                                                        <div class="col-md-7">
-                                                            <div class="d-flex align-items-center">
-                                                                <input id="txtBookerID" style="display:none" />
-                                                                <input id="txtBooker" class="form-control me-1" />
-                                                                <button type="button" onclick="openModalSearchBooker()"
-                                                                        class="btn-search-icon">
-                                                                    <i class="fa-solid fa-arrow-down"></i>
-                                                                </button>
-                                                                <div class="btn-clear" id="clearBooker"
-                                                                     onclick="clearBooker()">
-                                                                </div>
-                                                            </div>
-                                                        </div>
-                                                    </div>
-                                                </div>
-
-                                                <!-- ETA -->
-                                                <div class="form-group-new-reservation col-12 col-xl-6 ">
-                                                    <div class="input-with-button row g-0 align-items-start">
-                                                        <label class="col-md-4 col-form-label text-start pe-0"
-                                                               for="txtETA">ETA</label>
-                                                        <div class="col-md-7">
-                                                            <input type="time" id="txtETA" value="@ViewBag.configETA"
-                                                                   class="form-control" style="text-align:right" />
-                                                        </div>
-                                                    </div>
-                                                </div>
-
-                                                <!-- ETD -->
-                                                <div class="form-group-new-reservation col-12 col-xl-6 ">
-                                                    <div class="input-with-button row g-0 align-items-start">
-                                                        <label class="col-md-4 col-form-label text-start pe-0"
-                                                               for="txtETD">ETD</label>
-                                                        <div class="col-md-7">
-                                                            <input type="time" id="txtETD" value="@ViewBag.configETD"
-                                                                   class="form-control" style="text-align:right" />
-                                                        </div>
-                                                    </div>
-                                                </div>
-
-                                                <!-- Rate After Discount -->
-                                                <div class="form-group-new-reservation col-12 col-xl-6 ">
-                                                    <div class="input-with-button row g-0 align-items-start">
-                                                        <label class="col-md-4 col-form-label text-start pe-0"
-                                                               for="txtRateAfterDiscount">Rate</label>
-                                                        <div class="col-md-6">
-                                                            <div class="d-flex align-items-center">
-                                                                <input type="text" id="txtRateAfterDiscount" value="0"
-                                                                       readonly class="form-control"
-                                                                       style="text-align:right" />
-                                                                @* <span class="mx-2" style="font-size:12px">+
-                                                                    net</span>
-                                                                <input type="text" id="txtNetAfterDiscount" value="0"
-                                                                    readonly class="form-control"
-                                                                    style="text-align:right" /> *@
-                                                            </div>
-                                                        </div>
-                                                        <label class="col-md-1 col-form-label text-start pe-0"
-                                                               for="txtRateAfterDiscount">+</label>
-                                                    </div>
-                                                </div>
-                                                <!-- Total -->
-                                                <div class="form-group-new-reservation col-12 col-xl-6 ">
-                                                    <div class="input-with-button row g-0 align-items-start">
-                                                        <label class="col-md-4 col-form-label text-start pe-0"
-                                                               for="txtTotal">Total</label>
-                                                        <div class="col-md-6">
-                                                            <div class="d-flex align-items-center">
-                                                                <input type="text" id="txtTotal" value="0" readonly
-                                                                       class="form-control" style="text-align:right" />
-                                                                @* <span class="mx-2" style="font-size:12px">+
-                                                                    net</span>
-                                                                <input type="text" id="txtTotalNet" value="0" readonly
-                                                                    class="form-control" style="text-align:right" /> *@
-                                                            </div>
-                                                        </div>
-                                                        <label class="col-md-1 col-form-label text-start pe-0"
-                                                               for="txtTotal">+</label>
-                                                    </div>
-                                                </div>
-                                                <div class="form-group-new-reservation col-12 col-xl-6 ">
-                                                    <div class="input-with-button row g-0 align-items-start">
-                                                        <label class="col-md-4 col-form-label text-start pe-0"
-                                                               for="txtRateAfterDiscount"> </label>
-                                                        <div class="col-md-6">
-                                                            <div class="d-flex align-items-center">
-                                                                @* <input type="text" id="txtRateAfterDiscount"
-                                                                    value="0" readonly class="form-control me-1"
-                                                                    style="text-align:right" />
-                                                                <span class="mx-2" style="font-size:12px">+ net</span>
-                                                                *@
-                                                                <input type="text" id="txtNetAfterDiscount" value="0"
-                                                                       readonly class="form-control"
-                                                                       style="text-align:right" />
-                                                            </div>
-                                                        </div>
-                                                        <label class="col-md-1 col-form-label text-start pe-0"
-                                                               for="txtRateAfterDiscount">net</label>
-                                                    </div>
-                                                </div>
-
-                                                <div class="form-group-new-reservation col-12 col-xl-6 ">
-                                                    <div class="input-with-button row g-0 align-items-start">
-                                                        <label class="col-md-4 col-form-label text-start pe-0"
-                                                               for="txtRateAfterDiscount"> </label>
-                                                        <div class="col-md-6">
-                                                            <div class="d-flex align-items-center">
-                                                                <input type="text" id="txtTotalNet" value="0" readonly
-                                                                       class="form-control" style="text-align:right" />
-                                                            </div>
-                                                        </div>
-                                                        <label class="col-md-1 col-form-label text-start pe-0"
-                                                               for="txtRateAfterDiscount">net</label>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        </div>
+                                </div>
+                                <div class="nr-row">
+                                    <label class="nr-lbl" for="txtCompany">Company</label>
+                                    <div class="nr-ctl">
+                                        <input id="txtCompanyID" readonly style="display:none" />
+                                        <input id="txtCompany" readonly class="form-control" />
+                                        <button type="button" onclick="openModalSearchCompany()" class="btn-search-icon"><i class="fa-solid fa-arrow-down"></i></button>
+                                        <div class="btn-clear" id="clearCompany" onclick="clearCompany()"></div>
                                     </div>
-
+                                </div>
+                                <div class="nr-row">
+                                    <label class="nr-lbl" for="txtGroupCode">Group Code</label>
+                                    <div class="nr-ctl"><input type="text" id="txtGroupCode" class="form-control" /></div>
+                                </div>
+                                <div class="nr-row">
+                                    <label class="nr-lbl" for="txtContact">Contact</label>
+                                    <div class="nr-ctl">
+                                        <input id="txtContactID" readonly style="display:none" />
+                                        <input id="txtContact" readonly class="form-control" />
+                                        <button type="button" onclick="openModalSearchContact()" class="btn-search-icon"><i class="fa-solid fa-arrow-down"></i></button>
+                                        <div class="btn-clear" id="clearContact" onclick="clearContact()"></div>
+                                    </div>
+                                </div>
+                                <div class="nr-row">
+                                    <label class="nr-lbl" for="txtContactPhone">Contact Phone</label>
+                                    <div class="nr-ctl"><input type="text" id="txtContactPhone" class="form-control" /></div>
+                                </div>
+                                <div class="nr-row">
+                                    <label class="nr-lbl" for="txtPrefRoom">Pref. Room</label>
+                                    <div class="nr-ctl nr-half"><input type="text" id="txtPrefRoom" class="form-control" disabled /></div>
+                                    <label class="nr-lbl2" for="txtLastStay">Last Stay</label>
+                                    <div class="nr-ctl"><input type="text" id="txtLastStay" value="" class="form-control" disabled /></div>
                                 </div>
                             </div>
-
-                            <!-- COL 3 -->
-                            <div class="col-12 col-lg-3 col-xl-3 ps-lg-2 reservation-column">
-
-                                <div class="d-flex flex-column" style="height: auto;">
-
-                                    <!-- Agent -->
-                                    <div class="px-1 py-1 reservation-panel reservation-panel-top">
-                                        <div class="reservation-panel-title">Company And Contact</div>
-                                        <div class="section-new-reservation" style="margin:5px">
-                                            <div class="form-grid-new-reservation row">
-                                                <!-- Agent -->
-                                                <div class="form-group-new-reservation col-12 ">
-                                                    <div class="input-with-button row g-0 align-items-start">
-                                                        <label class="col-md-3 col-form-label text-start pe-0">Agent</label>
-                                                        <div class="col-md-9">
-                                                            <div class="d-flex align-items-center">
-                                                                <input id="txtAgentID" readonly style="display:none" />
-                                                                <input id="txtAgent" readonly
-                                                                       class="form-control me-1" />
-                                                                <button type="button" onclick="openModalSearchAgent()"
-                                                                        class="btn-search-icon">
-                                                                    <i class="fa-solid fa-arrow-down"></i>
-                                                                </button>
-                                                                <div class="btn-clear" id="clearAgent"
-                                                                     onclick="clearAgent()">
-                                                                </div>
-                                                            </div>
-                                                        </div>
-                                                    </div>
-                                                </div>
-
-                                                <!-- Company -->
-                                                <div class="form-group-new-reservation col-12 ">
-                                                    <div class="input-with-button row g-0 align-items-start">
-                                                        <label class="col-md-3 col-form-label text-start pe-0">Company</label>
-                                                        <div class="col-md-9">
-                                                            <div class="d-flex align-items-center">
-                                                                <input id="txtCompanyID" readonly
-                                                                       style="display:none" />
-                                                                <input id="txtCompany" readonly
-                                                                       class="form-control me-1" />
-                                                                <button type="button" onclick="openModalSearchCompany()"
-                                                                        class="btn-search-icon">
-                                                                    <i class="fa-solid fa-arrow-down"></i>
-                                                                </button>
-                                                                <div class="btn-clear" id="clearCompany"
-                                                                     onclick="clearCompany()">
-                                                                </div>
-                                                            </div>
-                                                        </div>
-                                                    </div>
-                                                </div>
-
-
-                                                <!-- Contact -->
-                                                <div class="form-group-new-reservation col-12 ">
-                                                    <div class="input-with-button row g-0 align-items-start">
-                                                        <label class="col-md-3 col-form-label text-start pe-0">Contact</label>
-                                                        <div class="col-md-9">
-                                                            <div class="d-flex align-items-center">
-                                                                <input id="txtContactID" readonly
-                                                                       style="display:none" />
-                                                                <input id="txtContact" readonly
-                                                                       class="form-control me-1" />
-                                                                <button type="button" onclick="openModalSearchContact()"
-                                                                        class="btn-search-icon">
-                                                                    <i class="fa-solid fa-arrow-down"></i>
-                                                                </button>
-                                                                <div class="btn-clear" id="clearContact"
-                                                                     onclick="clearContact()">
-                                                                </div>
-                                                            </div>
-                                                        </div>
-                                                    </div>
-                                                </div>
-
-                                                <!-- Contact Phone -->
-                                                <div class="form-group-new-reservation col-12 ">
-                                                    <div class="input-with-button row g-0 align-items-start">
-                                                        <label class="col-md-3 col-form-label text-start pe-0"
-                                                               for="txtContactPhone">C.Phone</label>
-                                                        <div class="col-md-9">
-                                                            <input type="text" id="txtContactPhone"
-                                                                   class="form-control" />
-                                                        </div>
-                                                    </div>
-                                                </div>
-
-                                                <!-- Reason -->
-                                                <div class="form-group-new-reservation col-12 ">
-                                                    <div class="input-with-button row g-0 align-items-start">
-                                                        <label class="col-md-3 col-form-label text-start pe-0"
-                                                               for="txtReason">Reason</label>
-                                                        <div class="col-md-9">
-                                                            <select id="txtReason" class="form-control"
-                                                                    asp-items="ViewBag.cboReasonRes">
-                                                            <option value=""></option>
-                                                            </select>
-                                                        </div>
-                                                    </div>
-                                                </div>
-
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    <!-- Booking -->
-                                    <div class="px-1 py-1 flex-grow-1 reservation-panel reservation-panel-bottom">
-                                        <div class="reservation-panel-title">Specials And Notes</div>
-                                        <div class="section-new-reservation" style="margin:5px">
-                                            <div class="form-grid-new-reservation row">
-                                                <!-- Specials -->
-                                                <div class="form-group-new-reservation col-12 ">
-                                                    <div class="input-with-button row g-0 align-items-start">
-                                                        <label class="col-md-3 col-form-label text-start pe-0"
-                                                               for="txtPreference">Specials</label>
-                                                        <div class="col-md-9">
-                                                            <div class="d-flex align-items-center">
-                                                                <input id="txtPreference" class="form-control me-1" disabled/>
-                                                                <button type="button"
-                                                                        onclick="openModalSearchPreference()"
-                                                                        class="btn-search-icon">
-                                                                    <i class="fa-solid fa-arrow-down"></i>
-                                                                </button>
-                                                                <div class="btn-clear" id="clearSpecial"
-                                                                     onclick="clearSpecial()">
-                                                                </div>
-                                                            </div>
-                                                        </div>
-                                                    </div>
-                                                </div>
-
-                                                <!-- Promotions -->
-                                                <div class="form-group-new-reservation col-12 ">
-                                                    <div class="input-with-button row g-0 align-items-start">
-                                                        <label class="col-md-3 col-form-label text-start pe-0"
-                                                               for="txtPromotion">Promotion</label>
-                                                        <div class="col-md-9">
-                                                            <select id="txtPromotion" class="form-control"
-                                                                    asp-items="ViewBag.cboPromotion"></select>
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                                <!-- Source -->
-                                                <div class="form-group-new-reservation col-12 ">
-                                                    <div class="input-with-button row g-0 align-items-start">
-                                                        <label class="col-md-3 col-form-label text-start pe-0"
-                                                               for="txtSource">Source</label>
-                                                        <div class="col-md-9">
-                                                            <select id="txtSource" class="form-control"
-                                                                    asp-items="ViewBag.cboSource"></select>
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                                <!-- Item Inventory -->
-                                                <div class="form-group-new-reservation col-12 ">
-                                                    <div class="input-with-button row g-0 align-items-start">
-                                                        <label class="col-md-3 col-form-label text-start pe-0"
-                                                               for="txtItemInventory">Item.Inv</label>
-                                                        <div class="col-md-9">
-                                                            <select id="txtItemInventory"
-                                                                    asp-items="ViewBag.cboItem"></select>
-                                                        </div>
-                                                    </div>
-                                                </div>
-
-
-
-                                                <!-- Set Color -->
-                                                <div class="form-group-new-reservation col-12 ">
-                                                    <div class="input-with-button row g-0 align-items-start">
-                                                        <label class="col-md-3 col-form-label text-start pe-0"
-                                                               for="txtColor">Color</label>
-                                                        <div class="col-md-4">
-                                                            <input type="color" id="txtColor" class="form-control"
-                                                                   style="height:28px;padding:2px" value="#027c75" />
-                                                        </div>
-                                                    </div>
-                                                </div>
-
-                                                <!-- Folio Balance (hidden) -->
-                                                <div class="form-group-new-reservation col-12 "
-                                                     style="display:none;">
-                                                    <div class="input-with-button row g-0 align-items-start">
-                                                        <label class="col-md-4 col-form-label text-start pe-0"
-                                                               for="txtFolioBal">Folio Balance $</label>
-                                                        <div class="col-md-7">
-                                                            <input id="txtFolioBal" value="0" class="form-control"
-                                                                   style="text-align:right" />
-                                                        </div>
-                                                    </div>
-                                                </div>
-
-                                                <!-- Folio Balance -->
-                                                <div class="form-group-new-reservation col-12 ">
-                                                    <div class="input-with-button row g-0 align-items-start">
-                                                        <label class="col-md-3 col-form-label text-start pe-0"
-                                                               for="txtFolioBalanceDisplay">F.Bal</label>
-                                                        <div class="col-md-9">
-                                                            <input id="txtFolioBalanceDisplay" value="0" class="form-control"
-                                                                   style="text-align:right" />
-                                                        </div>
-                                                    </div>
-                                                </div>
-
-                                                <div class="row align-items-center new-reservation-checks">
-
-                                                    <!-- Print Rate -->
-                                                    <div class="col-6 col-md-6">
-                                                        <div class="form-check d-flex align-items-center">
-                                                            <input class="me-1" type="checkbox" id="txtPrintRate">
-                                                            <label class="form-check-label mb-0" for="txtPrintRate">
-                                                                Print Rate
-                                                            </label>
-                                                        </div>
-                                                    </div>
-
-                                                    <!-- Video CO -->
-                                                    <div class="col-6 col-md-6">
-                                                        <div class="form-check d-flex align-items-center">
-                                                            <input class="me-1" type="checkbox" id="txtVideoCheckout">
-                                                            <label class="form-check-label mb-0" for="txtVideoCheckout">
-                                                                Video CO
-                                                            </label>
-                                                        </div>
-                                                    </div>
-
-                                                    <!-- No Post -->
-                                                    <div class="col-6 col-md-6">
-                                                        <div class="form-check d-flex align-items-center">
-                                                            <input class="me-1" type="checkbox" id="txtNoPost">
-                                                            <label class="form-check-label mb-0" for="txtNoPost">
-                                                                No Post
-                                                            </label>
-                                                        </div>
-                                                    </div>
-
-                                                    <!-- Confirmation -->
-                                                    <div class="col-6 col-md-6">
-                                                        <div class="form-check d-flex align-items-center">
-                                                            <input class="me-1" type="checkbox" id="txtConfirmation">
-                                                            <label class="form-check-label mb-0" for="txtConfirmation">
-                                                                Confirmation
-                                                            </label>
-                                                        </div>
-                                                    </div>
-
-                                                </div>
-
-                                                <!-- Comments -->
-                                                <div class="form-group-new-reservation col-12">
-                                                    <div class="input-with-button row g-0 align-items-start">
-                                                        <label class="col-md-3 col-form-label text-start pe-0"
-                                                               for="txtComment">Comments</label>
-                                                        <div class="col-md-9">
-                                                            <textarea rows="5"
-                                                                      class="form-control specials-section-new-reservation"
-                                                                      id="txtComment" style="min-height:110px"></textarea>
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                            </div>
-
-                                        </div>
-                                    </div>
-
-                                </div>
-                            </div>
-
                         </div>
-                        <!-- END ROW -->
 
+                        <!-- ===== KHỐI 2: ĐẶT PHÒNG / GIÁ ===== -->
+                        <div class="nr-sec nr-bottom">
+                            <!-- Cột 1: Lưu trú - phòng - giá -->
+                            <div class="nr-col">
+                                <div class="nr-row">
+                                    <label class="nr-lbl" for="arrivalShow">Arrival</label>
+                                    <div class="nr-ctl">
+                                        <div data-date-input data-format="DD/MM/YYYY" business-date data-name="arrival">
+                                            <input type="text" class="date-ui form-control" placeholder="dd/mm/yyyy" autocomplete="off" id="arrivalShow" />
+                                        </div>
+                                        <span class="nr-day" id="arrival-day"></span>
+                                    </div>
+                                </div>
+                                <div class="nr-row">
+                                    <label class="nr-lbl" for="nights">Nights</label>
+                                    <div class="nr-ctl"><input type="number" id="nights" class="form-control nr-num" min="1" style="max-width:90px"></div>
+                                </div>
+                                <div class="nr-row">
+                                    <label class="nr-lbl" for="departureShow">Departure</label>
+                                    <div class="nr-ctl">
+                                        <div data-date-input data-format="DD/MM/YYYY" business-date data-name="departure">
+                                            <input type="text" class="date-ui form-control" placeholder="dd/mm/yyyy" autocomplete="off" id="departureShow" />
+                                        </div>
+                                        <span class="nr-day" id="departure-day"></span>
+                                    </div>
+                                </div>
+                                <div class="nr-row">
+                                    <label class="nr-lbl" for="adults">Adults</label>
+                                    <div class="nr-ctl">
+                                        <input value="2" id="adults" class="form-control nr-xs" />
+                                        <label class="nr-lbl2" for="c">C</label>
+                                        <input value="0" id="c" class="form-control nr-xs" />
+                                        <label class="nr-lbl2" for="c1">C1</label>
+                                        <input value="0" id="c1" class="form-control nr-xs" />
+                                        <label class="nr-lbl2" for="c2">C2</label>
+                                        <input value="0" id="c2" class="form-control nr-xs" />
+                                    </div>
+                                </div>
+                                <div class="nr-row">
+                                    <label class="nr-lbl" for="numRooms">No.of Room</label>
+                                    <div class="nr-ctl"><input id="numRooms" type="number" value="1" min="1" class="form-control nr-num" style="max-width:90px" /></div>
+                                </div>
+                                <div class="nr-row">
+                                    <label class="nr-lbl" for="txtRoomType">Room Type<span style="color:red">*</span></label>
+                                    <div class="nr-ctl"><select id="txtRoomType" class="form-control" asp-items="ViewBag.cboRoomType"></select></div>
+                                    <label class="nr-lbl2" for="txtRTC">RTC</label>
+                                    <div class="nr-ctl nr-half"><select id="txtRTC" class="form-control" asp-items="ViewBag.cboRoomType"></select></div>
+                                </div>
+                                <div class="nr-row">
+                                    <label class="nr-lbl" for="roomSelect">Room</label>
+                                    <div class="nr-ctl">
+                                        <input id="roomID" style="display:none" />
+                                        <input id="roomSelect" readonly class="form-control" />
+                                        <button type="button" id="btnRoom" onclick="openRoomSearchIfSingle()" class="btn-search-icon"><i class="fa-solid fa-arrow-down"></i></button>
+                                        <div class="btn-clear" id="clearRoomNo" onclick="clearRoomNo()"></div>
+                                    </div>
+                                    <label class="nr-lbl2" for="txtRN">RN</label>
+                                    <div class="nr-ctl nr-half"><input type="number" id="txtRN" value="1" class="form-control nr-num" /></div>
+                                </div>
+                                <div class="nr-row">
+                                    <label class="nr-lbl" for="txtRateCode">Rate Code</label>
+                                    <div class="nr-ctl">
+                                        <input id="txtRateCodeID" readonly style="display:none" />
+                                        <input id="txtRateCode" readonly class="form-control" />
+                                        <button type="button" onclick="openModalRateCode()" class="btn-search-icon"><i class="fa-solid fa-arrow-down"></i></button>
+                                        <div class="btn-clear" id="clearRateCode" onclick="clearRateCode()"></div>
+                                    </div>
+                                </div>
+                                <div class="nr-row rate-currency-row">
+                                    <label class="nr-lbl" for="txtRateAmount">Rate +</label>
+                                    <div class="nr-ctl">
+                                        <input type="text" id="txtRateAmount" value="0" class="form-control nr-num" />
+                                        @* WinForm btnRate: mở Multiple Rate Code (giá từng ngày) — luôn bấm được *@
+                                        <button type="button" id="btnMultipleRate" onclick="openMultipleRateCode()" class="btn-search-icon" title="Rate by date"><i class="fa-solid fa-arrow-down"></i></button>
+                                    </div>
+                                    <label class="nr-lbl2" for="txtRateCurrency">Curr</label>
+                                    <div class="nr-ctl nr-half"><select id="txtRateCurrency" class="form-control" asp-items="ViewBag.cboCurrency"></select></div>
+                                </div>
+                                <div class="nr-row">
+                                    <label class="nr-lbl" for="txtNetAmount">net</label>
+                                    <div class="nr-ctl"><input type="text" id="txtNetAmount" value="0" class="form-control nr-num" /></div>
+                                </div>
+                                <div class="nr-row">
+                                    <label class="nr-lbl" for="txtPackage">Packages</label>
+                                    <div class="nr-ctl"><select id="txtPackage" class="form-control" asp-items="ViewBag.cboPackage"></select></div>
+                                </div>
+                                <div class="nr-row">
+                                    <label class="nr-lbl" for="txtAllotment">Allotment</label>
+                                    <div class="nr-ctl">
+                                        <input id="txtAllotmentID" readonly style="display:none" />
+                                        <input id="txtAllotment" readonly class="form-control" />
+                                        <button type="button" onclick="openModalSearchAllotment()" class="btn-search-icon"><i class="fa-solid fa-arrow-down"></i></button>
+                                    </div>
+                                </div>
+                                <div class="nr-row">
+                                    <label class="nr-lbl" for="txtDiscountPercent">Disc.Amt</label>
+                                    <div class="nr-ctl">
+                                        <input type="text" id="txtDiscountPercent" value="0" class="form-control nr-num" style="flex:0 0 70px" />
+                                        <span class="nr-unit">%</span>
+                                        <input type="text" id="txtDiscountAmount" value="0" class="form-control nr-num" />
+                                    </div>
+                                </div>
+                                <div class="nr-row">
+                                    <label class="nr-lbl" for="txtReason">Reason</label>
+                                    <div class="nr-ctl">
+                                        <select id="txtReason" class="form-control" asp-items="ViewBag.cboReasonRes">
+                                            <option value=""></option>
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Cột 2: Thông tin đặt phòng + tổng tiền -->
+                            <div class="nr-col nr-narrow">
+                                <div class="nr-row">
+                                    <label class="nr-lbl" for="txtResType">Res.Type<span style="color:red">*</span></label>
+                                    <div class="nr-ctl"><select id="txtResType" class="form-control" asp-items="ViewBag.cboReservationType"></select></div>
+                                </div>
+                                <div class="nr-row">
+                                    <label class="nr-lbl" for="txtMarket">Market<span style="color:red">*</span></label>
+                                    <div class="nr-ctl">
+                                        <input id="txtMarketID" style="display:none" />
+                                        <input id="txtMarket" class="form-control" />
+                                        <button type="button" onclick="openModalSearchMarket()" class="btn-search-icon"><i class="fa-solid fa-arrow-down"></i></button>
+                                    </div>
+                                </div>
+                                <div class="nr-row">
+                                    <label class="nr-lbl" for="txtSource">Source</label>
+                                    <div class="nr-ctl"><select id="txtSource" class="form-control" asp-items="ViewBag.cboSource"></select></div>
+                                </div>
+                                <div class="nr-row">
+                                    <label class="nr-lbl" for="txtPersonInCharge">Sale</label>
+                                    <div class="nr-ctl"><select id="txtPersonInCharge" class="form-control" asp-items="ViewBag.cboPersonInCharge"></select></div>
+                                </div>
+                                <div class="nr-row">
+                                    <label class="nr-lbl" for="txtPayment">Payment</label>
+                                    <div class="nr-ctl"><select id="txtPayment" class="form-control" asp-items="ViewBag.cboPaymentMethod"></select></div>
+                                </div>
+                                <div class="nr-row">
+                                    <label class="nr-lbl" for="txtCRSNo">CRS No</label>
+                                    <div class="nr-ctl"><input type="text" id="txtCRSNo" class="form-control" /></div>
+                                </div>
+                                <div class="nr-row">
+                                    <label class="nr-lbl" for="txtBooker">Booker</label>
+                                    <div class="nr-ctl">
+                                        <input id="txtBookerID" style="display:none" />
+                                        <input id="txtBooker" class="form-control" />
+                                        <button type="button" onclick="openModalSearchBooker()" class="btn-search-icon"><i class="fa-solid fa-arrow-down"></i></button>
+                                        <div class="btn-clear" id="clearBooker" onclick="clearBooker()"></div>
+                                    </div>
+                                </div>
+                                <div class="nr-row">
+                                    <label class="nr-lbl" for="txtETA">ETA</label>
+                                    <div class="nr-ctl"><input type="time" id="txtETA" value="@ViewBag.configETA" class="form-control" /></div>
+                                    <label class="nr-lbl2" for="txtETD">ETD</label>
+                                    <div class="nr-ctl"><input type="time" id="txtETD" value="@ViewBag.configETD" class="form-control" /></div>
+                                </div>
+                                <div class="nr-row" style="margin-top:10px">
+                                    <label class="nr-lbl" for="txtRateAfterDiscount">Rate</label>
+                                    <div class="nr-ctl"><input type="text" id="txtRateAfterDiscount" value="0" readonly class="form-control nr-num" /><span class="nr-unit" style="width:22px">+</span></div>
+                                </div>
+                                <div class="nr-row">
+                                    <label class="nr-lbl"></label>
+                                    <div class="nr-ctl"><input type="text" id="txtNetAfterDiscount" value="0" readonly class="form-control nr-num" /><span class="nr-unit" style="width:22px">net</span></div>
+                                </div>
+                                <div class="nr-row" style="margin-top:10px">
+                                    <label class="nr-lbl" for="txtTotal">Total</label>
+                                    <div class="nr-ctl"><input type="text" id="txtTotal" value="0" readonly class="form-control nr-num" /><span class="nr-unit" style="width:22px">+</span></div>
+                                </div>
+                                <div class="nr-row">
+                                    <label class="nr-lbl"></label>
+                                    <div class="nr-ctl"><input type="text" id="txtTotalNet" value="0" readonly class="form-control nr-num" /><span class="nr-unit" style="width:22px">net</span></div>
+                                </div>
+                            </div>
+
+                            <!-- Cột 3: Specials / ghi chú -->
+                            <div class="nr-col">
+                                <div class="nr-row">
+                                    <label class="nr-lbl" for="txtPreference">Specials</label>
+                                    <div class="nr-ctl">
+                                        <input id="txtPreference" class="form-control" disabled />
+                                        <button type="button" onclick="openModalSearchPreference()" class="btn-search-icon"><i class="fa-solid fa-arrow-down"></i></button>
+                                        <div class="btn-clear" id="clearSpecial" onclick="clearSpecial()"></div>
+                                    </div>
+                                </div>
+                                <div class="nr-row">
+                                    <label class="nr-lbl" for="txtPromotion">Promotions</label>
+                                    <div class="nr-ctl"><select id="txtPromotion" class="form-control" asp-items="ViewBag.cboPromotion"></select></div>
+                                </div>
+                                <div class="nr-row">
+                                    <label class="nr-lbl" for="txtItemInventory">Item.Inv</label>
+                                    <div class="nr-ctl"><select id="txtItemInventory" asp-items="ViewBag.cboItem"></select></div>
+                                </div>
+                                <div class="nr-row">
+                                    <label class="nr-lbl" for="txtFolioBalanceDisplay">Folio Balance</label>
+                                    <div class="nr-ctl"><input id="txtFolioBalanceDisplay" value="0" class="form-control nr-num" /></div>
+                                    <input id="txtFolioBal" value="0" class="form-control" style="display:none" />
+                                </div>
+                                <div class="nr-row">
+                                    <label class="nr-lbl" for="txtColor">Set Color</label>
+                                    <div class="nr-ctl"><input type="color" id="txtColor" class="form-control" style="height:28px;padding:2px;flex:0 0 120px" value="#027c75" /></div>
+                                </div>
+                                <div class="nr-checks">
+                                    <label for="txtPrintRate"><input type="checkbox" id="txtPrintRate">Print Rate</label>
+                                    <label for="txtVideoCheckout"><input type="checkbox" id="txtVideoCheckout">Video C/Out</label>
+                                    <label for="txtNoPost"><input type="checkbox" id="txtNoPost">No Post</label>
+                                    <label for="txtConfirmation"><input type="checkbox" id="txtConfirmation">Confirmation</label>
+                                </div>
+                                <label class="nr-lbl" for="txtComment" style="display:block;margin-bottom:3px">Comments</label>
+                                <textarea rows="5" class="form-control specials-section-new-reservation" id="txtComment"></textarea>
+                            </div>
+                        </div>
                     </div>
                 </div>
 
@@ -1304,69 +677,11 @@
         </div>
     </div>
 
-    <!-- ACTION BUTTONS -->
-    <div class="py-2" id="actionButtonsContainer">
-        <button class="mui-button mui-button-new" id="addonButton" onclick="openModalAddOn();" style="display:none">
-            Add
-            On
-        </button>
-        <button class="mui-button mui-button-new" id="billingButton" onclick="openModalBilling();"
-                style="display:none">
-            Billing
-        </button>
-        <button class="mui-button mui-button-new" id="packageButton" onclick="openModalPackage();"
-                style="display:none">
-            Package
-        </button>
-        <button class="mui-button mui-button-new" id="depositButton" onclick="openModalDeposit();"
-                style="display:none">
-            Deposit
-        </button>
-        <button class="mui-button mui-button-new" id="wucButton" onclick="openModalWakeupCall();"
-                style="display:none">
-            Wake Up Call
-        </button>
-        <button class="mui-button mui-button-new" id="waitlistButton" onclick="openModalWaitList();"
-                style="display:none">
-            Wait List
-        </button>
-        <button class="mui-button mui-button-new" id="recaButton" onclick="openModalRegistrationCard();"
-                style="display:none">
-            Regis.Card
-        </button>
-        <button class="mui-button mui-button-new" id="sharesButton" onclick="openModalShare();"
-                style="display:none">
-            Share
-        </button>
-        <button class="mui-button mui-button-new" id="accompanyButton" onclick="openModalAccompanying();"
-                style="display:none">
-            Accompany
-        </button>
-        <button class="mui-button mui-button-new" id="routingButton" onclick="openModalRouting();"
-                style="display:none">
-            Routing
-        </button>
-        <button class="mui-button mui-button-new" id="roommoveButton" onclick="openRoomMove();"
-                style="display:none">
-            Room Move
-        </button>
-        <button class="mui-button mui-button-new" id="messageButton" onclick="openModalMessage();"
-                style="display:none">
-            Message
-        </button>
-        <button class="mui-button mui-button-new" id="deleteButton" onclick="openConfirm();"
-                style="display:none">
-            Delete
-        </button>
-        <button class="mui-button mui-button-new" id="fixchaButton" onclick="openModalFixedCharges();"
-                style="display:none">
-            Fixed Charges
-        </button>
-        <button class="mui-button mui-button-new" id="cancelButton" onclick="openModalCancel();"
-                style="display:none">
-            Cancel
-        </button>
-    </div>
+    <!-- ACTION BUTTONS: WinForm ClassReservation.CreateButton — mỗi cột bool = true trong ReservationOptions là 1 nút (trừ MoreFields) -->
+    <style>
+        #actionButtonsContainer { display: flex; flex-wrap: wrap; gap: 6px; min-height: 34px; }
+    </style>
+    <div class="py-2" id="actionButtonsContainer"></div>
 
     <!-- AUDIT -->
     <div class="reservation-audit mt-1">
@@ -1475,6 +790,10 @@
     @await Html.PartialAsync("Options/CheckOutZero")
     @await Html.PartialAsync("Options/CheckOut")
     @await Html.PartialAsync("Options/WakeUpCall")
+    @await Html.PartialAsync("Options/Packages")
+    @await Html.PartialAsync("Options/Alerts")
+    @await Html.PartialAsync("Options/Traces")
+    @await Html.PartialAsync("Options/Changes")
 }
 <script>
     // Khai báo có guard để tránh reset biến toàn cục của SearchReservation khi form được load vào modal qua AJAX
@@ -1590,22 +909,16 @@
      */
     // Dùng var (không dùng const): script này được nạp lại mỗi lần mở popup, const khai báo lại sẽ báo lỗi và làm hỏng cả form
     var NEW_RESERVATION_TAB_ORDER = [
-        // 1. Khách
-        '#txtName', '#txtFirstName', '#txtIdentityCard', '#txtEmail', '#txtTitle', '#txtPhone', '#txtPassport',
-        // 2. Thông tin cá nhân
-        '#txtAddress', '[data-name="txtDob"] .date-ui', '#txtMemberType', '#txtCardNo', '#txtNationality', '#txtVIP', '#txtCity',
-        // 3. Lưu trú - phòng - giá
-        '#arrivalShow', '#nights', '#departureShow', '#txtRN', '#numRooms',
-        '#adults', '#c', '#c1', '#c2',
-        '#txtRoomType', '#txtRTC', '#roomSelect', '#txtRateCode',
-        '#txtRateCurrency', '#txtRateAmount', '#txtNetAmount',
-        '#txtDiscountAmount', '#txtDiscountPercent',
-        // 4. Booking
-        '#txtPackage', '#txtAllotment', '#txtResType', '#txtMarket',
-        '#txtPersonInCharge', '#txtPayment', '#txtCRSNo', '#txtBooker', '#txtETA', '#txtETD',
-        // 5. Nguồn khách - công ty - khác
-        '#txtAgent', '#txtCompany', '#txtContact', '#txtContactPhone', '#txtReason',
-        '#txtPreference', '#txtPromotion', '#txtSource', '#txtItemInventory', '#txtColor',
+        // Theo bố cục WinForm: khối Khách (cột 1 → 2 → 3), rồi khối Đặt phòng (cột 1 → 2 → 3)
+        '#txtName', '#txtFirstName', '#txtTitle', '#txtPhone', '#txtEmail', '#txtIdentityCard', '#txtPassport',
+        '#txtAddress', '[data-name="txtDob"] .date-ui', '#txtNationality', '#txtCity', '#txtVIP', '#txtMemberType', '#txtCardNo',
+        '#txtAgent', '#txtCompany', '#txtGroupCode', '#txtContact', '#txtContactPhone',
+        '#arrivalShow', '#nights', '#departureShow', '#adults', '#c', '#c1', '#c2', '#numRooms',
+        '#txtRoomType', '#txtRTC', '#roomSelect', '#txtRN', '#txtRateCode',
+        '#txtRateAmount', '#txtRateCurrency', '#txtNetAmount', '#txtPackage', '#txtAllotment',
+        '#txtDiscountPercent', '#txtDiscountAmount', '#txtReason',
+        '#txtResType', '#txtMarket', '#txtSource', '#txtPersonInCharge', '#txtPayment', '#txtCRSNo', '#txtBooker', '#txtETA', '#txtETD',
+        '#txtPreference', '#txtPromotion', '#txtItemInventory', '#txtColor',
         '#txtPrintRate', '#txtVideoCheckout', '#txtNoPost', '#txtConfirmation',
         '#txtComment'
     ];
@@ -1673,7 +986,16 @@
         }
     });
 
+    // RSV078: Options chỉ dùng được khi booking đã lưu (có ReservationID) — như WinForm frmReservationOptions(ReservationID)
+    function setOptionButtonState() {
+        const ok = Number(idReservation) > 0;
+        $('#btnOption').show().prop('disabled', !ok).attr('title', ok ? '' : 'Save the reservation first');
+    }
     function openModalOption() {
+        if (!(Number(idReservation) > 0)) {
+            showToast('Warning', 'Please save the reservation first.', false);
+            return;
+        }
         $('#modalOption').modal('show');
     }
 
@@ -1700,18 +1022,20 @@
     // để popup chức năng (Alerts, Routing, ...) không bị popup Options đè / giữ focus.
     // Capture phase: chạy TRƯỚC onclick của link để popup mới mở sau khi Options đã bắt đầu đóng.
     (function () {
-        var box = document.getElementById('functionAndOption');
-        if (!box || box.dataset.closeOnPick === '1') return;
-        box.dataset.closeOnPick = '1';
-        box.addEventListener('click', function (e) {
-            var link = e.target.closest('a');
-            if (!link || !box.contains(link)) return;
-            if (link.style.pointerEvents === 'none' || link.classList.contains('disabled')) return;
-            var el = document.getElementById('modalOption');
-            var inst = el && window.bootstrap ? bootstrap.Modal.getInstance(el) : null;
-            if (inst) inst.hide();
-            else $('#modalOption').modal('hide');
-        }, true);
+        // Bắt ở document (capture) theo popup #modalOption — KHÔNG dùng getElementById('functionAndOption'):
+        // trang Search Reservation cũng có khung trùng id này (menu bên trái) → trước đây gắn nhầm, Option không đóng, đè popup chức năng.
+        if (!window.__rsvOptionCloseOnPick) {
+            window.__rsvOptionCloseOnPick = true;
+            document.addEventListener('click', function (e) {
+                var link = e.target.closest ? e.target.closest('a') : null;
+                var modal = link ? link.closest('#modalOption') : null;
+                if (!modal) return;
+                if (link.style.pointerEvents === 'none' || link.classList.contains('disabled')) return;
+                var inst = window.bootstrap ? bootstrap.Modal.getInstance(modal) : null;
+                if (inst) inst.hide();
+                else $(modal).modal('hide');
+            }, true);
+        }
         // Options đóng khi các popup khác (New Reservation, Alerts...) còn mở → giữ lại class modal-open cho body
         $('#modalOption').off('hidden.bs.modal.keepOpen').on('hidden.bs.modal.keepOpen', function () {
             if ($('.modal.show').length > 0) $('body').addClass('modal-open');
@@ -1728,7 +1052,6 @@
         console.log('resultViewBag.Reservation:',result);
         
         console.log(result);
-        // $('#btnOption').hide();
         $('#btnClear').show();
 
         if (!result.id || result.id.toString().trim() === "") {
@@ -1739,6 +1062,16 @@
             console.log('đang mode edit');
             checkEdit = true;
             idReservation = result.id;
+            // Các popup trong Option (Billing, Deposit, Routing, Check In...) dùng các biến chung mà Search Reservation chỉ gán khi
+            // chọn dòng trên lưới → gán theo booking đang mở (booking vừa tạo bằng Save chưa có trên lưới).
+            try {
+                roomID = result.roomId || 0;
+                roomNo = result.roomNo || '';
+                confirmationNo = result.confirmationNo || '';
+                profileID = result.profileIndividualId || 0;
+                lastname = result.lastName || '';
+                if (typeof _currentReservationData !== 'undefined') _currentReservationData = null;
+            } catch (e) { }
             if (result.status !== undefined && result.status !== null) {
                 reservationStatus = result.status;
                 statusID = result.status;
@@ -1748,10 +1081,9 @@
             if (typeof window.updateSingleCheckoutButtonState === 'function') {
                 window.updateSingleCheckoutButtonState(reservationStatus);
             }
-            $('#btnOption').show();
             $('#btnClear').hide();
             // Booking đã Check Out (Status = 2): chỉ cho xem — ẩn Save, khóa toàn bộ ô nhập (màu xám), không cho chọn profile
-            $('#btnSaveReservation').toggle(Number(result.status) !== 2);
+            $('#btnSaveReservation, #btnOkReservation').toggle(Number(result.status) !== 2);
             if (Number(result.status) === 2) {
                 lockCheckedOutReservation();
                 // Một số ô được bật lại bất đồng bộ trong lúc nạp (room, rate, tên...) → khóa lại thêm vài lần
@@ -1759,7 +1091,7 @@
                 setTimeout(lockCheckedOutReservation, 1000);
             }
         } else {
-            $('#btnSaveReservation').show();
+            $('#btnSaveReservation, #btnOkReservation').show();
             // Booking mới: luôn ép idReservation = 0 (không dùng biến global còn sót từ grid / lần trước).
             idReservation = 0;
             checkEdit = false;
@@ -1767,6 +1099,7 @@
             if (typeof statusID !== 'undefined') statusID = 0;
         }
 
+        setOptionButtonState();
         setReservationNameInputMode(checkEdit);
         getBusinessDate();
         setUpIconClear();
@@ -1777,6 +1110,33 @@
         }
         focusNewReservationFirstField();
     });
+
+    // RSV085 — WinForm lblDisLastStay: LastRoom; nếu Lastvisit khác 01/01/1900 thì "R.<phòng> - dd/MM/yy" (không có phòng → chỉ ngày)
+    function formatLastStay(lastRoom, lastVisit) {
+        let txt = (lastRoom || '').toString().trim();
+        const iso = (lastVisit || '').toString().split('T')[0];
+        const p = iso.split('-');
+        if (p.length === 3 && iso !== '1900-01-01' && Number(p[0]) > 1900) {
+            const d = p[2] + '/' + p[1] + '/' + p[0].slice(-2);
+            txt = txt !== '' ? 'R.' + txt + ' - ' + d : d;
+        }
+        return txt;
+    }
+    // Sửa booking: Last Stay lấy từ profile khách (WinForm LoadInfoSearch → _mOP)
+    function loadLastStayForProfile(profileId) {
+        $('#txtLastStay').val('');
+        if (!(Number(profileId) > 0)) return;
+        $.getJSON('/Reservation/GetInfoProfile', { profileID: profileId }, function (r) {
+            if (r) $('#txtLastStay').val(formatLastStay(r.lastRoom, r.lastvisit));
+        });
+    }
+
+    function rsvSetSelect(sel, value) {
+        const el = document.querySelector(sel);
+        if (!el) return;
+        if (el.tomselect) el.tomselect.setValue(value ?? '', true);
+        else $(el).val(value ?? '');
+    }
 
     async function setUpReservation(result) {
 
@@ -1798,12 +1158,18 @@
 
 
         profileIndividualID = result.profileIndividualId;
+        loadLastStayForProfile(result.profileIndividualId);
         if (result.printRate === true) {
             document.getElementById("txtPrintRate").checked = true;
         }
         if (result.noPost === true) {
             document.getElementById("txtNoPost").checked = true;
         }
+        // Video C/Out, Confirmation, CRS No, Promotion (WinForm frmReservation nạp lại khi sửa)
+        $("#txtVideoCheckout").prop('checked', result.videoCheckOutStatus === true);
+        $("#txtConfirmation").prop('checked', result.confirmationStatus === true);
+        $("#txtCRSNo").val(result.crsNo ?? result.cRSNo ?? result.CRSNo ?? '');
+        rsvSetSelect('#txtPromotion', '@(ViewBag.ReservationPromotionID ?? 0)' !== '0' ? '@(ViewBag.ReservationPromotionID ?? 0)' : '');
         $('#txtAgent').val(result.agentName);
         $('#txtAgentID').val(result.profileAgentId);
         $('#txtCompanyID').val(result.profileCompanyId);
@@ -1818,7 +1184,7 @@
         $("#txtFirstName").val(result.firstName);
         $("#txtPhone").val(result.phone || '');
         $("#txtEmail").val(result.email);
-        $("#txtMemberType").val(result.memberType);
+        rsvSetSelect('#txtMemberType', '@(ViewBag.ReservationMemberTypeID ?? 0)' !== '0' ? '@(ViewBag.ReservationMemberTypeID ?? 0)' : '');
         $("#txtCardNo").val(result.memberNo);
         $("#txtAddress").val(result.address);
         $("#txtCity").val(result.city);
@@ -1876,8 +1242,12 @@
         // $("#roomSelect").val(result.roomNo);
 
 
-        $("#txtETA").val(typeof window.normalizeHtmlTimeInput === 'function' ? (window.normalizeHtmlTimeInput(result.eta) || '') : (result.eta || ''));
-        $("#txtETD").val(typeof window.normalizeHtmlTimeInput === 'function' ? (window.normalizeHtmlTimeInput(result.etd) || '') : (result.etd || ''));
+        (function () {
+            const norm = function (v) { return typeof window.normalizeHtmlTimeInput === 'function' ? (window.normalizeHtmlTimeInput(v) || '') : (v || ''); };
+            const eta = norm(result.eta), etd = norm(result.etd);
+            if (eta) $("#txtETA").attr('value', eta).val(eta);
+            if (etd) $("#txtETD").attr('value', etd).val(etd);
+        })();
         $("#txtResType").val(result.reservationTypeId);
         $("#txtMarketID").val(result.marketId);
         $("#txtMarket").val(result.marketCode);
@@ -2028,12 +1398,10 @@
         const arrivalDate = new Date(arrivalInput.value);
         const departureDate = new Date(departureInput.value);
 
-        if (arrivalDate) {
-            arrivalDay.textContent = getDayName(arrivalDate);
-        }
-        if (departureDate) {
-            departureDay.textContent = getDayName(departureDate);
-        }
+        // Như WinForm: hiện thứ bên cạnh ngày (Tuesday...); ngày chưa hợp lệ thì để trống
+        const fullDay = function (d) { return isNaN(d) ? '' : ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][d.getDay()]; };
+        if (arrivalDay) arrivalDay.textContent = fullDay(arrivalDate);
+        if (departureDay) departureDay.textContent = fullDay(departureDate);
         calculateNights();
     }
 
@@ -2204,6 +1572,8 @@
                 if (items.length === 0) {
                     return;
                 }
+                const itemId = String(items[0].itemID ?? items[0].ItemID ?? '');
+                if (itemId) rsvSetSelect('#txtItemInventory', itemId);
 
                 // Lấy instance TomSelect của txtItemInventory
                 // const tomSelectInstance = $('#txtItemInventory')[0]?.tomselect;
@@ -2304,7 +1674,13 @@
 
             if (targetId === 'departureShow') {
                 if (arrivalIso && departureIso) {
-                    if (departureIso <= arrivalIso) {
+                    // Khách đã check-in (In-house / Due Out): Arrival cố định, chỉ đổi số đêm
+                    const inHouse = checkEdit && [1, 6].includes(Number(typeof reservationStatus !== 'undefined' ? reservationStatus : 0));
+                    if (departureIso <= arrivalIso && inHouse) {
+                        showToast('Warning', 'Departure must be after Arrival. Arrival of a checked-in guest cannot be changed.', false);
+                        UI.setHiddenDate("departure", UI.addDaysIso(arrivalIso, 1));
+                        calculateNights();
+                    } else if (departureIso <= arrivalIso) {
                         const safeNights = nights > 0 ? nights : 1;
                         const newArrival = UI.addDaysIso(departureIso, -safeNights);
                         UI.setHiddenDate("arrival", newArrival);
@@ -2866,53 +2242,64 @@
     }
 
     function hideAllButtons() {
-        const ids = [
-            "addonButton","billingButton","packageButton","depositButton",
-            "wucButton","waitlistButton","recaButton","sharesButton",
-            "accompanyButton","routingButton","roommoveButton",
-            "messageButton","deleteButton","fixchaButton","cancelButton"
-        ];
+        $("#actionButtonsContainer").empty();
+    }
 
-        ids.forEach(id => $("#" + id).hide());
+    // Nút → hàm mở popup tương ứng bên web (theo ClassReservation.btnRsvOption_Click)
+    // var (không dùng const): form được nạp lại bằng AJAX nhiều lần — const ở cấp ngoài sẽ lỗi "already declared" và dừng cả script
+    var RSV_OPTION_ACTIONS = {
+        accompany: "openModalAccompanying",
+        addOn: "openModalAddOn",
+        alerts: "openModalAlerts",
+        billing: "openModalBilling",
+        cancel: "openModalCancel",
+        changes: "openModalChanges",
+        del: "openConfirm",
+        depositCancelation: "openModalDeposit",
+        fixedCharges: "openModalFixedCharges",
+        messages: "openModalMessage",
+        packageOption: "openModalPackage",
+        registerCard: "openModalRegistrationCard",
+        roomMove: "openRoomMove",
+        routing: "openModalRouting",
+        shares: "openModalShare",
+        traces: "openModalTraces",
+        waitList: "openModalWaitList",
+        wakeUpCall: "openModalWakeupCall",
+        groupOptions: "redirectGroupAdmin"
+    };
+
+    function runReservationOption(key) {
+        const fn = RSV_OPTION_ACTIONS[key];
+        if (fn && typeof window[fn] === "function") window[fn]();
     }
 
     function applyButtonVisibility(result) {
-
-        const map = {
-            addOn: "addonButton",
-            billing: "billingButton",
-            packageOption: "packageButton",
-            depositCancelation: "depositButton",
-            wakeUpCall: "wucButton",
-            waitList: "waitlistButton",
-            registerCard: "recaButton",
-            shares: "sharesButton",
-            accompany: "accompanyButton",
-            routing: "routingButton",
-            roomMove: "roommoveButton",
-            messages: "messageButton",
-            del: "deleteButton",
-            fixedCharges: "fixchaButton",
-            cancel: "cancelButton"
-        };
-
-        if (!result || typeof result !== "object") {
-            hideAllButtons();
-            return;
-        }
-
-        Object.entries(map).forEach(([key, id]) => {
-            $("#" + id).toggle(!!result[key]);
+        const $box = $("#actionButtonsContainer").empty();
+        if (!result || typeof result !== "object") return;
+        Object.keys(result).forEach(function (key) {
+            if (typeof result[key] !== "boolean" || result[key] !== true) return;
+            if (key === "moreFields") return;
+            // Text nút = tên cột như WinForm (DepositCancelation, Alerts, Billing...)
+            const text = key.charAt(0).toUpperCase() + key.slice(1);
+            $("<button type=\"button\" class=\"mui-button mui-button-new rsv-opt-btn\"></button>")
+                .text(text).attr("title", text)
+                .on("click", function () { runReservationOption(key); })
+                .appendTo($box);
         });
-
-        // Đã checkout (2) vẫn cần vào Billing — ghi đè nếu cờ DB tắt nhầm
-        const status = typeof reservationStatus !== "undefined" ? Number(reservationStatus) : NaN;
-        if (status === 2) {
-            $("#billingButton").show();
+        // Đã checkout (2) vẫn cần vào Billing — giữ hành vi cũ của web nếu cờ Billing trong DB tắt
+        if (Number(typeof reservationStatus !== "undefined" ? reservationStatus : 0) === 2 && !result.billing) {
+            $("<button type=\"button\" class=\"mui-button mui-button-new rsv-opt-btn\" title=\"Billing\">Billing</button>")
+                .on("click", function () { runReservationOption("billing"); }).appendTo($box);
         }
     }
     /** Khớp rule tối thiểu với SaveReservation (backend). */
     function validateReservationBeforeSave() {
+        if (!checkReservationNameInput($('#txtName'), false)) {
+            showToast('Warning', ($('#txtName').val() || '').trim() === '' ? 'Name cannot be blank' : RSV_NAME_FORMAT_MSG, false);
+            $('#txtName').trigger('focus');
+            return false;
+        }
         var pid = ($("#txtID").val() || "").toString().trim();
         if (!pid || pid === "0") {
             showToast('Warning', 'Profile cannot be blank', false);
@@ -2941,7 +2328,8 @@
         return true;
     }
 
-   function OkReservation(type) {
+   function OkReservation(type, closeAfterSave) {
+        if (closeAfterSave === undefined) closeAfterSave = true;
         // Booking đã Check Out không được sửa
         if (checkEdit && Number(reservationStatus) === 2) {
             showToast('Warning', 'This reservation has been checked out and cannot be modified.', false);
@@ -3056,6 +2444,10 @@
 
         let valueNoPost = $('#txtNoPost').is(':checked') ? 1 : 0;
         formData.append('noPost', valueNoPost);
+        formData.append('videoCheckOut', $('#txtVideoCheckout').is(':checked') ? 1 : 0);
+        formData.append('confirmation', $('#txtConfirmation').is(':checked') ? 1 : 0);
+        formData.append('crsNo', ($('#txtCRSNo').val() || '').trim());
+        formData.append('promotionId', $('#txtPromotion').val() || '');
 
         $.ajax({
             url: '/Reservation/SaveReservation',
@@ -3065,10 +2457,15 @@
             data: formData,
             success: function (data) {
                 if (data.code == 0) {
-                     $("#btnSearchResv").trigger("click");
-                    resetForm();
-                    $('#newReservationModal').modal('hide');
-
+                    $("#btnSearchResv").trigger("click");
+                    if (closeAfterSave) {
+                        resetForm();
+                        $('#newReservationModal').modal('hide');
+                    } else {
+                        // Save: giữ form, nạp lại booking vừa lưu ở chế độ sửa (có ID → bật Option, nút chức năng phía dưới)
+                        showToast('Success', data.msg || 'Saved successfully.', true);
+                        reloadReservationForm(Number(data.id) || Number(idReservation) || 0);
+                    }
                 } else {
                     showToast('Error', data.msg, false);
                 }
@@ -3079,6 +2476,31 @@
             }
         });
 
+    }
+    // Nạp lại form New Reservation cho booking id (dùng sau khi bấm Save)
+    function reloadReservationForm(id) {
+        if (!(id > 0)) return;
+        $.ajax({
+            url: '/Reservation/EncryptId', type: 'POST', data: { id: id },
+            success: function (res) {
+                if (!res || !res.success) return;
+                const $host = $('#partial-content').closest('.modal-body');
+                if (!$host.length) {   // mở dạng trang riêng
+                    window.location.href = '/Reservation/NewReservation?key=' + encodeURIComponent(res.encryptedId);
+                    return;
+                }
+                // Trang hiện tại chưa có các popup Option (không phải Search Reservation) → yêu cầu server trả kèm
+                const needOptions = typeof openModalBilling !== 'function' || typeof openModalDeposit !== 'function';
+                $.ajax({
+                    url: '/Reservation/NewReservation', type: 'GET', data: { key: res.encryptedId, withOptions: needOptions }, cache: false,
+                    success: function (html) {
+                        idReservation = id;
+                        $host.html(html);
+                        if (typeof window.focusNewReservationFirstField === 'function') window.focusNewReservationFirstField();
+                    }
+                });
+            }
+        });
     }
     function closeForm() {
         resetForm();
@@ -3160,6 +2582,7 @@
         $("#txtMarket").val('');
         $("#txtSource").val(0);
         $("#txtPromotion").val('');
+        $("#txtCRSNo").val('');
         $("#txtBookerID").val('');
         $("#txtBooker").val('');
         $("#txtComment").val('');
@@ -3199,7 +2622,7 @@
         $("#txtPersonInCharge").val(0);
         $("#txtPayment").val('');
         $("#txtPrefRoom").val('');
-        $("#txtLastStay").val('0');
+        $("#txtLastStay").val('');
         $("#txtFolioBal").val('0');
         $("#txtFolioBalanceDisplay").val('0');
         $("#txtPrintRate").prop('checked', false);
@@ -3217,7 +2640,7 @@
 
         hideAllButtons();
         $('#btnClear').show();
-        $('#btnOption').hide();
+        setOptionButtonState();
 
         getBusinessDate();
         getDataMarket();
@@ -3284,17 +2707,66 @@
             });
         }
     }
+    // Định dạng ô Name: "Last name Middle name, First name, Title" — phân tách bằng dấu phẩy, Title không bắt buộc.
+    // Phần 1: từ đầu = Last name, các từ sau = Middle name; phần 2 = First name; phần 3 = Title (mã danh xưng: Mr, Mrs...).
+    var RSV_NAME_FORMAT_MSG = 'Invalid name format. Use: Last name Middle name, First name, Title (Title optional). Example: Nguyen Van, An, Ms';
+    function parseReservationName(raw) {
+        const str = (raw || '').toString().trim();
+        const parts = str.split(',').map(function (x) { return x.trim().replace(/\s+/g, ' '); });
+        if (parts.length < 2 || parts.length > 3 || parts.some(function (x) { return x === ''; })) return { ok: false };
+        const lastTokens = parts[0].split(' ');
+        return {
+            ok: true,
+            lastName: lastTokens[0],
+            middleName: lastTokens.slice(1).join(' '),
+            firstName: parts[1],
+            title: parts.length === 3 ? parts[2] : '',
+            account: parts[0] + ', ' + parts[1]   // tên lưu vào Profile/booking (Title tách ra ô Title)
+        };
+    }
+    // Gán Title theo mã gõ trong ô Name; không có mã này → false
+    function applyTitleFromName(code) {
+        if (!code) return true;
+        const sel = document.getElementById('txtTitle');
+        if (!sel) return false;
+        const want = code.toLowerCase().replace(/\.$/, '');
+        // Ô Title: value = Code (Mr, Ms...), text = Name → so khớp cả hai
+        const normT = function (x) { return (x || '').trim().toLowerCase().replace(/\.$/, ''); };
+        const opt = Array.from(sel.options).find(function (o) { return o.value !== '' && (normT(o.value) === want || normT(o.text) === want); });
+        if (!opt) return false;
+        if (sel.tomselect) sel.tomselect.setValue(opt.value, true); else sel.value = opt.value;
+        $(sel).trigger('change');
+        return true;
+    }
+    // Kiểm tra + tách tên; sai định dạng → báo và đánh dấu đỏ. Trả về kết quả parse (hoặc null nếu sai)
+    function checkReservationNameInput($input, showMsg) {
+        const input = ($input.val() || '').trim();
+        if (input === '') { $input.removeClass('is-valid is-invalid').attr('aria-invalid', 'false'); return null; }
+        const p = parseReservationName(input);
+        if (!p.ok) {
+            $input.removeClass('is-valid').addClass('is-invalid').attr('aria-invalid', 'true');
+            if (showMsg && typeof showToast === 'function') showToast('Warning', RSV_NAME_FORMAT_MSG, false);
+            return null;
+        }
+        if (!applyTitleFromName(p.title)) {
+            $input.removeClass('is-valid').addClass('is-invalid').attr('aria-invalid', 'true');
+            if (showMsg && typeof showToast === 'function') showToast('Warning', 'Title "' + p.title + '" does not exist.', false);
+            return null;
+        }
+        $input.removeClass('is-invalid').addClass('is-valid').attr('aria-invalid', 'false');
+        if ($input.val().trim() !== p.account) $input.val(p.account);   // Title đã chuyển sang ô Title
+        $('#txtFirstName').val(p.firstName);
+        return p;
+    }
+
     $('#txtName').on('blur', function () {
         const txtIDNewPF = $("#txtID").val();
         if(txtIDNewPF != "0" && txtIDNewPF != ""){
             // Đã có profile: rời ô Name -> cập nhật tên Profile ngay (không chờ Save)
-            const editedName = $(this).val().trim();
-            const commaIdx = editedName.indexOf(',');
-            if (commaIdx >= 0) {
-                const firstToken = editedName.substring(commaIdx + 1).trim().split(/\s+/)[0] || '';
-                $('#txtFirstName').val(firstToken);
-            }
-            if (!editedName) return;
+            if (!$(this).val().trim()) return;
+            const parsedName = checkReservationNameInput($(this), true);
+            if (!parsedName) return;
+            const editedName = parsedName.account;
             const $nameInput = $(this);
             // Tránh gọi lại khi tên không đổi so với lần cập nhật trước
             if ($nameInput.data('lastSyncedName') === txtIDNewPF + '|' + editedName) return;
@@ -3327,37 +2799,12 @@
             });
             return;
         }
-        var input = $(this).val().trim();
-        // Regex: "LastName [, parts], FirstName [middle...]" — khớp thông báo lỗi phía dưới ô
-        var regex = /^[a-zA-ZÀ-ỹ]+(?:\s[a-zA-ZÀ-ỹ]+)*,\s*[a-zA-ZÀ-ỹ]+(?:\s[a-zA-ZÀ-ỹ]+)*$/i;
-
-        if (input === '') {
-            $(this).removeClass('is-valid is-invalid').attr('aria-invalid', 'false');
+        const p = checkReservationNameInput($(this), true);
+        if (!p) {
+            if ($(this).val().trim() !== '') $('#txtFirstName').val('');
             return;
         }
-
-        if (regex.test(input)) {
-            $(this).removeClass('is-invalid').addClass('is-valid').attr('aria-invalid', 'false');
-
-            var parts = input.split(',');
-            var lastName = parts[0].trim();
-            var firstMiddlePart = parts[1].trim();
-            var nameTokens = firstMiddlePart.split(/\s+/);
-
-            var firstName = nameTokens[0];
-            var middleName = nameTokens.slice(1).join(' ');
-
-            $('#txtFirstName').val(firstName);
-            CreateProfile(input, lastName, firstName, middleName);
-
-        } else {
-            $(this).removeClass('is-valid').addClass('is-invalid').attr('aria-invalid', 'true');
-            $('#txtFirstName').val('');
-            var msg = 'Name format: Last name, First name (optional middle). Example: Smith, John Paul or Nguyễn Văn, Tuấn Anh';
-            if (typeof showToast === 'function') {
-                showToast('Warning', msg, false);
-            }
-        }
+        CreateProfile(p.account, p.lastName, p.firstName, p.middleName);
     });
     function CreateProfile(account, lastName, firstName, middleName) {
         var formData = new FormData();

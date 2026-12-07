@@ -80,7 +80,7 @@ namespace Security.Services.Implements
                 UsersBO.Instance.Update(modelRoom);
                 WriteUsersActivityLog(modelRoom.ID, actorUserId, actorUserName, "Insert", null, modelRoom,
                     $"Create user {modelRoom.LoginName}");
-                return OpResult.Ok("User inserted successfully.");
+                return OpResult.Ok("User inserted successfully.", new { id = modelRoom.ID });
             }
 
             var existing = (UsersModel)UsersBO.Instance.FindByPrimaryKey(modelRoom.ID);
@@ -100,7 +100,7 @@ namespace Security.Services.Implements
             if (existing != null && existing.Status != modelRoom.Status)
                 desc += $". Status {StatusName(existing.Status)} -> {StatusName(modelRoom.Status)}";
             WriteUsersActivityLog(modelRoom.ID, actorUserId, actorUserName, "Update", existing, modelRoom, desc);
-            return OpResult.Ok("User updated successfully.");
+            return OpResult.Ok("User updated successfully.", new { id = modelRoom.ID });
         }
 
         public OpResult ResetPassword(UsersModel modelRoom, string computerIp = "", int actorUserId = 0, string actorUserName = "")

@@ -45,15 +45,18 @@
         }
     /* Cố định chiều cao hàng trên Desktop để có scroll riêng từng bảng */
     @@media (min-width: 768px) {
+        /* Màn thấp (1366x768): 2 lưới trên co lại, lưới Reservation luôn còn tối thiểu ~5 dòng; thiếu chỗ thì thân popup cuộn dọc */
         .row-top-grids {
-            height: 300px !important;
+            height: clamp(190px, calc(100vh - 470px), 300px) !important;
             flex-shrink: 0;
         }
 
         .row-bottom-resv {
             flex-grow: 1;
-            min-height: 0;
+            min-height: 230px;
         }
+
+        #allot_search_gridReservation { min-height: 190px; }
     }
 
     /* Responsive cho Mobile */
@@ -156,7 +159,7 @@
                 <h5 class="modal-title">Allotment Search</h5>
             </div>
 
-            <div class="modal-body d-flex flex-column" style="height: calc(100vh - 120px);">
+            <div class="modal-body d-flex flex-column" style="height: calc(100vh - 120px); overflow-y: auto;">
                 <div class="py-2">
                     <button id="allot_search_btnView" class="mui-button mui-button-view">View</button>
                     <button id="allot_search_btnNew" class="mui-button mui-button-new">New</button>
@@ -792,6 +795,7 @@
                 marketID: getTomSelectData("#allot_search_market")?.value,
                 allotmentTypeID: getTomSelectData("#allot_search_type")?.value,
                 profileID: $("#allot_search_profileId").val(),
+                profileName: ($("#allot_search_profileName").val() || '').trim(),
                 zone: (getTomSelectData("#allot_search_zone") || []).map(x => x.value).join(","),
                 isDefault: $('#allot_search_default').is(':checked') ? 1 : 0
             };
@@ -1068,7 +1072,7 @@
                 ID: parseInt($("#allot_setup_id").val() || 0),
                 Code: $("#allot_setup_code").val(),
                 Name: $("#allot_setup_name").val(),
-                AccountName: $("#allot_setup_name").val(),
+                AccountName: $("#allot_setup_profileName").val(),   // tên hồ sơ (trước đây lấy nhầm tên allotment)
                 ProfileID: parseInt($("#allot_setup_profileID").val() || 0),
                 MarketID: parseInt(toBackendValue(getTomSelectData("#allot_setup_marketID"), "value") || 0),
                 AllotmentTypeID: parseInt(toBackendValue(getTomSelectData("#allot_setup_type"), "value") || 0),

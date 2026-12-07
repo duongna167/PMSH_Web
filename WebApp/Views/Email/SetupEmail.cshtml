@@ -1,136 +1,281 @@
-﻿<link href="~/css/pages/setup-email.css" rel="stylesheet" asp-append-version="true"/>
+﻿<style>
+    #setupEmail_modal .modal-body,
+    #setupEmail_templateModal .modal-body {
+        padding: 12px 16px 16px !important;
+        position: relative;
+    }
+    #setupEmail_modal .search-filter,
+    #setupEmail_templateModal .search-filter {
+        padding: 0 0 8px;
+        margin: 0;
+        flex: 0 0 auto;
+    }
+    #setupEmail_modal .sem-body {
+        display: flex;
+        gap: 12px;
+        flex: 1 1 auto;
+        min-height: 0;
+        align-items: stretch;
+    }
+    #setupEmail_modal .sem-left {
+        width: 38%;
+        min-width: 280px;
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+    }
+    #setupEmail_modal .sem-right {
+        flex: 1 1 auto;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+    }
+    #setupEmail_modal .nav-tabs {
+        flex: 0 0 auto;
+        margin-bottom: 8px;
+    }
+    #setupEmail_modal .nav-tabs .nav-link {
+        font-size: 14px;
+        padding: 6px 12px;
+        color: #334155;
+    }
+    #setupEmail_modal .tab-content {
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow: auto;
+    }
+    #setupEmail_modal .tab-pane {
+        display: none;
+        padding: 0;
+    }
+    #setupEmail_modal .tab-pane.active,
+    #setupEmail_modal .tab-pane.show.active {
+        display: block;
+    }
+    #setupEmail_modal .sem-field {
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 4px;
+        margin: 0 0 8px;
+    }
+    #setupEmail_modal .sem-field > label {
+        margin: 0;
+        font-size: 14px;
+        line-height: 20px;
+        white-space: nowrap;
+    }
+    #setupEmail_modal .sem-ssl {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        margin: 0 0 8px;
+    }
+    #setupEmail_modal .sem-ssl > label {
+        margin: 0;
+        font-size: 14px;
+        line-height: 28px;
+    }
+    #setupEmail_modal .sem-ssl input[type="checkbox"] {
+        margin: 0;
+        accent-color: #027c75;
+    }
+    #setupEmail_modal .input-container,
+    #setupEmail_templateModal .input-container {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+    #setupEmail_modal .input-container > input,
+    #setupEmail_modal .input-container > .form-control {
+        flex: 1 1 auto;
+        min-width: 0;
+        height: 28px;
+        padding-block: 0;
+    }
+    #setupEmail_modal .edit-icon { cursor: pointer; color: #027c75; }
+    #setupEmail_modal .sem-title {
+        margin: 0 0 8px;
+        font-size: 14px;
+        font-weight: 600;
+        line-height: 28px;
+    }
+    #setupEmail_modal .param-list-container {
+        max-height: 220px;
+        overflow-y: auto;
+        border: 1px solid #e2e8f0;
+        border-radius: 4px;
+        padding: 4px 8px;
+    }
+    #setupEmail_modal #setupEmail_paramList {
+        margin: 0;
+        padding-left: 18px;
+        font-size: 14px;
+    }
+    #setupEmail_modal .sem-grid-card.mui-card {
+        flex: 1 1 auto;
+        min-height: 0;
+        margin: 0;
+        padding: 0;
+        overflow: hidden;
+    }
+    #setupEmail_gridContainer.gridContainer {
+        height: 100%;
+        min-height: 200px;
+    }
+    #setupEmail_loading,
+    #setupEmail_templateLoading {
+        position: absolute;
+        inset: 0;
+        z-index: 20;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        background: rgba(255, 255, 255, 0.55);
+        backdrop-filter: blur(2px);
+    }
+    #setupEmail_templateModal .form-label {
+        margin-bottom: 4px;
+        font-size: 14px;
+    }
+</style>
 
-<div>
-    <div class="header mt-2" style="border-bottom:none">
-        <h3 id="content-title">
-            Setup Email
-        </h3>
-        <i class="fas fa-info-circle info-icon" title="How to use?"></i>
-    </div>
-    <div class="row">
-        <div class="col-md-5">
-            <!-- Tabs -->
-            <ul class="nav nav-tabs mb-4">
-                <li class="nav-item">
-                    <a class="nav-link active" data-bs-toggle="tab" href="#step-1">Email Config</a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link" data-bs-toggle="tab" href="#step-2">Parameters</a>
-                </li>
-            </ul>
-            <form id="multi-step-form">
-                <div class="tab-content">
-                    <div class="tab-pane fade show active step step-1 mui-card" id="step-1">
-                        <div class="space-y-4">
-                            <div>
-                                <label class="form-label text-sm font-medium text-gray-700 mb-1">Sender Name</label>
-                                <div class="input-container">
-                                    <input type="text" id="senderName" class="input-field form-control" placeholder="Enter sender name" disabled>
-                                    <i class="fas fa-edit edit-icon" data-input="senderName"></i>
+<div class="modal fade" id="setupEmail_modal" tabindex="-1" aria-labelledby="setupEmail_title" aria-hidden="true">
+    <div class="modal-dialog modal-4by3 modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="setupEmail_title">Setup Email</h5>
+            </div>
+            <div class="modal-body">
+                @Html.AntiForgeryToken()
+                <div class="search-filter mb-2">
+                    <button type="button" class="mui-button mui-button-close" data-bs-dismiss="modal">Close</button>
+                </div>
+                <div class="sem-body">
+                    <div class="sem-left">
+                        <ul class="nav nav-tabs" role="tablist">
+                            <li class="nav-item" role="presentation">
+                                <button type="button" class="nav-link active" data-bs-toggle="tab" data-bs-target="#setupEmail_step-1" role="tab">Email Config</button>
+                            </li>
+                            <li class="nav-item" role="presentation">
+                                <button type="button" class="nav-link" data-bs-toggle="tab" data-bs-target="#setupEmail_step-2" role="tab">Parameters</button>
+                            </li>
+                        </ul>
+                        <div class="tab-content">
+                            <div class="tab-pane fade show active" id="setupEmail_step-1" role="tabpanel">
+                                <div class="sem-field">
+                                    <label for="setupEmail_senderName">Sender Name</label>
+                                    <div class="input-container">
+                                        <input type="text" id="setupEmail_senderName" class="form-control form-control-sm" placeholder="Enter sender name" disabled>
+                                        <i class="fas fa-edit edit-icon" data-input="setupEmail_senderName"></i>
+                                    </div>
+                                </div>
+                                <div class="sem-field">
+                                    <label for="setupEmail_host">Host</label>
+                                    <div class="input-container">
+                                        <input type="text" id="setupEmail_host" class="form-control form-control-sm" placeholder="e.g., smtp.gmail.com" disabled>
+                                        <i class="fas fa-edit edit-icon" data-input="setupEmail_host"></i>
+                                    </div>
+                                </div>
+                                <div class="sem-field">
+                                    <label for="setupEmail_port">Port</label>
+                                    <div class="input-container">
+                                        <input type="number" id="setupEmail_port" class="form-control form-control-sm" placeholder="e.g., 587" disabled>
+                                        <i class="fas fa-edit edit-icon" data-input="setupEmail_port"></i>
+                                    </div>
+                                </div>
+                                <div class="sem-field">
+                                    <label for="setupEmail_username">Username</label>
+                                    <div class="input-container">
+                                        <input type="email" id="setupEmail_username" class="form-control form-control-sm" placeholder="Enter username" disabled>
+                                        <i class="fas fa-edit edit-icon" data-input="setupEmail_username"></i>
+                                    </div>
+                                </div>
+                                <div class="sem-field">
+                                    <label for="setupEmail_password">Password</label>
+                                    <div class="input-container">
+                                        <input type="password" id="setupEmail_password" class="form-control form-control-sm" placeholder="Enter password" disabled>
+                                        <i class="fas fa-edit edit-icon" data-input="setupEmail_password"></i>
+                                    </div>
+                                </div>
+                                <div class="sem-ssl">
+                                    <input type="checkbox" id="setupEmail_enableSsl" disabled>
+                                    <label for="setupEmail_enableSsl">Enable SSL</label>
+                                    <i class="fas fa-edit edit-icon" data-input="setupEmail_enableSsl"></i>
+                                </div>
+                                <button type="button" class="mui-button mui-button-save" data-setup-action="saveConfig">Save</button>
+                            </div>
+                            <div class="tab-pane fade" id="setupEmail_step-2" role="tabpanel">
+                                <div class="sem-field">
+                                    <label for="setupEmail_paramKey">Parameter Key</label>
+                                    <div class="input-container">
+                                        <input type="text" id="setupEmail_paramKey" class="form-control form-control-sm" placeholder="e.g., ##name##">
+                                        <button type="button" id="setupEmail_addParamBtn" class="mui-button mui-button-new" data-setup-action="addParam">Add</button>
+                                    </div>
+                                </div>
+                                <div class="sem-field">
+                                    <label>Parameters List</label>
+                                    <div class="param-list-container">
+                                        <ul id="setupEmail_paramList"></ul>
+                                    </div>
                                 </div>
                             </div>
-                            <div>
-                                <label class="form-label text-sm font-medium text-gray-700 mb-1">Host</label>
-                                <div class="input-container">
-                                    <input type="text" id="host" class="input-field form-control" placeholder="e.g., smtp.gmail.com" disabled>
-                                    <i class="fas fa-edit edit-icon" data-input="host"></i>
-                                </div>
-                            </div>
-                            <div>
-                                <label class="form-label text-sm font-medium text-gray-700 mb-1">Port</label>
-                                <div class="input-container">
-                                    <input type="number" id="port" class="input-field form-control" placeholder="e.g., 587" disabled>
-                                    <i class="fas fa-edit edit-icon" data-input="port"></i>
-                                </div>
-                            </div>
-                            <div>
-                                <label class="form-label text-sm font-medium text-gray-700 mb-1">Username</label>
-                                <div class="input-container">
-                                    <input type="email" id="username" class="input-field form-control" placeholder="Enter username" disabled>
-                                    <i class="fas fa-edit edit-icon" data-input="username"></i>
-                                </div>
-                            </div>
-                            <div>
-                                <label class="form-label text-sm font-medium text-gray-700 mb-1">Password</label>
-                                <div class="input-container">
-                                    <input type="password" id="password" class="input-field form-control" placeholder="Enter password" disabled>
-                                    <i class="fas fa-edit edit-icon" data-input="password"></i>
-                                </div>
-                            </div>
-                            <div class="flex items-center space-x-2">
-                                <input type="checkbox" id="enableSsl" class="h-4 w-4 text-blue-500 rounded" disabled>
-                                <label class="text-sm font-medium text-gray-700">Enable SSL</label>
-                                <i class="fas fa-edit edit-icon" data-input="enableSsl"></i>
-                            </div>
-                            <button type="button" class="btn btn-primary w-full next-step" onclick="SaveEmailConfig()">Save</button>
                         </div>
                     </div>
-                    <div class="tab-pane fade step step-2 mui-card" id="step-2">
-                        <div class="space-y-4">
-                            <div>
-                                <label class="form-label text-sm font-medium text-gray-700 mb-1">Parameter Key</label>
-                                <div class="input-container">
-                                    <input type="text" id="paramKey" class="input-field form-control flex-1" placeholder="e.g., ##name##">
-                                    <button type="button" id="addParamBtn" class="btn btn-primary ms-2" onclick="SaveParam()">Add</button>
-                                </div>
-                            </div>
-                            <div>
-                                <h3 class="text-sm font-medium text-gray-700 mb-2">Parameters List</h3>
-                                <div class="param-list-container">
-                                    <ul id="paramList" class="space-y-2"></ul>
-                                </div>
-                            </div>
+                    <div class="sem-right">
+                        <div class="sem-title">Template Contact Email</div>
+                        <div class="search-filter">
+                            <button type="button" class="mui-button mui-button-new" data-setup-action="newTemplate">New</button>
+                        </div>
+                        <div class="mui-card sem-grid-card">
+                            <div id="setupEmail_gridContainer" class="gridContainer"></div>
                         </div>
                     </div>
                 </div>
-            </form>
-        </div>
-        <div class="col-md-7">
-            <div class="header mt-1">
-                <h3 id="content-title">
-                    Template Contact Email
-                </h3>
-            </div>
-            <div class="header2 mt-4">
-                <button class="mui-button mui-button-new" onclick="openModalNewTemplate()">New</button>
-            </div>
-            <div class="config-table mui-card mt-2">
-                <div id="gridContainer" class="gridContainer mt-2"></div>
+                <div id="setupEmail_loading">
+                    <div class="spinner-border text-primary" role="status"></div>
+                </div>
             </div>
         </div>
     </div>
 </div>
-<!-- Modal for new email template -->
-<div class="modal fade modal-xl" id="modalNewTemplateEmail" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1" aria-labelledby="staticBackdropLabel" aria-hidden="true">
-    <div class="modal-dialog">
+
+<div class="modal fade" id="setupEmail_templateModal" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1" aria-labelledby="setupEmail_staticBackdropLabel" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title" id="staticBackdropLabel">New contact email template</h5>
-                <button type="button" class="btn-close" onclick="closeModalNewTemplateEmail();"></button>
+                <h5 class="modal-title" id="setupEmail_staticBackdropLabel">New contact email template</h5>
             </div>
             <div class="modal-body">
-                <div class="mb-2">
-                    <button class="mui-button mui-button-search" onclick="saveEmailTemplate()"><i class="fas fa-save"></i> Save</button>
-                    <button class="mui-button mui-button-clear" onclick="clearEmailTemplate()"> Clear</button>
+                <div class="search-filter mb-2">
+                    <button type="button" class="mui-button mui-button-search" data-save-close-for="setupEmail_emailTemplateSave" disabled>OK</button>
+                    <button type="button" id="setupEmail_emailTemplateSave" class="mui-button mui-button-save" disabled><i class="fas fa-save"></i> Save</button>
+                    <button type="button" class="mui-button mui-button-clear" data-setup-action="clearTemplate" disabled>Clear</button>
+                    <button type="button" class="mui-button mui-button-close" data-bs-dismiss="modal">Close</button>
                 </div>
+                <input type="hidden" id="setupEmail_emailTemplateId" value="0" />
                 <div style="margin:0 12px">
                     <span>List parameters</span>
-                    <div class="row mui-card" id="paramListTemplate">
+                    <div class="row mui-card" id="setupEmail_paramListTemplate">
                         <!-- Draggable parameters will be populated here -->
                     </div>
                     <div>
-                        <label class="form-label text-sm font-medium text-gray-700 mb-1">Subject</label>
+                        <label for="setupEmail_subject" class="form-label mb-1">Subject</label>
                         <div class="input-container">
-                            <input type="text" id="subject" class="input-field form-control" placeholder="Enter subject email">
+                            <input type="text" id="setupEmail_subject" class="input-field form-control" placeholder="Enter subject email">
                         </div>
                     </div>
                     <div class="mt-4">
-                        <label class="form-label text-sm font-medium text-gray-700 mb-1">Content</label>
+                        <label for="setupEmail_emailContent" class="form-label mb-1">Content</label>
                         <div class="input-container">
-                            <textarea id="emailContent" class="input-field form-control" placeholder="Enter email content"></textarea>
+                            <textarea id="setupEmail_emailContent" class="input-field form-control" placeholder="Enter email content"></textarea>
                         </div>
-                        <p id="contentLengthWarning" class="text-danger mt-1" style="display: none;">Content exceeds the maximum length of 10,000 characters!</p>
+                        <p id="setupEmail_contentLengthWarning" class="text-danger mt-1" style="display: none;">Content exceeds the maximum length of 10,000 characters!</p>
                     </div>
+                </div>
+                <div id="setupEmail_templateLoading">
+                    <div class="spinner-border text-primary" role="status"></div>
                 </div>
             </div>
         </div>
@@ -138,308 +283,399 @@
 </div>
 <script src="https://cdn.ckeditor.com/4.22.1/standard/ckeditor.js"></script>
 <script>
-    const MAX_CONTENT_LENGTH = 10000;
+    (function () {
+        const MAX_CONTENT_LENGTH = 10000;
+        const modal = document.getElementById("setupEmail_modal");
+        const templateModal = document.getElementById("setupEmail_templateModal");
+        const $setup = $(modal);
+        const $template = $(templateModal);
+        const $templateActions = $template.find("#setupEmail_emailTemplateSave, [data-save-close-for], [data-setup-action='clearTemplate']");
+        let editor;
+        let active = true;
+        let pendingContent = "";
 
-    function getEmailConfig() {
-        $.ajax({
-            url: '/Email/GetEmailConfig',
-            type: 'get',
-            dataType: 'json',
-            crossDomain: false,
-            headers: { "X-CSRF-TOKEN-HEADERNAME": jQuery("input[name='__RequestVerificationToken']").val() },
-            success: function (result) {
-                $('#senderName').val(result.senderName);
-                $('#host').val(result.host);
-                $('#port').val(result.port);
-                $('#username').val(result.userName);
-                $('#password').val(result.password);
-                $('#enableSsl').prop('checked', result.ssl == 1);
-            },
-            error: function (xhr, statusText, err) {
-                if (xhr.status == 401) {
-                    sessionTimeout();
-                }
-            }
-        });
-    }
-
-    function SaveEmailConfig() {
-        const userName = JSON.parse(localStorage.getItem("Loginname"));
-        const userID = JSON.parse(localStorage.getItem("userID"));
-        var formData = new FormData();
-        formData.append('senderName', $('#senderName').val());
-        formData.append('host', $('#host').val());
-        formData.append('port', $('#port').val());
-        formData.append('userNameEmail', $('#username').val());
-        formData.append('password', $('#password').val());
-        let valueSSL = $('#enableSsl').is(':checked') ? 1 : 0;
-        formData.append('ssl', valueSSL);
-        formData.append('userName', userName);
-        formData.append('userID', userID);
-        $.ajax({
-            url: '/Email/SaveConfigEmail',
-            type: 'POST',
-            processData: false,
-            contentType: false,
-            data: formData,
-            success: function (data) {
-                if (data.code == 0) {
-                    getEmailConfig();
-                } else {
-                    showToast('Error', data.msg, false);
-                }
-            },
-            error: function (xhr, statusText, err) {}
-        });
-    }
-
-    function getAllParam() {
-        $.ajax({
-            url: '/Email/GetAllParameter',
-            type: 'get',
-            dataType: 'json',
-            crossDomain: false,
-            headers: { "X-CSRF-TOKEN-HEADERNAME": jQuery("input[name='__RequestVerificationToken']").val() },
-            success: function (result) {
-                $('#paramList').empty();
-                var html = '';
-                if (result.length > 0) {
-                    result.forEach(function(param) {
-                        html += `<li class="param-item flex justify-between items-center p-2 border rounded">
-                                    <span>${param.parameter}</span>
-                                 </li>`;
-                    });
-                } else {
-                    html = '<li class="text-gray-500">No parameters added yet.</li>';
-                }
-                $('#paramList').append(html);
-            },
-            error: function (xhr, statusText, err) {
-                if (xhr.status == 401) {
-                    sessionTimeout();
-                }
-            }
-        });
-    }
-
-    function SaveParam() {
-        var formData = new FormData();
-        formData.append('param', $('#paramKey').val());
-        $.ajax({
-            url: '/Email/SaveParam',
-            type: 'POST',
-            processData: false,
-            contentType: false,
-            data: formData,
-            success: function (data) {
-                if (data.code == 0) {
-                    getAllParam();
-                } else {
-                    showToast('Error', data.msg, false);
-                }
-            },
-            error: function (xhr, statusText, err) {}
-        });
-    }
-
-    function getAllContactEmail() {
-        $.ajax({
-            url: '/Email/GetAllTemplateEmail',
-            type: 'get',
-            dataType: 'json',
-            crossDomain: false,
-            headers: { "X-CSRF-TOKEN-HEADERNAME": jQuery("input[name='__RequestVerificationToken']").val() },
-            success: function (result) {
-                initializeDataGrid(result);
-            },
-            error: function (xhr, statusText, err) {
-                if (xhr.status == 401) {
-                    sessionTimeout();
-                }
-            }
-        });
-    }
-
-    function initializeDataGrid(data) {
-        $("#gridContainer").dxDataGrid({
-            dataSource: data,
-            keyExpr: "id",
-            allowColumnResizing: true,
-            columns: [
-                { dataField: "id", caption: "ID", visible: false },
-                { dataField: "name", caption: "Subject" },
-                { dataField: "content", caption: "Content" },
-            ],
-            paging: { pageSize: 15 },
-            scrolling: { rowRenderingMode: 'virtual' },
-            pager: {
-                visible: true,
-                allowedPageSizes: [15, 20, 'all'],
-                showInfo: true,
-                showNavigationButtons: true
-            },
-            filterRow: {
-                visible: true,
-                applyFilter: "auto"
-            },
-            onRowClick: function(e) {
-                const grid = $("#gridContainer").dxDataGrid("instance");
-                grid.selectRows([e.key], false);
-            },
-        });
-    }
-
-    function openModalNewTemplate() {
-        getAllParamForTemplate();
-        $('#modalNewTemplateEmail').modal('show');
-    }
-
-    function closeModalNewTemplateEmail() {
-        $('#modalNewTemplateEmail').modal('hide');
-        clearEmailTemplate();
-    }
-
-    function getAllParamForTemplate() {
-        $.ajax({
-            url: '/Email/GetAllParameter',
-            type: 'get',
-            dataType: 'json',
-            crossDomain: false,
-            headers: { "X-CSRF-TOKEN-HEADERNAME": jQuery("input[name='__RequestVerificationToken']").val() },
-            success: function (result) {
-                $('#paramListTemplate').empty();
-                var html = '';
-                if (result.length > 0) {
-                    result.forEach(function(param) {
-                        html += `<span class="param-item badge bg-primary m-1" draggable="true" ondragstart="drag(event)" data-param="${param.parameter}">${param.parameter}</span>`;
-                    });
-                } else {
-                    html = '<span class="text-gray-500">No parameters available.</span>';
-                }
-                $('#paramListTemplate').append(html);
-            },
-            error: function (xhr, statusText, err) {
-                if (xhr.status == 401) {
-                    sessionTimeout();
-                }
-            }
-        });
-    }
-
-    function saveEmailTemplate() {
-        const content = CKEDITOR.instances.emailContent.getData();
-        if (content.length > MAX_CONTENT_LENGTH) {
-            showToast('Warning', 'Email content exceeds the maximum length of ' + MAX_CONTENT_LENGTH + ' characters!', false);
-            return;
+        function headers() {
+            return { "X-CSRF-TOKEN-HEADERNAME": $setup.find("input[name='__RequestVerificationToken']").val() };
         }
-        var formData = new FormData();
-        formData.append('subject', $('#subject').val());
-        formData.append('content', content);
-        $.ajax({
-            url: '/Email/SaveContactTemplateEmail',
-            type: 'POST',
-            processData: false,
-            contentType: false,
-            data: formData,
-            success: function (data) {
-                if (data.code == 0) {
-                    getAllContactEmail();
-                    closeModalNewTemplateEmail();
-                } else {
-                    showToast('Error', data.msg, false);
-                }
-            },
-            error: function (xhr, statusText, err) {}
-        });
-    }
 
-    function clearEmailTemplate() {
-        $('#subject').val('');
-        CKEDITOR.instances.emailContent.setData('');
-        $('#contentLengthWarning').hide();
-    }
-
-    // Drag and drop functions
-    function drag(event) {
-        event.dataTransfer.setData("text", event.target.dataset.param);
-    }
-
-    function checkContentLength(editor) {
-        const content = editor.getData();
-        const warningElement = $('#contentLengthWarning');
-        if (content.length > MAX_CONTENT_LENGTH) {
-            warningElement.show();
-            editor.setReadOnly(true); // Disable editing
-        } else {
-            warningElement.hide();
-            editor.setReadOnly(false); // Enable editing
+        function showLoading($el, show) {
+            $el.css("display", show ? "flex" : "none");
         }
-    }
 
-    $(document).ready(function() {
-        CKEDITOR.replace('emailContent', {
-            height: 200,
-            allowedContent: true,
-            on: {
-                instanceReady: function(evt) {
-                    const editor = evt.editor;
-                    // Get the iframe's document
-                    const iframe = editor.window.getFrame().$;
-                    const iframeDocument = iframe.contentDocument || iframe.contentWindow.document;
-                    const editable = iframeDocument.body;
+        function getEmailConfig() {
+            $.ajax({
+                url: '/Email/GetEmailConfig',
+                type: 'get',
+                dataType: 'json',
+                crossDomain: false,
+                headers: headers(),
+                success: function (result) {
+                    $setup.find("#setupEmail_senderName").val(result.senderName);
+                    $setup.find("#setupEmail_host").val(result.host);
+                    $setup.find("#setupEmail_port").val(result.port);
+                    $setup.find("#setupEmail_username").val(result.userName);
+                    $setup.find("#setupEmail_password").val(result.password);
+                    $setup.find("#setupEmail_enableSsl").prop('checked', result.ssl == 1);
+                },
+                error: function (xhr, statusText, err) {
+                    if (xhr.status == 401) {
+                        sessionTimeout();
+                    }
+                }
+            });
+        }
 
-                    // Make the editable area droppable
-                    editable.setAttribute('draggable', false);
-                    editable.ondragover = function(event) {
-                        event.preventDefault();
-                    };
-                    editable.ondrop = function(event) {
-                        const param = event.dataTransfer.getData('text');
-                        if (param) {
-                            const currentContent = editor.getData();
-                            if ((currentContent.length + param.length) <= MAX_CONTENT_LENGTH) {
-                                editor.insertText(param);
-                            } else {
-                                showToast('Error', 'Cannot add parameter: Content would exceed the maximum length of ' + MAX_CONTENT_LENGTH + ' characters!', false);
-                            }
+        function SaveEmailConfig() {
+            const userName = JSON.parse(localStorage.getItem("Loginname"));
+            const userID = JSON.parse(localStorage.getItem("userID"));
+            var formData = new FormData();
+            formData.append('senderName', $setup.find("#setupEmail_senderName").val());
+            formData.append('host', $setup.find("#setupEmail_host").val());
+            formData.append('port', $setup.find("#setupEmail_port").val());
+            formData.append('userNameEmail', $setup.find("#setupEmail_username").val());
+            formData.append('password', $setup.find("#setupEmail_password").val());
+            let valueSSL = $setup.find("#setupEmail_enableSsl").is(':checked') ? 1 : 0;
+            formData.append('ssl', valueSSL);
+            formData.append('userName', userName);
+            formData.append('userID', userID);
+            $.ajax({
+                url: '/Email/SaveConfigEmail',
+                type: 'POST',
+                processData: false,
+                contentType: false,
+                headers: headers(),
+                data: formData,
+                success: function (data) {
+                    if (data.code == 0) {
+                        getEmailConfig();
+                    } else {
+                        showToast('Error', data.msg, false);
+                    }
+                },
+                error: function (xhr, statusText, err) {}
+            });
+        }
+
+        function getAllParam() {
+            $.ajax({
+                url: '/Email/GetAllParameter',
+                type: 'get',
+                dataType: 'json',
+                crossDomain: false,
+                headers: headers(),
+                success: function (result) {
+                    $setup.find("#setupEmail_paramList").empty();
+                    var html = '';
+                    if (result.length > 0) {
+                        result.forEach(function(param) {
+                            html += `<li>${param.parameter}</li>`;
+                        });
+                    } else {
+                        html = '<li class="text-gray-500">No parameters added yet.</li>';
+                    }
+                    $setup.find("#setupEmail_paramList").append(html);
+                },
+                error: function (xhr, statusText, err) {
+                    if (xhr.status == 401) {
+                        sessionTimeout();
+                    }
+                }
+            });
+        }
+
+        function SaveParam() {
+            var formData = new FormData();
+            formData.append('param', $setup.find("#setupEmail_paramKey").val());
+            $.ajax({
+                url: '/Email/SaveParam',
+                type: 'POST',
+                processData: false,
+                contentType: false,
+                headers: headers(),
+                data: formData,
+                success: function (data) {
+                    if (data.code == 0) {
+                        getAllParam();
+                    } else {
+                        showToast('Error', data.msg, false);
+                    }
+                },
+                error: function (xhr, statusText, err) {}
+            });
+        }
+
+        function getAllContactEmail() {
+            showLoading($setup.find("#setupEmail_loading"), true);
+            $.ajax({
+                url: '/Email/GetAllTemplateEmail',
+                type: 'get',
+                dataType: 'json',
+                crossDomain: false,
+                headers: headers(),
+                success: function (result) {
+                    if (!active) return;
+                    if (Array.isArray(result)) {
+                        initializeDataGrid(result);
+                    } else {
+                        showToast("Error", "Unable to load email templates.", false);
+                    }
+                },
+                error: function (xhr, statusText, err) {
+                    if (xhr.status == 401) {
+                        sessionTimeout();
+                    }
+                },
+                complete: function () {
+                    showLoading($setup.find("#setupEmail_loading"), false);
+                }
+            });
+        }
+
+        function initializeDataGrid(data) {
+            const $grid = $setup.find("#setupEmail_gridContainer");
+            const existing = $grid.data("dxDataGrid");
+            if (existing) {
+                existing.option("dataSource", data);
+                return;
+            }
+            $grid.dxDataGrid({
+                dataSource: data,
+                keyExpr: "id",
+                height: "100%",
+                allowColumnResizing: true,
+                columns: [
+                    { dataField: "id", caption: "ID", visible: false },
+                    { dataField: "name", caption: "Subject" },
+                    { dataField: "content", caption: "Content" },
+                ],
+                paging: { enabled: false },
+                pager: { visible: false },
+                scrolling: { mode: "standard", showScrollbar: "always" },
+                filterRow: {
+                    visible: true,
+                    applyFilter: "auto"
+                },
+                selection: { mode: "single" },
+                onRowClick: function(e) {
+                    if (e.rowType !== "data" || e.key == null) return;
+                    e.component.selectRows([e.key], false);
+                },
+                onRowDblClick: function (e) {
+                    if (e.rowType !== "data" || !e.data) return;
+                    openTemplate(e.data);
+                }
+            });
+        }
+
+        function openModalNewTemplate() {
+            openTemplate({ id: 0, name: "", content: "" });
+        }
+
+        function openTemplate(row) {
+            const id = row.id || 0;
+            $template.find("#setupEmail_emailTemplateId").val(id);
+            $template.find("#setupEmail_staticBackdropLabel").text(id ? "Edit contact email template" : "New contact email template");
+            $template.find("#setupEmail_subject").val(row.name || "");
+            pendingContent = row.content || "";
+            if (editor) editor.setData(pendingContent);
+            getAllParamForTemplate();
+            bootstrap.Modal.getOrCreateInstance(templateModal).show();
+        }
+
+        function closeModalNewTemplateEmail() {
+            bootstrap.Modal.getInstance(templateModal)?.hide();
+        }
+
+        function getAllParamForTemplate() {
+            showLoading($template.find("#setupEmail_templateLoading"), true);
+            $.ajax({
+                url: '/Email/GetAllParameter',
+                type: 'get',
+                dataType: 'json',
+                crossDomain: false,
+                headers: headers(),
+                success: function (result) {
+                    $template.find("#setupEmail_paramListTemplate").empty();
+                    var html = '';
+                    if (result.length > 0) {
+                        result.forEach(function(param) {
+                            html += `<span class="param-item badge bg-primary m-1" draggable="true" data-param="${param.parameter}">${param.parameter}</span>`;
+                        });
+                    } else {
+                        html = '<span class="text-gray-500">No parameters available.</span>';
+                    }
+                    $template.find("#setupEmail_paramListTemplate").append(html);
+                },
+                error: function (xhr, statusText, err) {
+                    if (xhr.status == 401) {
+                        sessionTimeout();
+                    }
+                },
+                complete: function () {
+                    showLoading($template.find("#setupEmail_templateLoading"), false);
+                }
+            });
+        }
+
+        FormModal.bindSave("setupEmail_emailTemplateSave", saveEmailTemplate);
+
+        function saveEmailTemplate(closeAfterSave) {
+            if (!editor) return;
+            const content = editor.getData();
+            if (content.length > MAX_CONTENT_LENGTH) {
+                showToast('Warning', 'Email content exceeds the maximum length of ' + MAX_CONTENT_LENGTH + ' characters!', false);
+                return;
+            }
+            var formData = new FormData();
+            formData.append('templateId', $template.find("#setupEmail_emailTemplateId").val());
+            formData.append('subject', $template.find("#setupEmail_subject").val());
+            formData.append('content', content);
+            return $.ajax({
+                url: '/Email/SaveContactTemplateEmail',
+                type: 'POST',
+                processData: false,
+                contentType: false,
+                headers: headers(),
+                data: formData,
+                success: function (data) {
+                    if (data.code == 0) {
+                        getAllContactEmail();
+                        if (closeAfterSave) closeModalNewTemplateEmail();
+                        else FormModal.keepSavedRecord("#setupEmail_emailTemplateId", data.id);
+                    } else {
+                        showToast('Error', data.msg, false);
+                    }
+                },
+                error: function () { showToast('Error', 'Unable to save the email template.', false); }
+            });
+        }
+
+        function clearEmailTemplate() {
+            $template.find("#setupEmail_subject").val('');
+            if (editor) editor.setData("");
+            $template.find("#setupEmail_emailContent").val("");
+            $template.find("#setupEmail_contentLengthWarning").hide();
+        }
+
+        // Drag and drop functions
+        function drag(event) {
+            event.dataTransfer.setData("text", event.target.dataset.param);
+        }
+
+        function checkContentLength(editor) {
+            const content = editor.getData();
+            const warningElement = $template.find("#setupEmail_contentLengthWarning");
+            if (content.length > MAX_CONTENT_LENGTH) {
+                warningElement.show();
+                editor.setReadOnly(true); // Disable editing
+            } else {
+                warningElement.hide();
+                editor.setReadOnly(false); // Enable editing
+            }
+        }
+
+        function initEditor() {
+            if (!active || editor) return;
+            editor = CKEDITOR.replace($template.find("#setupEmail_emailContent")[0], {
+                height: 200,
+                allowedContent: true,
+                on: {
+                    instanceReady: function(evt) {
+                        const editor = evt.editor;
+                        if (pendingContent) editor.setData(pendingContent);
+                        $templateActions.prop("disabled", false);
+                        // Get the iframe's document
+                        const iframe = editor.window.getFrame().$;
+                        const iframeDocument = iframe.contentDocument || iframe.contentWindow.document;
+                        const editable = iframeDocument.body;
+
+                        // Make the editable area droppable
+                        editable.setAttribute('draggable', false);
+                        editable.ondragover = function(event) {
                             event.preventDefault();
+                        };
+                        editable.ondrop = function(event) {
+                            const param = event.dataTransfer.getData('text');
+                            if (param) {
+                                const currentContent = editor.getData();
+                                if ((currentContent.length + param.length) <= MAX_CONTENT_LENGTH) {
+                                    editor.insertText(param);
+                                } else {
+                                    showToast('Error', 'Cannot add parameter: Content would exceed the maximum length of ' + MAX_CONTENT_LENGTH + ' characters!', false);
+                                }
+                                event.preventDefault();
+                            }
+                        };
+                    },
+                    change: function(evt) {
+                        checkContentLength(evt.editor);
+                    },
+                    key: function(evt) {
+                        const editor = evt.editor;
+                        const content = editor.getData();
+                        if (content.length > MAX_CONTENT_LENGTH) {
+                            evt.cancel(); // Prevent further typing
+                            showToast('Warning', 'Content exceeds the maximum length of ' + MAX_CONTENT_LENGTH + ' characters!', false);
                         }
-                    };
-                },
-                change: function(evt) {
-                    checkContentLength(evt.editor);
-                },
-                key: function(evt) {
-                    const editor = evt.editor;
-                    const content = editor.getData();
-                    if (content.length > MAX_CONTENT_LENGTH) {
-                        evt.cancel(); // Prevent further typing
-                        showToast('Warning', 'Content exceeds the maximum length of ' + MAX_CONTENT_LENGTH + ' characters!', false);
-                    }
-                },
-                paste: function(evt) {
-                    const editor = evt.editor;
-                    const pastedData = evt.data.dataValue;
-                    const currentContent = editor.getData();
-                    if ((currentContent.length + pastedData.length) > MAX_CONTENT_LENGTH) {
-                        evt.cancel(); // Prevent pasting
-                        showToast('Warning', 'Cannot paste: Content would exceed the maximum length of ' + MAX_CONTENT_LENGTH + ' characters!', false);
+                    },
+                    paste: function(evt) {
+                        const editor = evt.editor;
+                        const pastedData = evt.data.dataValue;
+                        const currentContent = editor.getData();
+                        if ((currentContent.length + pastedData.length) > MAX_CONTENT_LENGTH) {
+                            evt.cancel(); // Prevent pasting
+                            showToast('Warning', 'Cannot paste: Content would exceed the maximum length of ' + MAX_CONTENT_LENGTH + ' characters!', false);
+                        }
                     }
                 }
+            });
+        }
+
+        modal.addEventListener("shown.bs.modal", function () {
+            getEmailConfig();
+            getAllParam();
+            getAllContactEmail();
+        }, { once: true });
+
+        templateModal.addEventListener("shown.bs.modal", function () {
+            if (editor) return;
+            if (window.CKEDITOR) {
+                initEditor();
+            } else {
+                $.getScript("https://cdn.ckeditor.com/4.22.1/standard/ckeditor.js")
+                    .done(initEditor)
+                    .fail(function () {
+                        if (active) showToast("Error", "Unable to load the email editor.", false);
+                    });
+            }
+        }, { once: true });
+
+        templateModal.addEventListener("hidden.bs.modal", function () {
+            $template.find("#setupEmail_emailTemplateId").val(0);
+            pendingContent = "";
+            clearEmailTemplate();
+        });
+
+        modal.addEventListener("hide.bs.modal", function () {
+            active = false;
+            editor?.destroy(true);
+        }, { once: true });
+
+        $setup.find("[data-setup-action='saveConfig']").on("click", SaveEmailConfig);
+        $setup.find("[data-setup-action='addParam']").on("click", SaveParam);
+        $setup.find("[data-setup-action='newTemplate']").on("click", openModalNewTemplate);
+        $template.find("[data-setup-action='clearTemplate']").on("click", clearEmailTemplate);
+        $template.on("dragstart", "[data-param]", function (event) {
+            drag(event.originalEvent);
+        });
+
+        $setup.find(".edit-icon").on("click", function () {
+            const input = $setup.find("#" + $(this).data("input"));
+            input.prop("disabled", !input.prop("disabled"));
+            $(this).toggleClass("fa-edit fa-lock");
+            if (!input.prop("disabled")) {
+                input.focus();
             }
         });
-        getEmailConfig();
-        getAllParam();
-        getAllContactEmail();
-    });
-
-    $('.edit-icon').on('click', function() {
-        const inputId = $(this).data('input');
-        const input = $('#' + inputId);
-        input.prop('disabled', !input.prop('disabled'));
-        $(this).toggleClass('fa-edit fa-lock');
-        if (!input.prop('disabled')) {
-            input.focus();
-        }
-    });
+    })();
 </script>

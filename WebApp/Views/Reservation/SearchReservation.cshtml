@@ -6,7 +6,11 @@
 </div> *@
 
 <style>
-
+    /* RSV081: Filter — label và ô nhập nằm trên cùng 1 dòng */
+    #filter .rsv-filter-field { display: flex; align-items: center; gap: 6px; }
+    #filter .rsv-filter-field > label { flex: 0 0 84px; margin: 0; white-space: nowrap; } /* = nhãn dài nhất (Search Type / CRS No/GC) */
+    #filter .rsv-filter-field > :not(label) { flex: 1 1 auto; min-width: 0; }
+    #btnSearchResv { padding: 2px 14px; }
 </style>
 <div class="mt-1">
     <div class="row">
@@ -26,7 +30,7 @@
                             data-tooltip="Click to hide filter"></i>
                     </div>
                     <div class="header2">
-                        <span data-tooltip="Search"><i class="fa-solid fa-magnifying-glass" id="btnSearchResv" onclick="searchReservation();" style="cursor:pointer;"></i></span>
+                        <button type="button" class="mui-button mui-button-new" id="btnSearchResv" onclick="searchReservation();">Search</button>
                     </div>
                 </div>
                 <div id="filter" class="tab-pane">
@@ -60,12 +64,12 @@
                             <input type="text" id="firstName" class="form-control">
                         </div>
 
-                        <div class="col-12 col-md-6">
+                        <div class="col-12 rsv-filter-field">
                             <label>Name</label>
                             <input type="text" id="name" class="form-control">
                         </div>
 
-                        <div class="col-12 col-md-6">
+                        <div class="col-12 rsv-filter-field">
                             <label>Owner</label>
                             <select id="owner" class="">
                                 <option value="">--All--</option>
@@ -74,22 +78,22 @@
                             </select>
                         </div>
 
-                        <div class="col-12 col-md-6">
+                        <div class="col-12 rsv-filter-field">
                             <label>Conf. No</label>
                             <input type="text" id="confirmationNo" class="form-control">
                         </div>
 
-                        <div class="col-12 col-md-6">
+                        <div class="col-12 rsv-filter-field">
                             <label>Resv. No</label>
                             <input type="text" id="resvHolder" class="form-control">
                         </div>
 
-                        <div class="col-12 col-md-6">
+                        <div class="col-12 rsv-filter-field">
                             <label>CRS No/GC</label>
                             <input type="text" id="crsNo" class="form-control">
                         </div>
 
-                        <div class="col-12 col-md-6">
+                        <div class="col-12 rsv-filter-field">
                             <label>Search Type</label>
                             <select id="searchType" class="">
                                 <option value="0">General</option>
@@ -110,22 +114,22 @@
                             </select>
                         </div>
 
-                        <div class="col-12 col-md-6">
+                        <div class="col-12 rsv-filter-field">
                             <label>Package</label>
                             <input type="text" id="package" class="form-control">
                         </div>
 
-                        <div class="col-12 col-md-6">
+                        <div class="col-12 rsv-filter-field">
                             <label>Zone</label>
                             <select id="zone" asp-items="ViewBag.cboZone" class=""></select>
                         </div>
 
-                        <div class="col-12 col-md-6">
+                        <div class="col-12 rsv-filter-field">
                             <label>Room No</label>
                             <input type="text" id="roomNo" class="form-control">
                         </div>
 
-                        <div class="col-12 col-md-6">
+                        <div class="col-12 rsv-filter-field">
                             <label>Room Type</label>
                             <select id="roomType" asp-items="ViewBag.cboRoomType" class=""></select>
                         </div>
@@ -327,6 +331,7 @@
 @await Html.PartialAsync("Options/Reinstate")
 @await Html.PartialAsync("Options/Split")
 @await Html.PartialAsync("Options/RoomAssignment")
+@{ ViewData["RoomAssignmentIncluded"] = true; }
 @await Html.PartialAsync("Options/ViewProfile")
 @await Html.PartialAsync("Options/WaitList")
 @await Html.PartialAsync("Options/CheckOutAll")
@@ -344,6 +349,67 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.3.0/exceljs.min.js"></script>
 
 <script>
+    // Ô chọn trong Filter (Search Type...): trình duyệt tự bật danh sách LÊN trên khi ô nằm thấp.
+    // Thay bằng danh sách tự vẽ luôn thả XUỐNG dưới ô (cuộn bên trong nếu dài); chọn xong gán vào <select> gốc + bắn 'change'.
+    (function () {
+        const SEL = '#filter select:not([multiple]):not([size]):not(.tomselected)';
+        function closeDropDown() {
+            $('#srFilterDropDown').remove();
+            $(document).off('.srDropDown');
+            $(window).off('.srDropDown');
+        }
+        function openDropDown(sel) {
+            closeDropDown();
+            if (sel.disabled) return;
+            const rect = sel.getBoundingClientRect();
+            const spaceBelow = window.innerHeight - rect.bottom - 8;
+            const $list = $('<div id="srFilterDropDown"></div>').css({
+                position: 'fixed', left: rect.left, top: rect.bottom + 2, minWidth: rect.width,
+                maxHeight: Math.max(160, Math.min(360, spaceBelow)), overflowY: 'auto',
+                background: '#fff', border: '1px solid #9aa5b1', borderRadius: 4,
+                boxShadow: '0 4px 12px rgba(0,0,0,.18)', zIndex: 3000, fontSize: 13
+            });
+            Array.from(sel.options).forEach(function (opt) {
+                const selected = opt.value === sel.value;
+                $('<div></div>').text(opt.text || ' ').attr('data-value', opt.value).css({
+                    padding: '4px 10px', cursor: 'pointer', whiteSpace: 'nowrap',
+                    background: selected ? '#1a73e8' : '', color: selected ? '#fff' : ''
+                }).on('mouseenter', function () { if (!selected) $(this).css('background', '#e8f0fe'); })
+                  .on('mouseleave', function () { if (!selected) $(this).css('background', ''); })
+                  .on('mousedown', function (e) {
+                      e.preventDefault();
+                      const v = $(this).attr('data-value');
+                      closeDropDown();
+                      if (sel.value !== v) $(sel).val(v).trigger('change');
+                      sel.focus();
+                  }).appendTo($list);
+            });
+            $list.appendTo(document.body);
+            const cur = $list.children().filter(function () { return $(this).attr('data-value') === sel.value; })[0];
+            if (cur) cur.scrollIntoView({ block: 'nearest' });
+            setTimeout(function () {
+                $(document).on('mousedown.srDropDown', function (e) {
+                    if (!$(e.target).closest('#srFilterDropDown').length && e.target !== sel) closeDropDown();
+                });
+            }, 0);
+            $(document).on('keydown.srDropDown', function (e) { if (e.key === 'Escape' || e.key === 'Tab') closeDropDown(); });
+            $(window).on('resize.srDropDown', closeDropDown);
+            document.addEventListener('scroll', function onScroll(e) {
+                if ($(e.target).closest('#srFilterDropDown').length) return;
+                document.removeEventListener('scroll', onScroll, true);
+                closeDropDown();
+            }, true);
+        }
+        $(document).off('mousedown.srSelectDown').on('mousedown.srSelectDown', SEL, function (e) {
+            if (e.button !== 0) return;
+            e.preventDefault();
+            this.focus();
+            if ($('#srFilterDropDown').length) closeDropDown(); else openDropDown(this);
+        });
+        $(document).off('blur.srSelectDown').on('blur.srSelectDown', SEL, function () {
+            setTimeout(function () { if (!$('#srFilterDropDown').is(':hover')) closeDropDown(); }, 150);
+        });
+    })();
     function toggleLeftMenu() {
         const leftMenu = $('#leftMenu');
         const rightContent = $('#rightContent');
@@ -1116,9 +1182,25 @@
             }
         }
 
+        // Kết quả tìm mới không còn booking đang chọn (vd. tìm ra rỗng) → bỏ chọn, để Functions & Options không thao tác nhầm
+        // booking cũ (báo "Please choose booking"); còn thì chọn lại dòng đó.
+        const keepRsvId = parseInt(idReservation, 10) || 0;
+        const keepRow = keepRsvId > 0 ? processedData.find(r => (parseInt(r.ID || r.id, 10) || 0) === keepRsvId) : null;
+        if (!keepRow) {
+            idReservation = 0;
+            try {
+                statusID = 0; reservationStatus = 0; roomID = 0; roomNo = ''; status = ''; roomStatus = ''; roomType = '';
+                confirmationNo = ''; lastname = ''; profileID = 0; rateAmount = 0; night = 0;
+                arivalDate = ''; departureDate = '';
+                _currentReservationData = null;
+            } catch (e) { }
+            $('#moreInfo').empty();
+        }
+
         //  KHỞI TẠO GRID
         const grid = $("#gridContainer").dxDataGrid({
             dataSource: processedData,
+            selectedRowKeys: keepRow ? [keepRow] : [],
             allowColumnResizing: true,
             columnAutoWidth: true,
             paging: { enabled: true, pageSize: 23 },
@@ -1484,6 +1566,16 @@
 
         return idReservation > 0;
     }
+
+    // Đóng form New Reservation: resetForm() đặt idReservation = 0 (tránh lần tạo mới ghi đè booking cũ)
+    // → đọc lại dòng đang chọn trên lưới để các Option dùng tiếp được (không báo "Please choose booking").
+    // Mở form tạo mới vẫn ép idReservation = 0 riêng nên không ảnh hưởng.
+    $(document).off('hidden.bs.modal.rsvResync', '#newReservationModal')
+        .on('hidden.bs.modal.rsvResync', '#newReservationModal', function () {
+            setTimeout(function () {
+                try { syncReservationSelectionFromGrid(); } catch (e) { }
+            }, 0);
+        });
 
     async function editBooking() {
         // // Hiển thị lớp phủ để vô hiệu hóa tương tác
