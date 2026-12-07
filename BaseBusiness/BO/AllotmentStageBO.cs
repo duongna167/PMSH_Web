@@ -24,7 +24,7 @@ namespace BaseBusiness.BO
                 return false;
 
             return IsDuplicateCode(
-            "AllotmentType",
+            "AllotmentStage", // trước đây tra nhầm bảng AllotmentType → Stage trùng Code vẫn lưu được
             "Code",
             code.Trim(),
             id

@@ -56,10 +56,19 @@
         margin-top: 0rem !important;
         margin-bottom: 0rem !important;
     }
+    #modalContact .modal-content {
+        max-height: calc(100dvh - 2rem);
+        overflow: hidden;
+    }
+
+    #modalContact > .modal-dialog > .modal-content > .modal-body {
+        min-height: 0;
+        overflow-y: auto;
+    }
 </style>
 <div class="modal fade profile-modal" id="modalContact" data-bs-backdrop="static" tabindex="-1" aria-labelledby="modalProfileContactLabel"
      aria-hidden="true">
-    <div class="modal-dialog modal-xl modal-dialog-centered">
+    <div class="modal-dialog modal-xl modal-dialog-centered profile-dialog">
         <div class="modal-content">
             <div class="modal-header">
                 <h5 class="modal-title">Profile - Contact</h5>
@@ -125,8 +134,10 @@
                                             </div>
                                             <div class="row mb-1 align-items-center">
                                                 <label class="col-sm-4 col-form-label text-sm-end">Position / Dept</label>
-                                                <div class="col-sm-6 d-flex gap-2">
+                                                <div class="col-sm-3">
                                                     <input type="text" class="form-control" id="con_txtPosition" name="con_txtPosition">
+                                                </div>
+                                                <div class="col-sm-3">
                                                     <input type="text" class="form-control" id="con_txtDept" name="con_txtDept">
                                                 </div>
                                             </div>
@@ -212,12 +223,12 @@
                                             </div>
                                             <div class="row mb-1 align-items-center">
                                                 <label class="col-sm-4 col-form-label text-sm-end">Date of birth</label>
-                                                <div class="col-sm-4" data-date-input data-format="DD/MM/YYYY" business-date data-name="con_txtDob">
+                                                <div class="col-sm-4" data-date-input data-format="DD/MM/YYYY" data-name="con_txtDob">
                                                     <input type="text" class="date-ui form-control" placeholder="dd/mm/yyyy"
                                                            autocomplete="off"/>
                                                 </div>
                                                 <div class="col-sm-2">
-                                                    <input type="checkbox" class="mt-2" checked id="con_chkActiveDob" name="con_chkActiveDob">
+                                                    <input type="checkbox" class="mt-2" id="con_chkActiveDob" name="con_chkActiveDob">
                                                 </div>
                                             </div>
                                             <div class="row mb-2 align-items-center">
@@ -410,9 +421,10 @@
             ];
 
             self.cityCountry = bindCitySelectToCountry("#con_txtCountry", "#con_txtCity");
-            Promise.all(loadTasks).finally(() => {
+            this.tomSelectsReady = Promise.all(loadTasks).finally(() => {
                 LoadingGlobal.hide();
             });
+            return this.tomSelectsReady;
         },
 
         getFormData: function () {
@@ -499,20 +511,25 @@
             const $container = $("#pro_con_formContainer");
             $container.find('input[type="text"], input[type="hidden"], input[type="email"], textarea').val('');
             $("#con_chkActive").prop("checked", true);
-            $("#con_chkActiveDob").prop("checked", true).trigger('change');
+            $("#con_chkActiveDob").prop("checked", false).trigger('change');
 
             const tsIds = ["#con_txtLanguage", "#con_txtTitle", "#con_txtCity", "#con_txtCountry", "#con_txtState", "#con_txtOwner", "#con_txtTerritory"];
             tsIds.forEach(id => {
                 const ts = getTomSelect(id);
                 if (ts) ts.clear();
             });
-            UI.setHiddenDate("con_txtDob",dateSystem);
+            UI.setHiddenDate("con_txtDob", "");
 
             if (window.ValidationAdapter) ValidationAdapter.clear("#pro_con_formContainer");
             $("#con_txtCode").focus();
         },
 
-        saveProfile: function () {
+        saveProfile: async function () {
+            const lookups = await this.tomSelectsReady;
+            if (lookups?.some(result => result?.success === false)) {
+                showToast("Error", "Cannot save until the profile lists have loaded. Please reopen the profile.", false);
+                return;
+            }
             const self = this;
             const wasNew = !(parseInt($("#con_id").val(), 10) > 0);
             const data = this.getFormData();
@@ -555,9 +572,10 @@
             });
         },
 
-        fillForm: function (data) {
+        fillForm: async function (data) {
 
             if (!data) return;
+            await this.tomSelectsReady;
 
             const setTS = (id, value) => {
                 const ts = getTomSelect(id);
@@ -602,11 +620,12 @@
             $("#con_txtARNo").val(data.arNo || "");
 
             // Date of Birth
-            if (data.dateOfBirth) {
+            if (data.dateOfBirth && data.dateOfBirth.substring(0, 10) !== "1900-01-01") {
                 $("#con_chkActiveDob").prop("checked", true).trigger("change");
-                $('[data-name="con_txtDob"]').find("input.date-ui").val(data.dateOfBirth);
+                UI.setHiddenDate("con_txtDob", data.dateOfBirth.substring(0, 10));
             } else {
                 $("#con_chkActiveDob").prop("checked", false).trigger("change");
+                UI.setHiddenDate("con_txtDob", "");
             }
 
             $("#con_chkActive").prop("checked", data.active !== false);

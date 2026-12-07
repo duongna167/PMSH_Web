@@ -18,7 +18,7 @@ namespace BaseBusiness.bc
 		}
 		public virtual string GetStringID()
 		{
-			return ""; // tr? v? gi� tr? m?c ??nh, override ? model con n?u c?n
+			return ""; // tr? v? gi� tr? m?c ??nh, override ? model con n?u c?n
 		}
 
 		protected int userID = 0;
@@ -38,6 +38,15 @@ namespace BaseBusiness.bc
 		/// </summary>
 		/// <returns>Reference to the new cloned 
 		/// object.</returns>
+		/// <summary>
+		/// Bản sao nông đầy đủ (mọi property). Clone() bên dưới chỉ chép public field nên với model dùng property
+		/// nó trả về đối tượng rỗng → dùng Snapshot() để giữ "dữ liệu cũ" khi so sánh / ghi log.
+		/// </summary>
+		public object Snapshot()
+		{
+			return this.MemberwiseClone();
+		}
+
 		public object Clone()
 		{
 			//First we create an instance of this specific type.

@@ -346,7 +346,7 @@
                                     <label class="nr-lbl" for="txtName">Name <span style="color:red">*</span></label>
                                     <div class="nr-ctl">
                                         <input type="text" id="txtName" class="form-control" autocomplete="off"
-                                               data-tooltip="Name format: Last name Middle name, First name, Title (Title optional). Example: Nguyen Van, An, Mr"
+                                               data-tooltip="Name format: Last name Middle name, First name, Title (Title optional). Example: Nguyen Van, An, Ms"
                                                aria-invalid="false" />
                                         <button type="button" onclick="openProSearchForNewReservation()" class="btn-search-icon">
                                             <i class="fa-solid fa-arrow-down"></i>
@@ -1131,6 +1131,13 @@
         });
     }
 
+    function rsvSetSelect(sel, value) {
+        const el = document.querySelector(sel);
+        if (!el) return;
+        if (el.tomselect) el.tomselect.setValue(value ?? '', true);
+        else $(el).val(value ?? '');
+    }
+
     async function setUpReservation(result) {
 
         let arrivalDate = $('#arrival').val();
@@ -1158,6 +1165,11 @@
         if (result.noPost === true) {
             document.getElementById("txtNoPost").checked = true;
         }
+        // Video C/Out, Confirmation, CRS No, Promotion (WinForm frmReservation nạp lại khi sửa)
+        $("#txtVideoCheckout").prop('checked', result.videoCheckOutStatus === true);
+        $("#txtConfirmation").prop('checked', result.confirmationStatus === true);
+        $("#txtCRSNo").val(result.crsNo ?? result.cRSNo ?? result.CRSNo ?? '');
+        rsvSetSelect('#txtPromotion', '@(ViewBag.ReservationPromotionID ?? 0)' !== '0' ? '@(ViewBag.ReservationPromotionID ?? 0)' : '');
         $('#txtAgent').val(result.agentName);
         $('#txtAgentID').val(result.profileAgentId);
         $('#txtCompanyID').val(result.profileCompanyId);
@@ -1172,7 +1184,7 @@
         $("#txtFirstName").val(result.firstName);
         $("#txtPhone").val(result.phone || '');
         $("#txtEmail").val(result.email);
-        $("#txtMemberType").val(result.memberType);
+        rsvSetSelect('#txtMemberType', '@(ViewBag.ReservationMemberTypeID ?? 0)' !== '0' ? '@(ViewBag.ReservationMemberTypeID ?? 0)' : '');
         $("#txtCardNo").val(result.memberNo);
         $("#txtAddress").val(result.address);
         $("#txtCity").val(result.city);
@@ -1230,8 +1242,12 @@
         // $("#roomSelect").val(result.roomNo);
 
 
-        $("#txtETA").val(typeof window.normalizeHtmlTimeInput === 'function' ? (window.normalizeHtmlTimeInput(result.eta) || '') : (result.eta || ''));
-        $("#txtETD").val(typeof window.normalizeHtmlTimeInput === 'function' ? (window.normalizeHtmlTimeInput(result.etd) || '') : (result.etd || ''));
+        (function () {
+            const norm = function (v) { return typeof window.normalizeHtmlTimeInput === 'function' ? (window.normalizeHtmlTimeInput(v) || '') : (v || ''); };
+            const eta = norm(result.eta), etd = norm(result.etd);
+            if (eta) $("#txtETA").attr('value', eta).val(eta);
+            if (etd) $("#txtETD").attr('value', etd).val(etd);
+        })();
         $("#txtResType").val(result.reservationTypeId);
         $("#txtMarketID").val(result.marketId);
         $("#txtMarket").val(result.marketCode);
@@ -1556,6 +1572,8 @@
                 if (items.length === 0) {
                     return;
                 }
+                const itemId = String(items[0].itemID ?? items[0].ItemID ?? '');
+                if (itemId) rsvSetSelect('#txtItemInventory', itemId);
 
                 // Lấy instance TomSelect của txtItemInventory
                 // const tomSelectInstance = $('#txtItemInventory')[0]?.tomselect;
@@ -1656,7 +1674,13 @@
 
             if (targetId === 'departureShow') {
                 if (arrivalIso && departureIso) {
-                    if (departureIso <= arrivalIso) {
+                    // Khách đã check-in (In-house / Due Out): Arrival cố định, chỉ đổi số đêm
+                    const inHouse = checkEdit && [1, 6].includes(Number(typeof reservationStatus !== 'undefined' ? reservationStatus : 0));
+                    if (departureIso <= arrivalIso && inHouse) {
+                        showToast('Warning', 'Departure must be after Arrival. Arrival of a checked-in guest cannot be changed.', false);
+                        UI.setHiddenDate("departure", UI.addDaysIso(arrivalIso, 1));
+                        calculateNights();
+                    } else if (departureIso <= arrivalIso) {
                         const safeNights = nights > 0 ? nights : 1;
                         const newArrival = UI.addDaysIso(departureIso, -safeNights);
                         UI.setHiddenDate("arrival", newArrival);
@@ -2420,6 +2444,10 @@
 
         let valueNoPost = $('#txtNoPost').is(':checked') ? 1 : 0;
         formData.append('noPost', valueNoPost);
+        formData.append('videoCheckOut', $('#txtVideoCheckout').is(':checked') ? 1 : 0);
+        formData.append('confirmation', $('#txtConfirmation').is(':checked') ? 1 : 0);
+        formData.append('crsNo', ($('#txtCRSNo').val() || '').trim());
+        formData.append('promotionId', $('#txtPromotion').val() || '');
 
         $.ajax({
             url: '/Reservation/SaveReservation',
@@ -2554,6 +2582,7 @@
         $("#txtMarket").val('');
         $("#txtSource").val(0);
         $("#txtPromotion").val('');
+        $("#txtCRSNo").val('');
         $("#txtBookerID").val('');
         $("#txtBooker").val('');
         $("#txtComment").val('');
@@ -2680,7 +2709,7 @@
     }
     // Định dạng ô Name: "Last name Middle name, First name, Title" — phân tách bằng dấu phẩy, Title không bắt buộc.
     // Phần 1: từ đầu = Last name, các từ sau = Middle name; phần 2 = First name; phần 3 = Title (mã danh xưng: Mr, Mrs...).
-    var RSV_NAME_FORMAT_MSG = 'Invalid name format. Use: Last name Middle name, First name, Title (Title optional). Example: Nguyen Van, An, Mr';
+    var RSV_NAME_FORMAT_MSG = 'Invalid name format. Use: Last name Middle name, First name, Title (Title optional). Example: Nguyen Van, An, Ms';
     function parseReservationName(raw) {
         const str = (raw || '').toString().trim();
         const parts = str.split(',').map(function (x) { return x.trim().replace(/\s+/g, ' '); });
@@ -2701,7 +2730,9 @@
         const sel = document.getElementById('txtTitle');
         if (!sel) return false;
         const want = code.toLowerCase().replace(/\.$/, '');
-        const opt = Array.from(sel.options).find(function (o) { return (o.text || '').trim().toLowerCase().replace(/\.$/, '') === want; });
+        // Ô Title: value = Code (Mr, Ms...), text = Name → so khớp cả hai
+        const normT = function (x) { return (x || '').trim().toLowerCase().replace(/\.$/, ''); };
+        const opt = Array.from(sel.options).find(function (o) { return o.value !== '' && (normT(o.value) === want || normT(o.text) === want); });
         if (!opt) return false;
         if (sel.tomselect) sel.tomselect.setValue(opt.value, true); else sel.value = opt.value;
         $(sel).trigger('change');

@@ -1182,9 +1182,25 @@
             }
         }
 
+        // Kết quả tìm mới không còn booking đang chọn (vd. tìm ra rỗng) → bỏ chọn, để Functions & Options không thao tác nhầm
+        // booking cũ (báo "Please choose booking"); còn thì chọn lại dòng đó.
+        const keepRsvId = parseInt(idReservation, 10) || 0;
+        const keepRow = keepRsvId > 0 ? processedData.find(r => (parseInt(r.ID || r.id, 10) || 0) === keepRsvId) : null;
+        if (!keepRow) {
+            idReservation = 0;
+            try {
+                statusID = 0; reservationStatus = 0; roomID = 0; roomNo = ''; status = ''; roomStatus = ''; roomType = '';
+                confirmationNo = ''; lastname = ''; profileID = 0; rateAmount = 0; night = 0;
+                arivalDate = ''; departureDate = '';
+                _currentReservationData = null;
+            } catch (e) { }
+            $('#moreInfo').empty();
+        }
+
         //  KHỞI TẠO GRID
         const grid = $("#gridContainer").dxDataGrid({
             dataSource: processedData,
+            selectedRowKeys: keepRow ? [keepRow] : [],
             allowColumnResizing: true,
             columnAutoWidth: true,
             paging: { enabled: true, pageSize: 23 },

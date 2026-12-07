@@ -320,6 +320,14 @@
         }
         // RSV073: hiện alert Area "Check-Out" của booking trước khi check-out
         if (typeof showReservationAlerts === 'function') await showReservationAlerts(idReservation, 'Check-Out');
+        // Hỏi xác nhận trước khi trả phòng
+        const guestText = (typeof lastname !== 'undefined' && lastname ? lastname : '') +
+            (typeof roomNo !== 'undefined' && roomNo ? ' - Room ' + roomNo : '');
+        const ask = await Swal.fire({
+            text: 'Are you sure you want to check out' + (guestText ? ' ' + guestText : ' this booking') + '?',
+            icon: 'question', showCancelButton: true, confirmButtonText: 'Yes', cancelButtonText: 'No', allowOutsideClick: false
+        });
+        if (!ask.isConfirmed) return;
         const userName = JSON.parse(localStorage.getItem("Loginname"));
         const userID = JSON.parse(localStorage.getItem("userID"));
         $.ajax({

@@ -17,17 +17,24 @@ namespace Billing.Services.Implements
         {
             try
             {
+                // spSearchFolio ghép thẳng tham số vào câu SQL động → chặn SQL injection ở đây:
+                // Folio No chỉ nhận số, chữ thì nhân đôi dấu nháy, ngày đưa về yyyy/MM/dd
+                static string Q(string v) => (v ?? "").Trim().Replace("'", "''");
+                string folio = (folioNo ?? "").Trim();
+                if (folio != "" && !long.TryParse(folio, out _)) throw new ArgumentException("Folio No must be a number.");
+                string dateText = "";
+                if (!string.IsNullOrWhiteSpace(date) && DateTime.TryParse(date, out DateTime d)) dateText = d.ToString("yyyy/MM/dd");
                 SqlParameter[] param = new SqlParameter[]
                 {
                     new SqlParameter("@GuestStatus", guestStatus),
 
                      new SqlParameter("@FolioStatus", folioStatus),
                      new SqlParameter("@FolioType", folioType),
-                     new SqlParameter("@Name", name ?? ""),
-                     new SqlParameter("@Room", room ?? ""),
-                     new SqlParameter("@FolioNo", folioNo ?? ""),
-                     new SqlParameter("@ConfirmationNo", confirmationNo ?? ""),
-                     new SqlParameter("@Date", date),
+                     new SqlParameter("@Name", Q(name)),
+                     new SqlParameter("@Room", Q(room)),
+                     new SqlParameter("@FolioNo", folio),
+                     new SqlParameter("@ConfirmationNo", Q(confirmationNo)),
+                     new SqlParameter("@Date", dateText),
 
 
                 };

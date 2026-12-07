@@ -302,12 +302,19 @@ namespace Reservation.Controllers
 
         #region Allotment Search
         [HttpGet]
-        public IActionResult GetAllotmentSearch(string code, string marketId, string allotmentTypeId, string profileId, string isDefault, string zone)
+        public IActionResult GetAllotmentSearch(string code, string marketId, string allotmentTypeId, string profileId, string isDefault, string zone, string profileName = "")
         {
             try
             {
-                DataTable dataTable = _iAllotmentService.AllotmentSearch(code, marketId, allotmentTypeId, profileId, isDefault, zone);
-                var result = (from d in dataTable.AsEnumerable()
+                // Code: lọc theo chữ đã gõ (thủ tục chỉ khớp tuyệt đối); Profile gõ tay chưa chọn từ danh sách → lọc theo tên
+                string codeText = (code ?? "").Trim();
+                string profileText = (profileName ?? "").Trim();
+                bool profileByText = string.IsNullOrEmpty(profileId) && profileText != "";
+                DataTable dataTable = _iAllotmentService.AllotmentSearch("", marketId, allotmentTypeId, profileId, isDefault, zone);
+                var rows = dataTable.AsEnumerable().Where(d =>
+                    (codeText == "" || (d["Code"]?.ToString() ?? "").Contains(codeText, StringComparison.OrdinalIgnoreCase)) &&
+                    (!profileByText || (d["AccountName"]?.ToString() ?? "").Contains(profileText, StringComparison.OrdinalIgnoreCase)));
+                var result = (from d in rows
                               select new
                               {
                                   Code = !string.IsNullOrEmpty(d["Code"].ToString()) ? d["Code"] : "",

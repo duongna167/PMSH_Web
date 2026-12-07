@@ -68,11 +68,20 @@
             color: #fff !important;
             border-color: #000 !important;
         }
+    #modalCompany .modal-content {
+        max-height: calc(100dvh - 2rem);
+        overflow: hidden;
+    }
+
+    #modalCompany > .modal-dialog > .modal-content > .modal-body {
+        min-height: 0;
+        overflow-y: auto;
+    }
 </style>
 
 <div class="modal fade profile-modal" id="modalCompany" data-bs-backdrop="static" tabindex="-1" aria-labelledby="modalCompanyLabel"
      aria-hidden="true">
-    <div class="modal-dialog modal-xl modal-dialog-centered">
+    <div class="modal-dialog modal-xl modal-dialog-centered profile-dialog">
         <div class="modal-content">
             <div class="modal-header">
                 <h5 class="modal-title">Profile - Company / TA / Source</h5>
@@ -147,10 +156,10 @@
 
                                             <div class="row align-items-center mb-1">
                                                 <label class="col-md-4 col-form-label text-sm-end">Postal / State</label>
-                                                <div class="col-md-2">
+                                                <div class="col-md-3">
                                                     <input type="text" class="form-control form-control-sm" id="com_txtPostal" name="com_txtPostal">
                                                 </div>
-                                                <div class="col-md-4">
+                                                <div class="col-md-3">
                                                     <select id="com_txtState" name="com_txtState" class="tomselect-custom" data-placeholder="Please select State"></select>
                                                 </div>
                                             </div>
@@ -345,7 +354,7 @@
 
             this.updateModalTitle();
             this.initDOMEvents();
-            this.initTomSelects();
+            this.tomSelectsReady = this.initTomSelects();
         },
 
         updateModalTitle: function() {
@@ -408,6 +417,8 @@
                 StateID: parseInt(getTS("#com_txtState")) || 0,
 
                 Company: $("#com_txtCompany").val()?.trim() || "",
+                FullAccount: $("#com_txtCompany2").val()?.trim() || "",
+                ProfileTypeID: parseInt(getTS("#com_txtCompanyType"), 10) || 0,
                 TaxCode: $("#com_txtTax").val()?.trim() || "",
                 HomeAddress: $("#com_txtBusAddress").val()?.trim() || "",
 
@@ -486,7 +497,8 @@
             }
         },
 
-        saveProfile: function () {
+        saveProfile: async function () {
+            await this.tomSelectsReady;
             const self = this;
             const wasNew = !(parseInt($("#com_id").val(), 10) > 0);
             const data = this.getFormData();
@@ -597,6 +609,7 @@
             $("#com_txtPostal").val(data.postalCode);
 
             $("#com_txtCompany").val(data.company);
+            $("#com_txtCompany2").val(data.fullAccount || "");
             $("#com_txtTax").val(data.taxCode);
             $("#com_txtBusAddress").val(data.homeAddress);
 
@@ -644,6 +657,7 @@
             setTS("#com_txtCurrency", data.currencyID);
             setTS("#com_txtSaleInCharge", data.personInChargeID);
             setTS("#com_txtMarket", data.marketID);
+            setTS("#com_txtCompanyType", data.profileTypeID);
         },
 
         loadProfileByID: function (id) {
@@ -655,7 +669,7 @@
                 data: { id: id },
                 success: async function (res) {
                     if (res.code === 0) {
-                        await self.initTomSelects();
+                        await self.tomSelectsReady;
                         self.fillForm(res.profile);
                     } else {
                         showToast("Error", res.msg, false);

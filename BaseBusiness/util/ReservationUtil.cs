@@ -1784,11 +1784,8 @@ namespace BaseBusiness.util
             expC = expC.And(new Expression("Status", 1, "="));
             expC = expC.And(new Expression("ID", rsv.ID, "<>"));
             ArrayList arrc = ReservationBO.Instance.FindByExpression(expC);
-            if (arrc.Count > 0)
-            {
-                return false;
-            }
-            return true;
+            // Có room sharer khác đang check-in → true (trước đây trả ngược nên booking không sharer luôn bị chặn)
+            return arrc.Count > 0;
         }
 
         public static bool CheckTransactionByMaster(string _conf, ProcessTransactions? pt)

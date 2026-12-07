@@ -90,11 +90,20 @@
     #modalIndividual select.tomselect-custom + .ts-wrapper.is-invalid .ts-control {
         border-color: #dc3545 !important;
     }
+    #modalIndividual .modal-content {
+        max-height: calc(100dvh - 2rem);
+        overflow: hidden;
+    }
+
+    #modalIndividual > .modal-dialog > .modal-content > .modal-body {
+        min-height: 0;
+        overflow-y: auto;
+    }
 </style>
 
 <div class="modal fade" id="modalIndividual" tabindex="-1"
      aria-labelledby="modalIndividualLabel" aria-hidden="true" data-bs-backdrop="static">
-    <div class="modal-dialog modal-xl modal-dialog-centered">
+    <div class="modal-dialog modal-xl modal-dialog-centered profile-dialog">
         <div class="modal-content">
             <div class="modal-header">
                 <h5 class="modal-title" id="modalIndividualLabel">CPMS - Individual Profile</h5>
@@ -229,8 +238,10 @@
 
                                             <div class="row align-items-center mb-1">
                                                 <label class="col-sm-4 col-form-label text-end">Religion / Nation</label>
-                                                <div class="col-sm-6 d-flex gap-1">
+                                                <div class="col-sm-3">
                                                     <input type="text" class="form-control" id="ind_txtReligion" name="ind_txtReligion">
+                                                </div>
+                                                <div class="col-sm-3">
                                                     <input type="text" class="form-control" id="ind_txtNation" name="ind_txtNation">
                                                 </div>
                                             </div>
@@ -438,7 +449,7 @@
 </div>
 
 <div class="modal fade modal-search" id="pro_search_modalIndividualSearch" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered modal-md">
+    <div class="modal-dialog modal-dialog-centered modal-md profile-dialog">
         <div class="modal-content">
             <div class="modal-header py-2">
                 <h6 class="modal-title mb-0">Search</h6>
@@ -561,6 +572,8 @@
                 data: item
             });
 
+            this.cityCountry = bindCitySelectToCountry("#ind_txtCountry", "#ind_txtCity");
+
             const loadTasks = [
                 loadDataToTomSelect("#ind_txtLanguage", "/Profile/GetAllLanguage", mapCode),
                 loadDataToTomSelect("#ind_txtTitle", "/Profile/GetAllTitle",(item) => {
@@ -572,7 +585,6 @@
                 }),
                 loadDataToTomSelect("#ind_txtNationality", "/Profile/GetAllNationality", mapCode),
                 loadDataToTomSelect("#ind_txtCountry", "/Profile/GetAllCountry", mapCode),
-                loadDataToTomSelect("#ind_txtCity", "/Profile/GetAllCity", mapCode),
                 loadDataToTomSelect("#ind_txtState", "/Profile/GetAllState", (item) => {
                     const zip = item.zipCode || item.ZipCode || "";
 
@@ -665,6 +677,7 @@
 
                 Salutation: $("#ind_txtSalutation").val()?.trim(),
                 VIPID: parseInt(getTS("#ind_txtVIP")) || 0,
+                Description: $("#ind_txtNote").val()?.trim() || "",
                 VIPReason: $("#ind_txtVipReason").val()?.trim(),
                 PrefRoom: $("#ind_txtPrefRoom").val()?.trim(),
                 Other: $("#ind_txtOther").val()?.trim(),
@@ -752,7 +765,12 @@
             $("#ind_txtCode").focus();
         },
 
-        saveProfile: function () {
+        saveProfile: async function () {
+            const lookups = await this.tomSelectsReady;
+            if (lookups?.some(result => result?.success === false)) {
+                showToast("Error", "Cannot save until the profile lists have loaded. Please reopen the profile.", false);
+                return;
+            }
             const self = this;
             const wasNew = !(parseInt($("#ind_id").val(), 10) > 0);
             const data = self.getFormData();
@@ -850,7 +868,7 @@
 
             const setTS = (id, value) => {
                 const ts = getTomSelect(id);
-                if (ts) ts.setValue(value || 0);
+                if (ts) ts.setValue(value || 0, true);
             };
 
             // Ô text hiển thị ngay; dropdown set khi danh sách đã nạp xong (tránh mất giá trị)
@@ -861,9 +879,9 @@
                 setTS("#ind_txtTitle", data.titleID);
                 setTS("#ind_txtNationality", data.nationalityID);
                 setTS("#ind_txtCountry", data.countryID);
-                setTS("#ind_txtCity", data.city);
+                self.cityCountry.load(data.countryID, data.city);
                 setTS("#ind_txtState", data.stateID);
-                setTS("#ind_txtVIP", data.vipID);
+                setTS("#ind_txtVIP", data.vipid ?? data.vipID);
             });
 
             self.initStateControls();

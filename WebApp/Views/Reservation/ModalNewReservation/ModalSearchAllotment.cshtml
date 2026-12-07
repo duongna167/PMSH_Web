@@ -246,9 +246,41 @@
                 $('#marketAllotmentSearch').val(e.data.marketID)
                 $('#allotmentTypeSearch').val(e.data.allotmentTypeID)
                 $('#profileAllotmentSearch').val(e.data.profileID)
-                $('#txtName').val(e.data.profile)
-                $('#txtID').val(e.data.profileID)
+                // Như WinForm btnAllotment_Click: không ghi đè tên khách; Market chỉ điền khi đang trống;
+                // Profile của allotment → ô Agent (Type 1) hoặc Company (Type 2), hỏi đổi Reservation Holder
+                applyAllotmentToReservation(e.data.id);
 
+            }
+        });
+    }
+
+    function applyAllotmentToReservation(allotmentID) {
+        $.get('/Reservation/GetAllotmentPickInfo', { allotmentID: allotmentID }, async function (r) {
+            if (!r || r.code != 0) return;
+            if (r.marketID > 0 && !($('#txtMarket').val() || '').trim()) {
+                $('#txtMarket').val(r.marketCode);
+                $('#txtMarketID').val(r.marketID);
+            }
+            if (!(r.profileID > 0) || (r.profileType !== 1 && r.profileType !== 2)) return;
+            const agentID = Number($('#txtAgentID').val()) || 0, companyID = Number($('#txtCompanyID').val()) || 0;
+            const current = companyID > 0 ? companyID : agentID;
+            if (current !== r.profileID) {
+                const ask = await Swal.fire({
+                    text: 'Do you want to change Reservation Holder?', icon: 'question',
+                    showCancelButton: true, confirmButtonText: 'Yes', cancelButtonText: 'No', allowOutsideClick: false
+                });
+                if (!ask.isConfirmed) return;
+            }
+            if (r.profileType === 1) {
+                $('#txtCompany').val(''); $('#txtCompanyID').val('0');
+                $('#txtAgent').val(r.account); $('#txtAgentID').val(r.profileID);
+            } else {
+                $('#txtAgent').val(''); $('#txtAgentID').val('0');
+                $('#txtCompany').val(r.account); $('#txtCompanyID').val(r.profileID);
+            }
+            // Chưa có khách và ô tên trống → "Tên agent/company, TA"
+            if ((Number($('#txtID').val()) || 0) === 0 && !($('#txtName').val() || '').trim()) {
+                $('#txtName').val(r.account + ', TA').trigger('focus');
             }
         });
     }

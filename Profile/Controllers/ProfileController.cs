@@ -1104,13 +1104,17 @@ namespace Profile.Controllers
         {
             return PartialView();
         }
+        [RequireFunction("prf_ProfileExport")]
         public IActionResult ExportProfile()
         {
             return View();
         }
         [HttpGet]
+        [RequireFunction("prf_ProfileExport")]
         public async Task<IActionResult> SearchProfileExport(DateTime fromDate, DateTime toDate)
         {
+            if (!ModelState.IsValid || fromDate == default || toDate == default || fromDate > toDate)
+                return BadRequest("Please select valid dates. From date must be before To date.");
             try
             {
                 var data = _iProfileService.SearchProfileExport(fromDate, toDate);
@@ -1119,7 +1123,7 @@ namespace Profile.Controllers
                               select d.Table.Columns.Cast<DataColumn>()
                                   .ToDictionary(
                                       col => col.ColumnName,
-                                      col => d[col.ColumnName]?.ToString()
+                                      col => d[col.ColumnName] == DBNull.Value ? null : d[col.ColumnName]
                                   )).ToList();
                 return Json(result);
             }
@@ -1129,8 +1133,11 @@ namespace Profile.Controllers
             }
         }
         [HttpGet]
+        [RequireFunction("prf_ProfileExport")]
         public IActionResult ExportXML(DateTime fromDate, DateTime toDate)
         {
+            if (!ModelState.IsValid || fromDate == default || toDate == default || fromDate > toDate)
+                return BadRequest("Please select valid dates. From date must be before To date.");
             DataTable myData = _iProfileService.ExportXML(fromDate, toDate);
 
             if (myData == null || myData.Rows.Count == 0)
@@ -1161,12 +1168,14 @@ namespace Profile.Controllers
         }
 
         // Export Profile to Excel (WinForm: frmProfileExport_V2 - spGuestProfileSearch / spGuestProfileSearchGuest)
+        [RequireFunction("prf_ProfileExport")]
         public IActionResult ProfileExportV2()
         {
             return PartialView();
         }
 
         [HttpGet]
+        [RequireFunction("prf_ProfileExport")]
         public IActionResult SearchProfileExportV2(DateTime fromDate, DateTime toDate, bool guestInHouse = false)
         {
             try
@@ -1188,12 +1197,14 @@ namespace Profile.Controllers
         }
 
         // Export Data to .CSV (WinForm: frmProfileExport_C - spProfileExportCSV)
+        [RequireFunction("prf_ProfileExport")]
         public IActionResult ProfileExportCSV()
         {
             return PartialView();
         }
 
         [HttpGet]
+        [RequireFunction("prf_ProfileExport")]
         public IActionResult SearchProfileExportCSV(DateTime fromDate, DateTime toDate)
         {
             try
@@ -1214,6 +1225,7 @@ namespace Profile.Controllers
         }
 
         [HttpGet]
+        [RequireFunction("prf_ProfileExport")]
         public IActionResult ExportCSV(DateTime fromDate, DateTime toDate)
         {
             DataTable data;
@@ -2021,6 +2033,7 @@ namespace Profile.Controllers
         }
 
         [HttpPost]
+        [RequireFunction("prf_ProfileSearch")]
         public IActionResult SaveProfile([FromBody] ProfileModel model)
         {
             try
@@ -2062,7 +2075,7 @@ namespace Profile.Controllers
                     case 4: // Group
                         bool isInvalidGroupCode = string.IsNullOrEmpty(model.Code) || model.Code.Length > 13;
                         checks.Add(Check(isInvalidGroupCode, "gro_txtCode", "Invalid code (maximum 13 characters)"));
-                        checks.Add(Check(model.Account, "gro_txtGroupName", "Group Name be blank"));
+                        checks.Add(Check(model.Account, "gro_txtGroupName", "Group Name cannot be blank"));
                         checks.Add(CheckDuplicate(isDuplicate, "gro_txtCode", $"This code already exists: [{model.Code}]"));
 
                         break;
@@ -2394,7 +2407,7 @@ namespace Profile.Controllers
                 if (sourcePro == null || destPro == null)
                     throw new Exception("Profile not found");
 
-                ProfileModel oldDestPro = (ProfileModel)destPro.Clone();
+                ProfileModel oldDestPro = (ProfileModel)destPro.Snapshot();
 
                 // =====  Override field (SAFE) =====
                 foreach (var field in request.OverrideFields)
