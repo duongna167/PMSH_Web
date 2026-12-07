@@ -29,6 +29,10 @@ namespace HouseKeeping.Services.Implements
 
         public DataTable RoomFacilityForecastData(DateTime fromDate, DateTime toDate, string zone)
         {
+            fromDate = fromDate.Date;
+            toDate = toDate.Date;
+            if (fromDate < new DateTime(1753, 1, 1) || toDate < fromDate || toDate == DateTime.MaxValue.Date)
+                throw new ArgumentException("Please select a valid date range with From Date on or before To Date.");
             SqlParameter[] param = new SqlParameter[]
             {
                new SqlParameter("@FromDate", fromDate),

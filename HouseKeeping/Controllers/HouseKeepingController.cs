@@ -126,11 +126,17 @@ namespace HouseKeeping.Controllers
 
 
         [HttpGet]
-        public IActionResult RoomFacilityForecastData(DateTime fromDate, DateTime toDate, string zone)
+        public IActionResult RoomFacilityForecastData(DateTime fromDate, DateTime toDate, string? zone)
         {
             try
             {
-                zone = ZoneListOrAll(zone);
+                fromDate = fromDate.Date;
+                toDate = toDate.Date;
+                if (!ModelState.IsValid || fromDate < new DateTime(1753, 1, 1) || toDate < new DateTime(1753, 1, 1) || toDate == DateTime.MaxValue.Date)
+                    return BadRequest(new { message = "Please select valid From and To dates." });
+                if (fromDate > toDate)
+                    return BadRequest(new { message = "From Date must not be after To Date." });
+                zone = ZoneListOrAll(zone ?? "");
                 DataTable dataTable = _iHouseKeepingService.RoomFacilityForecastData(fromDate, toDate, zone);
 
                 // Tạo danh sách các ngày trong khoảng fromDate -> toDate
@@ -169,7 +175,8 @@ namespace HouseKeeping.Controllers
             }
             catch (Exception ex)
             {
-                return Json(ex.Message);
+                _logger.LogError(ex, "Failed to load Room Facility Forecast.");
+                return StatusCode(500, new { message = "Unable to load Room Facility Forecast. Please try again." });
             }
         }
         #endregion
@@ -4856,8 +4863,8 @@ namespace HouseKeeping.Controllers
                                   RoomTypeID = d["RoomTypeID"]?.ToString(),
                                   FOStatus = !string.IsNullOrEmpty(d["FOStatus"].ToString()) ? d["FOStatus"].ToString() : "",
                                   HKStatusID = !string.IsNullOrEmpty(d["HKStatusID"].ToString()) ? d["HKStatusID"].ToString() : "",
-                                  CreatedDate = d["CreateDate"] == DBNull.Value ? "" : Convert.ToDateTime(d["CreateDate"]).ToString("dd/MM/yyyy"),
-                                  UpdatedDate = d["UpdateDate"] == DBNull.Value ? "" : Convert.ToDateTime(d["UpdateDate"]).ToString("dd/MM/yyyy"),
+                                  CreatedDate = d["CreateDate"] == DBNull.Value ? (DateTime?)null : Convert.ToDateTime(d["CreateDate"]),
+                                  UpdatedDate = d["UpdateDate"] == DBNull.Value ? (DateTime?)null : Convert.ToDateTime(d["UpdateDate"]),
                                   RoomStatus = !string.IsNullOrEmpty(d["Room Status"].ToString()) ? d["Room Status"].ToString() : "",
                               }).ToList();
                 return Json(result);

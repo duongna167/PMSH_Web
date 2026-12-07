@@ -100,15 +100,19 @@
 
         parsedBusinessDate: null,
         gridInstance: null,
+        activeRequest: null,
+        requestVersion: 0,
 
         init: function () {
-            initTomSelect(".tomselect-custom");
+            initTomSelect("#rff_zone");
             this.getBusinessDate();
             $('#rff_reportModal').modal('show');
             this.bindEvents();
         },
 
         destroy: function () {
+
+            this.cancelRequest();
 
             // Dispose DevExtreme Grid instances
             try {
@@ -127,6 +131,71 @@
             rff_Module.gridInstance = null;
         },
 
+        cancelRequest: function () {
+            this.requestVersion++;
+            const request = this.activeRequest;
+            this.activeRequest = null;
+            if (request) request.abort();
+        },
+
+        clearGrid: function () {
+            this.initializeReservationSummaryGrid([], null, null);
+        },
+
+        parseFilterDate: function (value) {
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value < "1753-01-01" || value >= "9999-12-31") return null;
+            const date = new Date(value + "T00:00:00Z");
+            return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value ? date : null;
+        },
+
+        loadData: function () {
+            this.cancelRequest();
+            const version = this.requestVersion;
+            this.clearGrid();
+            const fromDate = String($("#rff_fromDate").val() || "").trim();
+            const toDate = String($("#rff_toDate").val() || "").trim();
+            if (!this.parseFilterDate(fromDate) || !this.parseFilterDate(toDate)) {
+                $("#rff_loadingSpinnerRateCode").hide();
+                showToast("Warning", "Please select valid From and To dates.", false);
+                return;
+            }
+            if (fromDate > toDate) {
+                $("#rff_loadingSpinnerRateCode").hide();
+                showToast("Warning", "From Date must not be after To Date.", false);
+                return;
+            }
+            const zones = $("#rff_zone").val() || [];
+            $("#rff_loadingSpinnerRateCode").show();
+            this.activeRequest = $.ajax({
+                url: '/HouseKeeping/RoomFacilityForecastData',
+                type: 'GET',
+                dataType: 'json',
+                data: { fromDate, toDate, zone: Array.isArray(zones) ? zones.join(",") : String(zones) },
+                traditional: true,
+                crossDomain: false,
+                headers: { "X-CSRF-TOKEN-HEADERNAME": jQuery("input[name='__RequestVerificationToken']").val() },
+                success: function (result) {
+                    if (version !== rff_Module.requestVersion) return;
+                    if (!Array.isArray(result)) {
+                        rff_Module.clearGrid();
+                        showToast("Error", "Unable to load Room Facility Forecast. Please try again.", false);
+                        return;
+                    }
+                    rff_Module.initializeReservationSummaryGrid(result, fromDate, toDate);
+                },
+                error: function (xhr, status) {
+                    if (version !== rff_Module.requestVersion || status === "abort") return;
+                    rff_Module.clearGrid();
+                    showToast("Error", xhr.responseJSON?.message || "Unable to load Room Facility Forecast. Please try again.", false);
+                },
+                complete: function () {
+                    if (version !== rff_Module.requestVersion) return;
+                    rff_Module.activeRequest = null;
+                    $("#rff_loadingSpinnerRateCode").hide();
+                }
+            });
+        },
+
         bindEvents: function () {
 
             // IMPORTANT:
@@ -134,29 +203,14 @@
 
 
             $(document).off("click", "#rff_btnPrint").on("click", "#rff_btnPrint", function () {
-
-                $("#rff_loadingSpinnerRateCode").show();
-                $.ajax({
-                    url: '/HouseKeeping/RoomFacilityForecastData',
-                    type: 'GET',
-                    data: {
-                        fromDate: $("#rff_fromDate").val(),
-                        toDate: $("#rff_toDate").val(),
-                        zone: $("#rff_zone").val().join(","),
-                    },
-                    traditional: true,
-                    crossDomain: false,
-                    headers: { "X-CSRF-TOKEN-HEADERNAME": jQuery("input[name='__RequestVerificationToken']").val() },
-                    success: function (result) {
-                        rff_Module.initializeReservationSummaryGrid(result, $("#rff_fromDate").val(), $("#rff_toDate").val());
-                        $("#rff_loadingSpinnerRateCode").hide();
-                    },
-                    error: function () {
-                        alert("Không th? t?i báo cáo.");
-                        $("#rff_loadingSpinnerRateCode").hide();
-                    }
-                });
+                rff_Module.loadData();
             });
+            $(document).off("change.rff", "#rff_fromDate, #rff_toDate, #rff_zone")
+                .on("change.rff", "#rff_fromDate, #rff_toDate, #rff_zone", function () {
+                    rff_Module.cancelRequest();
+                    rff_Module.clearGrid();
+                    $("#rff_loadingSpinnerRateCode").hide();
+                });
 
             $("#rff_btnExportExcel").off("click").on("click", function () {
                 const grid = $("#rff_gridContainer").dxDataGrid("instance"); var selectedReport2 = '@ViewBag.ReportTitle';
@@ -268,10 +322,13 @@
 
         initializeReservationSummaryGrid: function (data, fromDate, toDate) {
             const columnWidth = 160;
-            const dateColumns = rff_Module.generateDateColumns(fromDate, toDate);
+            const dateColumns = fromDate && toDate ? rff_Module.generateDateColumns(fromDate, toDate) : [];
+            if (rff_Module.gridInstance) rff_Module.gridInstance.dispose();
+            $("#rff_gridContainer").empty();
 
             $("#rff_gridContainer").dxDataGrid({
-                dataSource: data,
+                dataSource: Array.isArray(data) ? data : [],
+                noDataText: "No data",
                 allowColumnResizing: true,
                 columnAutoWidth: false, // Để width của dateColumns ổn định hơn
                 height: "100%",
@@ -285,7 +342,7 @@
                     },
                     ...dateColumns
                 ],
-                paging: { pageSize: 20 },
+                paging: { pageSize: 20, pageIndex: 0 },
                 scrolling: {
                     useNative: true,
                     showScrollbar: "always"

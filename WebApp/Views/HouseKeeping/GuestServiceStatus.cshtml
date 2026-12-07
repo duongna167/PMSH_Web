@@ -353,6 +353,13 @@
         // prevent double init grid
         let _gridInitializedOnce = false;
 
+        // Own only this popup's dropdowns so cleanup and reopening stay consistent.
+        function initTomSelects() {
+            initTomSelect(["#gss_room", "#gss_zone"]);
+            _tomRoom = document.getElementById("gss_room")?.tomselect || null;
+            _tomZone = document.getElementById("gss_zone")?.tomselect || null;
+        }
+
         // ====== DOM helpers ======
         function $id(id) { return $("#" + id); }
 
@@ -744,10 +751,10 @@
                     buildMainGrid(_lastData);
                 }
 
-                if (!_lastData) {
-                    loadDataAndRenderGrid();
-                }
+                if (_grid) _grid.updateDimensions();
             };
+
+            $(_modalEl).off("shown.bs.modal.gss").on("shown.bs.modal.gss", onModalOpen);
 
             // FIX: Kiểm tra nếu modal đã có class 'show' (đang hiển thị) thì chạy luôn
             if (_modalEl.classList.contains('show')) {
@@ -763,7 +770,7 @@
         // ====== Public API ======
         function init() {
             // TomSelect: chỉ khởi tạo 2 ô của màn này, lỗi ở đây không được chặn việc tải lưới
-            try { initTomSelect(["#gss_room", "#gss_zone"]); }
+            try { initTomSelects(); }
             catch (e) { console.error("GSS initTomSelect error:", e); }
 
             try { initModals(); }
@@ -797,6 +804,8 @@
             try { if (_tomZone) _tomZone.destroy(); } catch (e) { }
             _tomRoom = null;
             _tomZone = null;
+            _modal = null;
+            _editModal = null;
 
             // unbind events
             $(document).off(".gss");
@@ -823,11 +832,4 @@
     };
 
 
-    // ===== Global cleanup for all gss_ modals =====
-    $(document).off("hidden.bs.modal.gss_global").on("hidden.bs.modal.gss_global", ".modal[id^='gss_']", function () {
-        // Only destroy when MAIN modal hidden
-        if (this.id === "gss_modal") {
-            gss_Module.destroy();
-        }
-    });
 </script>
