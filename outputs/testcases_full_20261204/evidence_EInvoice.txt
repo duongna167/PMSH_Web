@@ -1,0 +1,169 @@
+WebApp/Views/EInvoice/InvoiceManagement.cshtml
+TITLES: ['PMS Dynamic E-Invoice Execution Logs']
+LABELS: ['Property', 'Name:', 'Conf. No.:', 'Folio No.:', 'Invoice serial:', 'Invoice No.:', 'Invoice date', 'Print:', 'Res. Type:', 'FolioVAT ID', 'Action', 'Status', 'From date', 'To date']
+BUTTONS: ['Search', 'New Invoice', 'Select All', 'Unselect', 'E Invoice', 'View Log', 'Close', 'Clear']
+LINKS: ['Upload and Publish Inv', 'Issue Invoice', 'Upload Inv', 'Publish Inv']
+FIELDS: [{'id': 'propertyId'}, {'id': 'nameInput', 'type': 'text'}, {'id': 'confInput', 'type': 'text'}, {'id': 'folioInput', 'type': 'text'}, {'id': 'serialInput', 'type': 'text'}, {'id': 'invoiceInput', 'type': 'text'}, {'type': 'text', 'placeholder': 'dd/mm/yyyy'}, {'type': 'text', 'placeholder': 'dd/mm/yyyy'}, {'id': 'printInput'}, {'id': 'resTypeInput'}, {'id': 'logFolioVatId'}, {'id': 'logType'}, {'id': 'logStatus'}, {'type': 'text', 'placeholder': 'dd/mm/yyyy'}, {'type': 'text', 'placeholder': 'dd/mm/yyyy'}]
+URLS: ['/EInvoiceInvoice/InvoiceData', '/EInvoiceInvoice/ProviderActions', '/EInvoiceInvoice/AllowedProperties', '/EInvoiceInvoice/ExecuteBatch', '/EInvoiceInvoice/LogData', '/EInvoiceInvoice/LogDetail', '/NewInvoice/Context', '/NewInvoice/NewInvoice?propertyId=']
+RULES:
+290 if (fromDate > toDate) return notify("From Date cannot be greater than To Date.", "warning");
+292 $("#btnSearch").prop("disabled", true).text("Loading...");
+303 notify(errMsg(xhr, "Cannot load PMS invoices."), "error", 3500);
+339 }).fail(function () { notify("Cannot load property list", "error"); });
+353 $("#btnEInvoice").prop("disabled", true);
+369 } else if (confirm(text)) run();
+417 }).fail(function (xhr) { detail.text(xhr.status === 403 ? "You do not have permission to view request / response." : errMsg(xhr, "Cannot load detail.")); });
+469 .fail(xhr => notify((xhr.responseJSON && xhr.responseJSON.message) || "Cannot open New Invoice", "error"));
+
+WebApp/Views/EInvoice/InvoicePreview.cshtml
+TITLES: ['Invoice Request Preview']
+LABELS: ['Property', 'Operation', 'FolioVATID']
+BUTTONS: ['Preview', 'Close']
+LINKS: []
+FIELDS: [{'id': 'eiv_property'}, {'id': 'eiv_operation'}, {'id': 'eiv_folio', 'type': 'number', 'min': '1'}]
+URLS: ['/EInvoiceProperty/PropertyData', '/EInvoiceProvider/OperationData', '/EInvoiceInvoice/PreviewRequest']
+RULES:
+38 showToast("Error", m, false);
+87 return showToast("Warning", "Please select Property, Operation and enter FolioVATID.", false);
+93 if (!res.success) showToast("Error", res.message, false);
+
+WebApp/Views/EInvoice/NewInvoice.cshtml
+TITLES: ['New Summary Invoice - @propertyName', 'Create Invoice - Folio details - @propertyName', 'Billing - Folio Transactions - @propertyName']
+LABELS: ['Folio No.', 'Room No.', 'Conf. No.', 'From', 'To', 'Invoice date', 'Currency', 'Form No.', 'Comment', 'Invoice serial', 'Invoice No.', 'Exchange rate', 'Payment type', 'All transactions', 'Group by Type', 'Group by Folio', 'All Folio in 1 Invoice group by Type']
+BUTTONS: ['Search', 'Create invoice', 'Billing', 'Select', 'Unselect', 'Close', 'Save', 'Refresh']
+LINKS: []
+FIELDS: [{'id': 'nvi_folioNo', 'type': 'text'}, {'id': 'nvi_roomNo', 'type': 'text'}, {'id': 'nvi_confNo', 'type': 'text'}, {'type': 'text', 'placeholder': 'dd/mm/yyyy'}, {'type': 'text', 'placeholder': 'dd/mm/yyyy'}, {'type': 'text', 'placeholder': 'dd/mm/yyyy'}, {'id': 'nvc_currency', 'type': 'text', 'value': 'VND'}, {'id': 'nvc_formNo', 'type': 'text'}, {'id': 'nvc_comment', 'type': 'text'}, {'id': 'nvc_serial', 'type': 'text'}, {'id': 'nvc_invoiceNo', 'type': 'text'}, {'id': 'nvc_exchange', 'type': 'text', 'value': '0'}, {'id': 'nvc_paymentType', 'type': 'text'}, {'name': 'nvc_groupType', 'type': 'radio', 'value': '0'}, {'name': 'nvc_groupType', 'type': 'radio', 'value': '3'}, {'name': 'nvc_groupType', 'type': 'radio', 'value': '2'}, {'name': 'nvc_groupType', 'type': 'radio', 'value': '1'}]
+URLS: ['/NewInvoice/SearchFolios', '/NewInvoice/FolioDetails', '/NewInvoice/CreateInvoice', '/NewInvoice/FolioTransactions']
+RULES:
+233 showToast("Error", msg, false);
+284 if (!folios.length) { showToast("Warning", "Please select one folio", false); return; }
+324 showToast("Error", msg, false);
+389 if (!formNo) { showToast("Warning", "Form No. cannot be blank", false); $("#nvc_formNo").focus(); return; }
+390 if (!serial) { showToast("Warning", "Invoice serial cannot be blank", false); $("#nvc_serial").focus(); return; }
+391 if (isNaN(startNo) || startNo < 1) { showToast("Warning", "Invoice No. cannot be blank or zero", false); $("#nvc_invoiceNo").focus(); return; }
+394 if (!this.selectedFolios.length || !detailCount) { showToast("Warning", "No invoice details found", false); return; }
+414 const $btn = $("#nvc_btnSave").prop("disabled", true);
+424 showToast("Success", res.message || "Completed", true);
+431 showToast("Error", ((res && res.message) || "Save failed") + "\n" + ((res && res.errors) || []).join("\n"), false);
+440 if (confirm("The invoice no(s): [" + list + "] already exist in system.\nDo you want to create with new invoice numbers anyway?")) {
+445 showToast("Error", (j && j.message) || xhr.statusText || "Save failed", false);
+453 if (!folios.length) { showToast("Warning", "Please select one folio", false); return; }
+454 if (folios.length > 1) { showToast("Warning", "Please select only one folio to view billing details", false); return; }
+479 showToast("Error", msg, false);
+
+WebApp/Views/EInvoice/PropertyEinvoice.cshtml
+TITLES: ['Property E-Invoice']
+LABELS: ['Code *', 'Name *', 'Source Type', 'Tax Code', 'Description', 'Inactive', 'Database IP *', 'Database Name *', 'Database User *', 'Database Password *', 'Invoice Search SP *', 'Invoice Detail SP', 'Provider *', "' + esc(f.DisplayName) + (f.IsRequired ? ' * ' : '') + '"]
+BUTTONS: ['Refresh', 'New', 'Edit', 'Delete', 'Test Connection', 'Encrypt Secrets', 'Save', 'Close']
+LINKS: []
+FIELDS: [{'name': 'code', 'type': 'text', 'maxlength': '50'}, {'name': 'name', 'type': 'text', 'maxlength': '100'}, {'name': 'sourceType'}, {'name': 'taxCode', 'type': 'text', 'maxlength': '50'}, {'name': 'description', 'type': 'text', 'maxlength': '100'}, {'name': 'inactive', 'type': 'checkbox'}, {'name': 'databaseIP', 'type': 'text', 'maxlength': '50'}, {'name': 'databaseName', 'type': 'text', 'maxlength': '50'}, {'name': 'databaseUser', 'type': 'text', 'maxlength': '50'}, {'name': 'databasePassword', 'type': 'password', 'maxlength': '100'}, {'name': 'invoiceSearchSP', 'type': 'text', 'maxlength': '200'}, {'name': 'invoiceDetailSP', 'type': 'text', 'maxlength': '200'}, {'id': 'epr_provider', 'name': 'providerID'}, {}, {'type': 'checkbox'}, {'placeholder': ''}, {'type': 'password', 'placeholder': ''}, {'type': 'number', 'value': '', 'placeholder': ''}, {'type': 'date', 'value': ''}, {'type': 'text', 'value': '', 'placeholder': ''}]
+URLS: ['/EInvoiceProvider/ProviderData', '/EInvoiceProperty/PropertyData', '/EInvoiceProperty/ProviderConfigData', '/EInvoiceProperty/PropertySave', '/EInvoiceProperty/PropertyDelete', '/EInvoiceProperty/PropertyEncryptSecrets', '/EInvoiceProperty/PropertyTest']
+RULES:
+58 <input type="text" name="code" class="form-control form-control-sm" maxlength="50" /><div class="invalid-feedback"></div></div>
+60 <input type="text" name="name" class="form-control form-control-sm" maxlength="100" /><div class="invalid-feedback"></div></div>
+62 <select name="sourceType" class="form-select form-select-sm"><option value="PMS">PMS</option></select><div class="invalid-feedback"></div></div>
+64 <input type="text" name="taxCode" class="form-control form-control-sm" maxlength="50" /><div class="invalid-feedback"></div></div>
+66 <input type="text" name="description" class="form-control form-control-sm" maxlength="100" /><div class="invalid-feedback"></div></div>
+71 <input type="text" name="databaseIP" class="form-control form-control-sm" maxlength="50" /><div class="invalid-feedback"></div></div>
+73 <input type="text" name="databaseName" class="form-control form-control-sm" maxlength="50" /><div class="invalid-feedback"></div></div>
+75 <input type="text" name="databaseUser" class="form-control form-control-sm" maxlength="50" autocomplete="off" /><div class="invalid-feedback"></div></div>
+77 <input type="password" name="databasePassword" class="form-control form-control-sm" maxlength="100" autocomplete="new-password" /><div class="invalid-feedback"></div></div>
+79 <input type="text" name="invoiceSearchSP" class="form-control form-control-sm" maxlength="200" /><div class="invalid-feedback"></div></div>
+81 <input type="text" name="invoiceDetailSP" class="form-control form-control-sm" maxlength="200" /><div class="invalid-feedback"></div></div>
+90 <select name="providerID" id="epr_provider" class="form-select form-select-sm"></select><div class="invalid-feedback"></div></div>
+128 if (!selRow) return showToast("Warning", "Please select a property.", false);
+133 if (!selRow) return showToast("Warning", "Please select a property.", false);
+173 showToast("Error", m, false);
+231 applyValidationErrors([], f);
+324 ' data-encrypted="' + (f.IsEncrypted ? 1 : 0) + '" data-hassaved="' + (f.HasSavedValue ? 1 : 0) + '" data-required="' + (f.IsRequired ? 1 : 0) + '"';
+325 const label = '<label>' + esc(f.DisplayName) + (f.IsRequired ? ' <span class="text-danger">*</span>' : '') + '</label>';
+356 return $('<div>').html(label + input + '<div class="invalid-feedback"></div>' + hint).contents();
+397 $("#epr_fields [data-required='1']").each(function () {
+402 errs.push({ field: this.name, message: ($el.closest(".epr-field").find("label").first().text().replace("*", "").trim()) + " is required." });
+405 applyValidationErrors(errs, "#epr_form");
+406 return showToast("Error", errs[0].message, false);
+415 applyValidationErrors(res.errors || [], "#epr_form");
+416 showToast("Error", (res.errors && res.errors.length ? res.errors[0].message : res.message) || "Save failed.", false);
+422 if (!selRow) return showToast("Warning", "Please select a property.", false);
+427 if (res.success) { showToast("Success", res.message, true); loadProperties(0); }
+428 else showToast("Error", res.message || "Delete failed.", false);
+438 } else if (confirm("Are you sure you want to delete this property?")) run();
+444 .done(function (res) { showToast(res.success ? "Success" : "Error", res.message, !!res.success); })
+455 } else if (confirm("Encrypt all stored passwords and secrets?")) run();
+462 if (res.success && !warn) showToast("Success", res.message, true);
+463 else if (res.success) showToast("Warning", res.message, false);
+464 else showToast("Error", res.message, false);
+
+WebApp/Views/EInvoice/ProviderManagement.cshtml
+TITLES: ['API Management', 'API Parameter Mapping', 'Provider', 'Provider Field', 'Field Option', 'Operation', 'Mapping']
+LABELS: ['Code *', 'Name *', 'Description', 'Logo Path', 'Inactive', 'Field Code *', 'Display Name *', 'Group Name', 'Display Order', 'Column Width', 'Data Type *', 'Control Type *', 'Default Value', 'Placeholder', 'Max Length', 'Regex Pattern', 'Visible When Field', 'Operator', 'Value', 'Required', 'Encrypted', 'Read Only', 'Value *', 'Display Text *', 'Order', 'Default', 'Operation Code *', 'Operation Name *', 'Business Action', 'HTTP Method', 'Body Type', 'Endpoint Path *', 'Content Type', 'Timeout (s)', 'Success Codes', 'Authentication Required', 'Authentication Operation', 'External Method', 'Action Code (SOAP)', 'Location *', 'Target Path *', 'Source Type *', 'Source Value', 'Data Type', 'Format String', 'Prefix', 'Suffix', 'Omit When Null', 'Source Type', 'Expected']
+BUTTONS: ['New', 'Refresh', 'New Field', 'Thêm API', 'New Mapping', 'Save', 'Close']
+LINKS: []
+FIELDS: [{'id': 'eop_mapLocFilter'}, {'name': 'code', 'type': 'text', 'maxlength': '50'}, {'name': 'name', 'type': 'text', 'maxlength': '150'}, {'name': 'description', 'maxlength': '500'}, {'name': 'logoPath', 'type': 'text', 'maxlength': '500'}, {'name': 'inactive', 'type': 'checkbox'}, {'name': 'fieldCode', 'type': 'text', 'maxlength': '100'}, {'name': 'displayName', 'type': 'text', 'maxlength': '200'}, {'name': 'groupName', 'type': 'text', 'maxlength': '150', 'placeholder': 'CONNECTION / AUTHENTICATION / INVOICE'}, {'name': 'displayOrder', 'type': 'number', 'value': '0'}, {'name': 'columnWidth'}, {'name': 'dataType'}, {'name': 'controlType'}, {'name': 'defaultValue', 'type': 'text'}, {'name': 'placeholder', 'type': 'text', 'maxlength': '300'}, {'name': 'maxLength', 'type': 'number', 'min': '1'}, {'name': 'regexPattern', 'type': 'text', 'maxlength': '500'}, {'name': 'description', 'maxlength': '500'}, {'name': 'visibleWhenFieldCode', 'type': 'text', 'maxlength': '100'}, {'name': 'visibleWhenOperator'}, {'name': 'visibleWhenValue', 'type': 'text', 'maxlength': '200'}, {'name': 'isRequired', 'type': 'checkbox'}, {'name': 'isEncrypted', 'type': 'checkbox'}, {'name': 'isReadOnly', 'type': 'checkbox'}, {'name': 'inactive', 'type': 'checkbox'}, {'name': 'optionValue', 'type': 'text', 'maxlength': '150'}, {'name': 'optionText', 'type': 'text', 'maxlength': '250'}, {'name': 'displayOrder', 'type': 'number', 'value': '0'}, {'name': 'isDefault', 'type': 'checkbox'}, {'name': 'inactive', 'type': 'checkbox'}, {'name': 'operationCode', 'type': 'text', 'maxlength': '50'}, {'name': 'operationName', 'type': 'text', 'maxlength': '150'}, {'name': 'businessActionCode', 'type': 'text', 'maxlength': '50'}, {'name': 'httpMethod'}, {'name': 'bodyType'}, {'name': 'endpointPath', 'type': 'text', 'maxlength': '500', 'placeholder': '/auth/login'}, {'name': 'contentType', 'type': 'text', 'value': 'application/json', 'maxlength': '100'}, {'name': 'timeoutSeconds', 'type': 'number', 'value': '60', 'min': '1', 'max': '600'}, {'name': 'successStatusCodes', 'type': 'text', 'maxlength': '100', 'placeholder': '200,201'}, {'name': 'isAuthenticationRequired', 'type': 'checkbox'}, {'name': 'authenticationOperationID'}, {'name': 'externalMethodCode', 'type': 'text', 'maxlength': '50'}, {'name': 'actionCode', 'type': 'text', 'maxlength': '50'}, {'name': 'displayOrder', 'type': 'number', 'value': '0'}, {'name': 'description', 'maxlength': '500'}, {'name': 'inactive', 'type': 'checkbox'}, {'name': 'mappingLocation'}, {'name': 'targetPath', 'type': 'text', 'maxlength': '500'}, {'name': 'sourceType'}, {'name': 'sourceValue'}, {'name': 'dataType'}, {'name': 'defaultValue', 'type': 'text'}, {'name': 'formatString', 'type': 'text', 'maxlength': '100'}, {'name': 'prefixValue', 'type': 'text', 'maxlength': '200'}, {'name': 'suffixValue', 'type': 'text', 'maxlength': '200'}, {'name': 'displayOrder', 'type': 'number', 'value': '0', 'min': '0'}, {'name': 'isRequired', 'type': 'checkbox'}, {'name': 'omitWhenNull', 'type': 'checkbox'}, {'name': 'inactive', 'type': 'checkbox'}, {'name': 'conditionSourceType'}, {'name': 'conditionSourceValue', 'type': 'text', 'maxlength': '500'}, {'name': 'conditionOperator'}, {'name': 'conditionExpectedValue', 'type': 'text', 'maxlength': '500'}]
+URLS: ['/EInvoiceProvider/ProviderData', '/EInvoiceProvider/FieldData', '/EInvoiceProvider/OptionData', '/EInvoiceProvider/ProviderSave', '/EInvoiceProvider/FieldSave', '/EInvoiceProvider/OptionSave', '/EInvoiceProvider/OperationData', '/EInvoiceProvider/MappingData', '/EInvoiceProvider/OperationSave', '/EInvoiceProvider/MappingSave']
+RULES:
+159 <div class="col-md-9"><input type="text" name="code" class="form-control form-control-sm" maxlength="50" /><div class="invalid-feedback"></div></div>
+163 <div class="col-md-9"><input type="text" name="name" class="form-control form-control-sm" maxlength="150" /><div class="invalid-feedback"></div></div>
+167 <div class="col-md-9"><textarea name="description" class="form-control form-control-sm" rows="3" maxlength="500"></textarea><div class="invalid-feedback"></div></div>
+171 <div class="col-md-9"><input type="text" name="logoPath" class="form-control form-control-sm" maxlength="500" /><div class="invalid-feedback"></div></div>
+200 <div class="col-md-8"><input type="text" name="fieldCode" class="form-control form-control-sm" maxlength="100" /><div class="invalid-feedback"></div></div>
+204 <div class="col-md-8"><input type="text" name="displayName" class="form-control form-control-sm" maxlength="200" /><div class="invalid-feedback"></div></div>
+209 <div class="col-md-8"><input type="text" name="groupName" class="form-control form-control-sm" maxlength="150" placeholder="CONNECTION / AUTHENTICATION / INVOICE" /><div class="invalid-feedback"></div></div>
+213 <div class="col-md-6"><input type="number" name="displayOrder" class="form-control form-control-sm" value="0" /><div class="invalid-feedback"></div></div>
+217 <div class="col-md-6"><select name="columnWidth" class="form-select form-select-sm"><option value="4">4</option><option value="6" selected>6</option><option value="12">12</option></select><div class="invalid-feedback"></div></div>
+224 </select><div class="invalid-feedback"></div></div>
+230 </select><div class="invalid-feedback"></div></div>
+235 <div class="col-md-8"><input type="text" name="defaultValue" class="form-control form-control-sm" /><div class="invalid-feedback"></div></div>
+239 <div class="col-md-8"><input type="text" name="placeholder" class="form-control form-control-sm" maxlength="300" /><div class="invalid-feedback"></div></div>
+244 <div class="col-md-8"><input type="number" name="maxLength" class="form-control form-control-sm" min="1" /><div class="invalid-feedback"></div></div>
+248 <div class="col-md-8"><input type="text" name="regexPattern" class="form-control form-control-sm" maxlength="500" /><div class="invalid-feedback"></div></div>
+253 <div class="col-md-10"><textarea name="description" class="form-control form-control-sm" rows="2" maxlength="500"></textarea><div class="invalid-feedback"></div></div>
+271 <label class="mb-0"><input type="checkbox" name="isRequired" /> Required</label>
+276 <div class="col-md-10 offset-md-2"><div class="text-danger small invalid-feedback d-block" data-for="isEncrypted"></div></div>
+301 <div class="col-md-8"><input type="text" name="optionValue" class="form-control form-control-sm" maxlength="150" /><div class="invalid-feedback"></div></div>
+305 <div class="col-md-8"><input type="text" name="optionText" class="form-control form-control-sm" maxlength="250" /><div class="invalid-feedback"></div></div>
+339 <div class="col-md-8"><input type="text" name="operationCode" class="form-control form-control-sm" maxlength="50" /><div class="invalid-feedback"></div></div>
+343 <div class="col-md-8"><input type="text" name="operationName" class="form-control form-control-sm" maxlength="150" /><div class="invalid-feedback"></div></div>
+356 <div class="invalid-feedback"></div>
+361 <div class="col-md-6"><select name="httpMethod" class="form-select form-select-sm"><option>POST</option><option>GET</option><option>PUT</option><option>PATCH</option><option>DELETE</option><option>HEAD</option></select><div class="invalid-feedback"></div></div>
+365 <div class="col-md-6"><select name="bodyType" class="form-select form-select-sm"><option>JSON</option><option>FORM_URLENCODED</option><option>MULTIPART_FORM_DATA</option><option>SOAP11</option><option>SOAP12</option><option>NONE</option></select><div class="invalid-feedback"></div></div>
+370 <div class="col-md-10"><input type="text" name="endpointPath" class="form-control form-control-sm" maxlength="500" placeholder="/auth/login" /><div class="invalid-feedback"></div></div>
+378 <div class="invalid-feedback"></div>
+383 <div class="col-md-6"><input type="number" name="timeoutSeconds" class="form-control form-control-sm" value="60" min="1" max="600" /><div class="invalid-feedback"></div></div>
+387 <div class="col-md-6"><input type="text" name="successStatusCodes" class="form-control form-control-sm" maxlength="100" placeholder="200,201" /><div class="invalid-feedback"></div></div>
+391 <label class="col-md-4 col-form-label col-form-label-sm text-md-end">Authentication Required</label>
+392 <div class="col-md-8"><input type="checkbox" name="isAuthenticationRequired" /></div>
+396 <div class="col-md-8"><select name="authenticationOperationID" data-int="1" class="form-select form-select-sm"></select><div class="invalid-feedback"></div></div>
+401 <div class="col-md-6"><input type="text" name="externalMethodCode" class="form-control form-control-sm" maxlength="50" /><div class="invalid-feedback"></div></div>
+405 <div class="col-md-6"><input type="text" name="actionCode" class="form-control form-control-sm" maxlength="50" /><div class="invalid-feedback"></div></div>
+414 <div class="col-md-10"><textarea name="description" class="form-control form-control-sm" rows="2" maxlength="500"></textarea><div class="invalid-feedback"></div></div>
+442 <div class="col-md-7"><select name="mappingLocation" class="form-select form-select-sm"><option>BODY</option><option>HEADER</option><option>QUERY</option><option>PATH</option><option>FORM</option><option>RESPONSE</option></select><div class="invalid-feedback"></div></div>
+446 <div class="col-md-10"><input type="text" name="targetPath" class="form-control form-control-sm" maxlength="500" /><div class="invalid-feedback"></div></div>
+454 </select><div class="invalid-feedback"></div></div>
+458 <div class="col-md-10"><textarea name="sourceValue" class="form-control form-control-sm" rows="3"></textarea><div class="invalid-feedback"></div></div>
+466 </select><div class="invalid-feedback"></div></div>
+470 <div class="col-md-10"><input type="text" name="defaultValue" class="form-control form-control-sm" /><div class="invalid-feedback"></div></div>
+475 <div class="col-md-7"><input type="text" name="formatString" class="form-control form-control-sm" maxlength="100" /><div class="invalid-feedback"></div></div>
+479 <div class="col-md-7"><input type="text" name="prefixValue" class="form-control form-control-sm" maxlength="200" /><div class="invalid-feedback"></div></div>
+483 <div class="col-md-7"><input type="text" name="suffixValue" class="form-control form-control-sm" maxlength="200" /><div class="invalid-feedback"></div></div>
+488 <div class="col-md-7"><input type="number" name="displayOrder" class="form-control form-control-sm" value="0" min="0" /><div class="invalid-feedback"></div></div>
+491 <label class="mb-0"><input type="checkbox" name="isRequired" /> Required</label>
+501 </select><div class="invalid-feedback"></div></div>
+505 <div class="col-md-7"><input type="text" name="conditionSourceValue" class="form-control form-control-sm" maxlength="500" /><div class="invalid-feedback"></div></div>
+512 </select><div class="invalid-feedback"></div></div>
+516 <div class="col-md-7"><input type="text" name="conditionExpectedValue" class="form-control form-control-sm" maxlength="500" /><div class="invalid-feedback"></div></div>
+563 if (!selProvider) return showToast("Warning", "Please select a provider first.", false);
+570 if (!selField) return showToast("Warning", "Please select a field first.", false);
+592 showToast("Error", m, false);
+667 flagCol("IsRequired", "Required", 70),
+707 applyValidationErrors([], formSel);
+739 applyValidationErrors(res.errors || [], formSel);
+740 showToast("Error", (res.errors && res.errors.length ? res.errors[0].message : res.message) || "Save failed.", false);
+826 if (!providerId) return showToast("Warning", "Please select a provider.", false);
+832 if (!selOp) return showToast("Warning", "Please select an operation first.", false);
+851 showToast("Error", m, false);
+945 flagCol("IsRequired", "Req.", 50),
+957 applyValidationErrors([], formSel);
+986 applyValidationErrors(res.errors || [], formSel);
+987 showToast("Error", (res.errors && res.errors.length ? res.errors[0].message : res.message) || "Save failed.", false);
+999 fillForm("#eop_opForm", row, { id: 0, httpMethod: "POST", bodyType: "JSON", contentType: "application/json", timeoutSeconds: 60, displayOrder: 0, isAuthenticationRequired: true });
