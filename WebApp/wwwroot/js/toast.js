@@ -38,6 +38,14 @@ const ToastUI = (function () {
                 pointer-events: auto;
             }
 
+            .pmsh-msg-center.pmsh-msg-centered {
+                top: 50%;
+                right: auto;
+                left: 50%;
+                transform: translate(-50%, -50%);
+                align-items: center;
+            }
+
             .minimal-toast {
                 background: #ffffff !important;
                 border-radius: 8px;
@@ -122,13 +130,19 @@ const ToastUI = (function () {
         // Yêu cầu bị chặn do đang chạy Night Audit: chỉ giữ cảnh báo vàng, bỏ thông báo lỗi đỏ của màn gọi
         if (Date.now() - (window.pmshNightAuditBlockedAt || 0) < 1500 && !/^warning$/i.test(rawTitle)) return;
 
-        if ($('.pmsh-msg-center').length === 0) {
-            $('body').append('<div class="pmsh-msg-center"></div>');
+        const centered = settings.position === "center";
+        let $container = centered
+            ? $('.pmsh-msg-center.pmsh-msg-centered')
+            : $('.pmsh-msg-center:not(.pmsh-msg-centered)');
+        if ($container.length === 0) {
+            $container = $('<div class="pmsh-msg-center"></div>')
+                .toggleClass('pmsh-msg-centered', centered)
+                .appendTo('body');
         }
 
         // --- BỔ SUNG: KIỂM TRA TRÙNG LẶP (ANTI-SPAM) ---
         let isDuplicate = false;
-        $('.minimal-toast').each(function () {
+        $container.find('.minimal-toast').each(function () {
             const $existingToast = $(this);
             // Kiểm tra nếu nội dung thông báo giống hệt cái đang hiển thị
             if ($existingToast.find('.toast-body').text() === message) {
@@ -162,8 +176,7 @@ const ToastUI = (function () {
             </div>
         `;
 
-        $('.pmsh-msg-center').append(toastHtml);
-        const $toastEl = $('#' + toastId);
+        const $toastEl = $(toastHtml).appendTo($container);
         const bsToast = new bootstrap.Toast($toastEl[0], { autohide: false });
 
         const $progress = $toastEl.find('.toast-progress-value');
@@ -210,8 +223,8 @@ const ToastUI = (function () {
 /**
  * Hàm gọi thông báo toàn cục
  */
-function showToast(title, message, isSuccess) {
-    ToastUI.show(title, message, isSuccess);
+function showToast(title, message, isSuccess, options) {
+    ToastUI.show(title, message, isSuccess, options);
 }
 
 // CÃ¡c mÃ n gá»i DevExpress.ui.notify (thanh mÃ u á»Ÿ giá»¯a phÃ­a dÆ°á»›i) dÃ¹ng chung thÃ´ng bÃ¡o chuáº©n á»Ÿ gÃ³c trÃªn bÃªn pháº£i.

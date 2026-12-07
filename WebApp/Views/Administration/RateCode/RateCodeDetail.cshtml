@@ -1804,12 +1804,46 @@
             });
         }
 
-        function exportExcel() {
-            if (!selectedGroupedRow?.id) {
-                showToast("Warning", "Please select a row in 'Rate Details Grouped' to export.", false);
+        async function exportExcel() {
+            const rows = gridGrouped?.option("dataSource");
+            if (!rows?.length) {
+                showToast("Warning", "There are no rate details to export for the selected Rate Code.", false);
                 return;
             }
-            showToast("Info", "Excel export is not yet implemented.", false);
+
+            const button = $(sel.btnExportExcel);
+            if (button.prop("disabled")) return;
+            button.prop("disabled", true);
+            try {
+                const workbook = new ExcelJS.Workbook();
+                const worksheet = workbook.addWorksheet("Rate Details Grouped");
+                worksheet.columns = [
+                    { header: "Code", key: "code", width: 17 },
+                    { header: "Room Type", key: "roomType", width: 14 },
+                    { header: "Transaction", key: "transaction", width: 14 },
+                    { header: "Package", key: "package", width: 16 },
+                    { header: "Begin Date", key: "beginDate", width: 14, style: { numFmt: "dd/mm/yyyy" } },
+                    { header: "End Date", key: "endDate", width: 14, style: { numFmt: "dd/mm/yyyy" } },
+                    { header: "Curr.", key: "curr", width: 9 },
+                    { header: "Min LOS", key: "minLOS", width: 10 },
+                    { header: "Max LOS", key: "maxLOS", width: 10 },
+                    { header: "Min No. of Rm.", key: "minNoOfRoom", width: 17 },
+                    { header: "Max No. of Rm.", key: "maxNoOfRoom", width: 17 }
+                ];
+                worksheet.getRow(1).font = { bold: true };
+                worksheet.addRows(rows.map(row => ({
+                    ...row,
+                    beginDate: row.beginDate ? new Date(row.beginDate.slice(0, 10) + "T00:00:00Z") : null,
+                    endDate: row.endDate ? new Date(row.endDate.slice(0, 10) + "T00:00:00Z") : null
+                })));
+                const buffer = await workbook.xlsx.writeBuffer();
+                saveAs(new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), "Rate Code Detail.xlsx");
+            } catch (err) {
+                console.error(err);
+                showToast("Error", "Unable to export Rate Code Detail to Excel.", false);
+            } finally {
+                button.prop("disabled", false);
+            }
         }
 
         return { init, open };
