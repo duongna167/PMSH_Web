@@ -6,30 +6,29 @@
 <style>
     .filter_wrapper { padding: 18px 0px 0px 14px !important; border-radius: 8px; }
     .gridContainer { margin: 0px 8px; }
-    .sticky-header label, .sticky-header .form-control-sm { font-size: 14px; line-height: 1.2; }
-    .sticky-header .form-control-sm { padding: 2px 8px; height: 28px; }
-    .sticky-header label { margin-bottom: 0; white-space: nowrap; }
-    .nrp-grid {
+    #reportContainer .sticky-header > .gih-filter-grid {
         display: grid;
-        grid-template-columns: max-content max-content 160px;
-        column-gap: 6px;
-        row-gap: 8px;
+        grid-template-columns: max-content max-content minmax(0, 160px);
+        gap: 8px 16px;
         align-items: center;
-        width: max-content;
-        max-width: 100%;
+        padding: 8px;
+        border: 1px solid #ced4da;
+        border-radius: 6px;
     }
-    .nrp-grid > label { margin: 0; white-space: nowrap; }
-    .nrp-grid select { width: 160px; min-width: 128px; max-width: 220px; }
-    .nrp-check {
-        display: grid;
-        grid-template-columns: max-content max-content max-content;
-        column-gap: 16px;
-        align-items: center;
-        width: max-content;
-        margin-top: 8px;
+
+    .gih-filter-section { grid-column: 1; }
+    .gih-filter-option { grid-column: 2; }
+    .gih-filter-extra { grid-column: 3; }
+
+    #reportContainer .gih-filter-grid .form-check,
+    #reportContainer .gih-filter-grid label {
+        margin: 0 !important;
     }
-    .nrp-check > .fw-bold { margin: 0; padding-right: 4px; }
-    .nrp-check .form-check { margin: 0 !important; display: flex; align-items: center; gap: 6px; }
+
+    #reportContainer .sticky-header .gih-filter-grid select {
+        width: 100%;
+        min-width: 0 !important;
+    }
 </style>
 <div class="text-center" id="reportTitle" style="font-size: 20px"></div>
 <div class="sticky-header bg-white p-2 shadow-sm z-3">
@@ -38,34 +37,41 @@
         <button id="btnExportExcel" class="mui-button mui-button-new" type="button">Excel</button>
         <button id="btnExportPdf" class="mui-button mui-button-new" type="button">PDF</button>
     </div>
-    <div class="mb-1" style="border: 1px solid #ced4da; border-radius: 6px; padding: 8px;">
-        <div class="nrp-check">
-            <label class="fw-bold">Filters</label>
-            <div class="form-check"><input class="form-check-input" type="checkbox" id="vipOnly" /><label class="form-check-label" for="vipOnly">VIP Only</label></div>
-            <select id="vipIds" class="form-control form-control-sm" style="width:160px;min-width:128px;max-width:220px;height:28px;">
-                <option value="">--All--</option>
-                @if (vipList != null) { foreach (var item in vipList) { <option value="@item.ID">@item.Code</option> } }
-            </select>
+    <div class="gih-filter-grid mb-1">
+        <span class="gih-filter-section fw-bold">Filters</span>
+        <div class="gih-filter-option form-check">
+            <input class="form-check-input" type="checkbox" id="vipOnly" />
+            <label class="form-check-label" for="vipOnly">VIP Only</label>
         </div>
-        <div class="nrp-check">
-            <label class="fw-bold">Include</label>
-            <div class="form-check"><input class="form-check-input" type="checkbox" id="showPackages" checked /><label class="form-check-label" for="showPackages">Packages</label></div>
-            <div class="form-check"><input class="form-check-input" type="checkbox" id="showNotes" checked /><label class="form-check-label" for="showNotes">Notes</label></div>
+        <select id="vipIds" class="gih-filter-extra form-control form-control-sm" aria-label="VIP codes">
+            <option value="">--All--</option>
+            @if (vipList != null) { foreach (var item in vipList) { <option value="@item.ID">@item.Code</option> } }
+        </select>
+
+        <span class="gih-filter-section fw-bold">Include</span>
+        <div class="gih-filter-option form-check">
+            <input class="form-check-input" type="checkbox" id="showPackages" checked />
+            <label class="form-check-label" for="showPackages">Packages</label>
         </div>
-        <div class="nrp-check">
-            <label class="fw-bold">Display</label>
-            <div class="form-check"><input class="form-check-input" type="checkbox" id="displayComment" /><label class="form-check-label" for="displayComment">Comments</label></div>
+        <div class="gih-filter-extra form-check">
+            <input class="form-check-input" type="checkbox" id="showNotes" checked />
+            <label class="form-check-label" for="showNotes">Notes</label>
         </div>
-        <div class="nrp-grid">
-            <label class="fw-bold">Sort</label>
-            <label>Order:</label>
-            <select id="sort" class="form-control form-control-sm">
-                <option value="Room No.">Room No.</option>
-                <option value="Name">Name</option>
-                <option value="Arr. Date">Arr. Date</option>
-                <option value="Group Code">Group Code</option>
-            </select>
+
+        <span class="gih-filter-section fw-bold">Display</span>
+        <div class="gih-filter-option form-check">
+            <input class="form-check-input" type="checkbox" id="displayComment" />
+            <label class="form-check-label" for="displayComment">Comments</label>
         </div>
+
+        <span class="gih-filter-section fw-bold">Sort</span>
+        <label class="gih-filter-option" for="sort">Order:</label>
+        <select id="sort" class="gih-filter-extra form-control form-control-sm">
+            <option value="Room No.">Room No.</option>
+            <option value="Name">Name</option>
+            <option value="Arr. Date">Arr. Date</option>
+            <option value="Group Code">Group Code</option>
+        </select>
     </div>
 </div>
 <div class="mui-card">
