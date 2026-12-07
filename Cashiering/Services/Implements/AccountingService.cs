@@ -220,34 +220,32 @@ namespace Cashiering.Services.Implements
 
         public ApiResponseAddError<ValidationErrorDto> SaveARAccount(SaveARAccountRequestDto dto)
         {
-            var errors = new List<ValidationErrorDto>();
-            ProcessTransactions pt = new ProcessTransactions();
-            DateTime businessDate = TextUtils.GetBussinessDateTime();
+            if (dto == null)
+                return new ApiResponseAddError<ValidationErrorDto> { Success = false, Message = "Invalid account data." };
+
+            dto.AccountNumber = (dto.AccountNumber ?? "").Trim();
+            var errors = ValidateARAccount(dto);
+            if (errors.Any()) return ValidationFail(errors);
+            var id = dto.Id.GetValueOrDefault();
+            ProcessTransactions? pt = null;
 
             try
             {
-                // 1. Validation logic
-                errors.AddRange(ValidateARAccount(dto));
-                if (errors.Any()) return ValidationFail(errors);
+                DateTime businessDate = TextUtils.GetBussinessDateTime();
 
                 // 2. Tìm Profile gốc (Bắt buộc phải có Profile mới tạo được AR)
                 ProfileModel profile = (ProfileModel)ProfileBO.Instance.FindByPrimaryKey(dto.Profile);
-                Console.WriteLine($"Profile: {dto.Profile}");
                 if (profile == null || profile.ID == 0)
                     return ValidationFailNotFound("Profile");
-
-                pt.OpenConnection();
-                pt.BeginTransaction();
 
                 ARAccountReceivableModel model;
 
                 // 3. Xử lý Update hoặc Insert
-                if (dto.Id > 0)
+                if (id > 0)
                 {
-                    model = (ARAccountReceivableModel)ARAccountReceivableBO.Instance.FindByPrimaryKey(dto.Id);
+                    model = (ARAccountReceivableModel)ARAccountReceivableBO.Instance.FindByPrimaryKey(id);
                     if (model == null || model.ID == 0)
                     {
-                        pt.RollBack();
                         return ValidationFailNotFound("AR Account Receivable");
                     }
                     model.UpdatedBy = dto.UserName;
@@ -267,23 +265,48 @@ namespace Cashiering.Services.Implements
                 // 4. Mapping dữ liệu từ DTO sang Model
                 MapToModel(model, dto, profile);
 
-                // 5. Lưu vào Database
-                if (dto.Id > 0)
-                    ARAccountReceivableBO.Instance.Update(model);
+                pt = new ProcessTransactions();
+                pt.OpenConnection();
+                pt.BeginTransaction();
+
+                // Hold the duplicate check and the write in the same transaction.
+                // Excluding this ID permits editing an account without changing its number.
+                const string duplicateSql = @"
+SELECT TOP (1) ID
+FROM dbo.ARAccountReceivable WITH (UPDLOCK, HOLDLOCK)
+WHERE LTRIM(RTRIM(AccountNo)) = @AccountNo AND ID <> @ID";
+                using (var duplicate = new Microsoft.Data.SqlClient.SqlCommand(duplicateSql, pt.Connection, pt.Transaction))
+                {
+                    duplicate.Parameters.Add("@AccountNo", SqlDbType.NVarChar, 150).Value = dto.AccountNumber;
+                    duplicate.Parameters.Add("@ID", SqlDbType.Int).Value = id;
+                    if (duplicate.ExecuteScalar() != null)
+                    {
+                        pt.RollBack();
+                        return new ApiResponseAddError<ValidationErrorDto>
+                        {
+                            Success = false,
+                            Message = "Account Number already exists.",
+                            Errors = [new ValidationErrorDto { Field = "accountNumberAdd", Message = "Account Number already exists." }]
+                        };
+                    }
+                }
+
+                if (id > 0)
+                    pt.Update(model);
                 else
-                    ARAccountReceivableBO.Instance.Insert(model);
+                    pt.Insert(model);
 
                 pt.CommitTransaction();
 
                 return new ApiResponseAddError<ValidationErrorDto>
                 {
                     Success = true,
-                    Message = dto.Id > 0 ? "AR Account updated successfully" : "AR Account created successfully"
+                    Message = id > 0 ? "AR Account updated successfully" : "AR Account created successfully"
                 };
             }
             catch (Exception ex)
             {
-                pt.RollBack();
+                if (pt?.Transaction?.Connection != null) pt.RollBack();
                 return new ApiResponseAddError<ValidationErrorDto>
                 {
                     Success = false,
@@ -293,7 +316,7 @@ namespace Cashiering.Services.Implements
             }
             finally
             {
-                pt.CloseConnection();
+                pt?.CloseConnection();
             }
         }
 
@@ -310,6 +333,11 @@ namespace Cashiering.Services.Implements
 
             if (string.IsNullOrWhiteSpace(dto.AccountNumber))
                 errors.Add(new ValidationErrorDto { Field = "accountNumberAdd", Message = "Account Number is required" });
+            else if (dto.AccountNumber.Length > 150)
+                errors.Add(new ValidationErrorDto { Field = "accountNumberAdd", Message = "Account Number must not exceed 150 characters" });
+
+            if (dto.Id < 0)
+                errors.Add(new ValidationErrorDto { Field = "id", Message = "Invalid account ID" });
 
             if (dto.AccountType <= 0)
                 errors.Add(new ValidationErrorDto { Field = "accountTypeAdd", Message = "Please select an Account Type" });

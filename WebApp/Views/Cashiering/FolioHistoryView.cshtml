@@ -67,7 +67,7 @@
 
                     </div>
 
-                    <!-- FILTER CONTENT (Win order: Folio/Room/Users -> Action Date -> Action) -->
+                    <!-- FILTER CONTENT: source/destination, Business Date, actions -->
                     <div class="fhv-filter">
 
                         <!-- Folio / Room / Users -->
@@ -97,8 +97,9 @@
                             </div>
                         </div>
 
-                        <!-- Action Date -->
+                        <!-- Business Date -->
                         <div class="fhv-box">
+                            <div class="small fw-bold mb-1">Business Date</div>
                             <div class="fhv-row">
                                 <label style="min-width:34px;">From</label>
                                 <div style="width:140px;" data-date-input data-format="DD/MM/YYYY" business-date data-name="fhv_fromDate">
@@ -346,10 +347,10 @@
                 const fmtD = v => v ? new Date(v).toLocaleDateString("en-GB") : "";
                 const fmtT = v => v ? new Date(v).toLocaleTimeString("en-GB") : "";
                 let html = "<html><head><title>Folio History</title><style>body{font-family:Arial;font-size:11px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #888;padding:2px 4px}th{background:#eee}h3{text-align:center}</style></head><body>";
-                html += "<h3>Folio History</h3><div>From " + esc($("#fhv_fromDate").val()) + " To " + esc($("#fhv_toDate").val()) + "</div>";
-                html += "<table><thead><tr><th>Property</th><th>Action</th><th>More Information</th><th>Date</th><th>Time</th><th>F_Room</th><th>F_Folio</th><th>F_Guest</th><th>T_Room</th><th>T_Folio</th><th>T_Guest</th><th>Amount</th><th>User</th><th>Machine</th></tr></thead><tbody>";
+                html += "<h3>Folio History</h3><div>Business Date: From " + esc($("#fhv_fromDate").val()) + " To " + esc($("#fhv_toDate").val()) + "</div>";
+                html += "<table><thead><tr><th>Property</th><th>Action</th><th>More Information</th><th>Business Date</th><th>Action Date</th><th>Time</th><th>F_Room</th><th>F_Folio</th><th>F_Guest</th><th>T_Room</th><th>T_Folio</th><th>T_Guest</th><th>Amount</th><th>User</th><th>Machine</th></tr></thead><tbody>";
                 rows.forEach(r => {
-                    html += "<tr><td>" + esc(r.property) + "</td><td>" + esc(r.actionText) + "</td><td>" + esc(r.moreInformation) + "</td><td>" + fmtD(r.actionDate) + "</td><td>" + fmtT(r.actionDate) + "</td><td>" + esc(r.fromRoom) + "</td><td>" + esc(r.fromFolioID) + "</td><td>" + esc(r.fromName) + "</td><td>" + esc(r.toRoom) + "</td><td>" + esc(r.toFolioID) + "</td><td>" + esc(r.toName) + "</td><td style='text-align:right'>" + (r.amountIncTax == null ? "" : Number(r.amountIncTax).toLocaleString("en-US", { minimumFractionDigits: 2 })) + "</td><td>" + esc(r.actionUser) + "</td><td>" + esc(r.machine) + "</td></tr>";
+                    html += "<tr><td>" + esc(r.property) + "</td><td>" + esc(r.actionText) + "</td><td>" + esc(r.moreInformation) + "</td><td>" + fmtD(r.transactionDate) + "</td><td>" + fmtD(r.actionDate) + "</td><td>" + fmtT(r.actionDate) + "</td><td>" + esc(r.fromRoom) + "</td><td>" + esc(r.fromFolioID) + "</td><td>" + esc(r.fromName) + "</td><td>" + esc(r.toRoom) + "</td><td>" + esc(r.toFolioID) + "</td><td>" + esc(r.toName) + "</td><td style='text-align:right'>" + (r.amountIncTax == null ? "" : Number(r.amountIncTax).toLocaleString("en-US", { minimumFractionDigits: 2 })) + "</td><td>" + esc(r.actionUser) + "</td><td>" + esc(r.machine) + "</td></tr>";
                 });
                 html += "</tbody></table></body></html>";
                 const w = window.open("", "_blank");
@@ -459,8 +460,9 @@
                     { dataField: "property", caption: "Property", width: "10%" },
                     { dataField: "actionText", caption: "Action", width: "20%" },
                     { dataField: "moreInformation", caption: "More Information ", width: "10%" },
+                    { dataField: "transactionDate", caption: "Business Date", dataType: "date", format: "dd/MM/yyyy", width: 115 },
                     {
-                        caption: "Date",
+                        caption: "Action Date",
                         width: "11%",
                         calculateCellValue: function (rowData) {
                             if (!rowData.actionDate) return "";
@@ -537,9 +539,9 @@
                 columns: [
                     { dataField: "actionText", caption: "Action" },
                     { dataField: "moreInformation", caption: "More Information" },
-                    { dataField: "transactionDate", caption: "Trans. Date", dataType: "date", format: "dd/MM/yyyy" },
+                    { dataField: "transactionDate", caption: "Business Date", dataType: "date", format: "dd/MM/yyyy" },
                     {
-                        caption: "Date",
+                        caption: "Action Date",
                         calculateCellValue: function (rowData) {
                             if (!rowData.actionDate) return "";
                             let d = new Date(rowData.actionDate);
@@ -605,7 +607,7 @@
                 let fromDateISO = $("#fhv_fromDate").val() || '';
                 let toDateISO = $("#fhv_toDate").val() || '';
                 let usersParam = "";
-                let selectedusers = $("#fhv_users").val();
+                let selectedusers = $("#fhv_users").val() || [];
 
                 // Nếu là load lần đầu (initial) và fromDate chưa có → bắt buộc chờ business date
                 if (isInitial && (!fromDateISO || !toDateISO)) {
@@ -620,7 +622,7 @@
                     return;
                 }
 
-                usersParam = selectedusers.map(r => r.replace("''")).join("','");
+                usersParam = selectedusers.join("','");
                 var actionType = $("#fhv_action input[type='checkbox']:checked")
                     .map(function () { return this.value; })
                     .get()
@@ -649,7 +651,7 @@
                         $("#fhv_loadingSpinnerRateCode").hide();
                     },
                     error: function (xhr, status, error) {
-                        alert("Không thể tải dữ liệu");
+                        showToast("Error", xhr.responseJSON?.message || "Unable to load Folio History.", false);
                         $("#fhv_loadingSpinnerRateCode").hide();
                     }
                 });

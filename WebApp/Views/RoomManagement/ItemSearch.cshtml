@@ -93,7 +93,7 @@
                                 <div class="row mb-3 align-items-center">
                                     <label class="col-12 col-md-4 fw-bold">Description</label>
                                     <div class="col-12 col-md-8">
-                                        <input type="text" id="ils_description" name="description" class="form-control form-control-sm" maxlength="200" />
+                                        <input type="text" id="ils_description" name="description" class="form-control form-control-sm" maxlength="@RoomManagement.Dto.ItemSaveRequest.DescriptionMaxLength" />
                                         <div class="invalid-feedback"></div>
                                     </div>
                                 </div>
@@ -118,14 +118,14 @@
                                 <div class="row mb-3 align-items-center">
                                     <label class="col-12 col-md-5 fw-bold">Quantity in Stock <span class="text-danger">*</span></label>
                                     <div class="col-12 col-md-7">
-                                        <input type="number" id="ils_quantityStock" name="quantityStock" class="form-control form-control-sm" min="0" step="1" />
+                                        <input type="number" id="ils_quantityStock" name="quantityStock" class="form-control form-control-sm" min="0" max="2147483647" step="1" />
                                         <div class="invalid-feedback"></div>
                                     </div>
                                 </div>
                                 <div class="row mb-3 align-items-center">
                                     <label class="col-12 col-md-5 fw-bold">Default Quantity</label>
                                     <div class="col-12 col-md-7">
-                                        <input type="number" id="ils_quantityDefault" name="quantityDefault" class="form-control form-control-sm" min="0" step="1" />
+                                        <input type="number" id="ils_quantityDefault" name="quantityDefault" class="form-control form-control-sm" min="0" max="2147483647" step="1" />
                                         <div class="invalid-feedback"></div>
                                     </div>
                                 </div>
@@ -381,18 +381,45 @@
 
         save: function (closeAfter) {
             const self = this;
-            const num = sel => { const v = $(sel).val(); return v === "" ? null : parseInt(v, 10); };
+            const errors = [];
+            const quantity = (selector, field, label, required) => {
+                const value = String($(selector).val() ?? "").trim();
+                const badInput = document.querySelector(selector)?.validity?.badInput;
+                if (!value && !badInput) {
+                    if (required) errors.push({ field, message: label + " must not be blank." });
+                    return required ? null : 0;
+                }
+                const number = Number(value);
+                if (badInput || !/^[0-9]+$/.test(value) || !Number.isInteger(number) || number > 2147483647) {
+                    errors.push({ field, message: label + " must be a non-negative whole number." });
+                    return null;
+                }
+                return number;
+            };
+            const quantityStock = quantity("#ils_quantityStock", "quantityStock", "Quantity in stock", true);
+            const quantityDefault = quantity("#ils_quantityDefault", "quantityDefault", "Default quantity", false);
+            const description = String($("#ils_description").val() ?? "");
+            const descriptionLimit = document.querySelector("#ils_description")?.maxLength ?? 0;
+            if (description.length > descriptionLimit) {
+                errors.push({ field: "description", message: `Description must be at most ${descriptionLimit} characters.` });
+            }
+            ValidationAdapter.clear("#ils_form");
+            if (errors.length) {
+                ValidationAdapter.apply(errors, "#ils_form");
+                showToast("Warning", errors[0].message, false);
+                return;
+            }
 
             const payload = {
                 id: parseInt($("#ils_id").val(), 10) || 0,
                 itemGroupID: parseInt($("#ils_formGroup").val(), 10) || 0,
                 code: $("#ils_code").val(),
                 name: $("#ils_name").val(),
-                description: $("#ils_description").val(),
+                description,
                 transactionCode: ($("#ils_transactionCode").val() || []).join(","),
                 departmentID: parseInt($("#ils_department").val(), 10) || 0,
-                quantityStock: num("#ils_quantityStock"),
-                quantityDefault: num("#ils_quantityDefault"),
+                quantityStock,
+                quantityDefault,
                 availableFrom: $("#ils_availableFrom").val(),
                 availableTo: $("#ils_availableTo").val(),
                 setupTime: $("#ils_setupTime").val(),

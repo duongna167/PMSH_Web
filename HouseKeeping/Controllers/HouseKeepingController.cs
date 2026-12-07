@@ -1858,21 +1858,25 @@ namespace HouseKeeping.Controllers
             }
         }
         [HttpPost]
-        public IActionResult UpdateAttendantPoint(string ID, DateTime? Date, int AttendantID, string loginName, string UserName, int Point = 0)
+        public IActionResult UpdateAttendantPoint(string ID, DateTime? Date, int AttendantID, int Point = 0)
         {
             try
             {
+                var loginName = HttpContext.Session.GetString("LoginName");
+                if (string.IsNullOrWhiteSpace(loginName))
+                    return Json(new { success = false, message = "Your session has expired. Please sign in again." });
                 if (AttendantID <= 0) return Json(new { success = false, message = "AttendantID is required." });
                 DateTime BusinessDate = TextUtils.GetBussinessDateTime();
+                var updatedAt = DateTime.Now;
                 hkpAttendantPointModel modelH = new hkpAttendantPointModel
                 {
                     AttendantDate = Date ?? BusinessDate,
                     AttendantID = AttendantID,
                     Points = Point,
                     CreatedBy = loginName,
-                    CreatedDate = DateTime.Now,
+                    CreatedDate = updatedAt,
                     UpdatedBy = loginName,
-                    UpdatedDate = DateTime.Now,
+                    UpdatedDate = updatedAt,
 
                 };
 
@@ -1886,7 +1890,8 @@ namespace HouseKeeping.Controllers
 
 
                     modelhkpAtten.AttendantDate = Date ?? BusinessDate;
-                    modelhkpAtten.UpdatedBy = UserName;
+                    modelhkpAtten.UpdatedBy = loginName;
+                    modelhkpAtten.UpdatedDate = updatedAt;
                     modelhkpAtten.Points = Point;
                     modelhkpAtten.AttendantID = AttendantID;
                     hkpAttendantPointBO.Instance.Update(modelhkpAtten);

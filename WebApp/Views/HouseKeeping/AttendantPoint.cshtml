@@ -403,14 +403,24 @@
                 return;
             }
 
-            $.post('/HouseKeeping/DeleteAttendantPoint',
-                { ID: selectedRowData.id },
-                function (res) {
-                    if (res.success) {
-                        showToast("Success", res.message, true);
-                        loadGridData();
-                    }
-                });
+            const id = selectedRowData.id;
+            const run = function () {
+                $.post('/HouseKeeping/DeleteAttendantPoint',
+                    { ID: id },
+                    function (res) {
+                        if (res.success) {
+                            showToast("Success", res.message, true);
+                            loadGridData();
+                        }
+                    });
+            };
+
+            if (window.Swal) {
+                Swal.fire({ title: "Are you sure you want to delete this attendant point?", icon: "question", showCancelButton: true, confirmButtonText: "Yes", cancelButtonText: "No" })
+                    .then(function (result) { if (result.isConfirmed) run(); });
+            } else if (confirm("Are you sure you want to delete this attendant point?")) {
+                run();
+            }
         }
 
         // closeAfter = true: nút OK (lưu rồi đóng); false: nút Save (lưu và ở lại form)
@@ -420,9 +430,7 @@
                 ID: $("#adp_txtid").val(),
                 Date: $("#adp_fromDatenew").val(),
                 AttendantID: $("#adp_attendantnew").val(),
-                UserName: $("#adp_username").val(),
                 Point: $("#adp_point").val(),
-                loginName: JSON.parse(localStorage.getItem("Loginname")),
             };
 
             $.post('/HouseKeeping/UpdateAttendantPoint',

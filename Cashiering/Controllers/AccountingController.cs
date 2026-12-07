@@ -115,10 +115,14 @@ namespace Cashiering.Controllers
         [HttpPost]
         public ActionResult AccountReceivableAdd(SaveARAccountRequestDto dto)
         {
+            if (dto == null)
+                return Json(new { Success = false, Message = "Invalid account data." });
+            if (ModelState.TryGetValue(nameof(dto.Id), out var idState) && idState.Errors.Count > 0)
+                return Json(new { Success = false, Message = "Invalid account ID." });
             // Gán UserName từ session hoặc context nếu DTO chưa có
             if (string.IsNullOrEmpty(dto.UserName))
             {
-                return Json(new { Success = true, Message = "Username not found." });
+                return Json(new { Success = false, Message = "Username not found." });
             }
 
             var result = _iAccountingService.SaveARAccount(dto);

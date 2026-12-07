@@ -755,7 +755,7 @@
                 scrolling: { useNative: true },
                 columns: [
                     {
-                        dataField: "currency", caption: "Currencies",
+                        dataField: "currency", caption: "Currencies", dataType: "string",
                         lookup: { dataSource: F.currencies, valueExpr: "id", displayExpr: "id" },
                         setCellValue: function (nd, v, cur) {
                             nd.currency = v;
@@ -780,6 +780,17 @@
                     { dataField: "exchangeRate", caption: "Exchange Rate", dataType: "number", format: "#,##0.####", allowEditing: false },
                     { dataField: "amountInVND", caption: "Amount In VND", dataType: "number", format: "#,##0.##", allowEditing: false }
                 ],
+                onEditorPreparing: function (e) {
+                    if (e.parentType !== "dataRow" || e.dataField !== "currency") return;
+                    e.editorName = "dxSelectBox";
+                    e.editorOptions = Object.assign({}, e.editorOptions, {
+                        dataSource: F.currencies,
+                        valueExpr: "id",
+                        displayExpr: "id",
+                        searchEnabled: true,
+                        acceptCustomValue: false
+                    });
+                },
                 onRowClick: function (e) { if (e.rowType === "data") F.focusRow = e.data; },
                 onRowUpdated: function () { updateTotal(); },
                 onContentReady: function () { updateTotal(); }
