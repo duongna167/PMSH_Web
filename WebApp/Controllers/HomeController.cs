@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using BaseBusiness.BO;
 using Microsoft.AspNetCore.Mvc;
 using WebApp.Models;
 
@@ -15,6 +16,7 @@ namespace WebApp.Controllers
 
         public IActionResult Index()
         {
+            ViewBag.CompanyName = ConfigSystemBO.GetCompanyName();
             return View();
         }
 

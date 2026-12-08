@@ -39,6 +39,12 @@ namespace BaseBusiness.BO
             string query = " Select Desciption From ConfigSystem Where KeyName = 'Msg'";
             return instance.GetFirst<string>(query);
         }
+
+        public static string GetCompanyName()
+        {
+            const string query = "SELECT TOP 1 KeyValue FROM ConfigSystem WHERE KeyName = 'NameCompany'";
+            return (instance.GetFirst<string>(query) ?? "").Trim();
+        }
         public int UpdateMsg(string desciption, int userUpdateId, SqlConnection conn = null, SqlTransaction tx = null)
         {
             const string sql = @"

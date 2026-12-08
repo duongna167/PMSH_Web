@@ -120,7 +120,8 @@ namespace User.Controllers
                         dataPermissions = payload.DataPermissions,
                         namelogin = payload.LoginName,
                         userID = payload.UserId,
-                        businessDate = payload.BusinessDate
+                        businessDate = payload.BusinessDate,
+                        companyName = payload.CompanyName
                     });
                 }
 
@@ -133,7 +134,8 @@ namespace User.Controllers
                     dataPermissions = payload.DataPermissions,
                     namelogin = payload.LoginName,
                     userID = payload.UserId,
-                    businessDate = payload.BusinessDate
+                    businessDate = payload.BusinessDate,
+                    companyName = payload.CompanyName
                 });
             }
             catch (Exception ex)
@@ -192,7 +194,8 @@ namespace User.Controllers
                     dataPermissions = payload.DataPermissions,
                     namelogin = payload.LoginName,
                     userID = payload.UserId,
-                    businessDate = payload.BusinessDate
+                    businessDate = payload.BusinessDate,
+                    companyName = payload.CompanyName
                 });
             }
             catch (Exception ex)
@@ -367,7 +370,8 @@ namespace User.Controllers
                 LoginName = loginName ?? user.LoginName,
                 UserId = user.ID,
                 Codes = codes,
-                BusinessDate = businessDates[0].BusinessDate.ToString("dd/MM/yyyy")
+                BusinessDate = businessDates[0].BusinessDate.ToString("dd/MM/yyyy"),
+                CompanyName = ConfigSystemBO.GetCompanyName()
             };
         }
 
@@ -406,6 +410,7 @@ namespace User.Controllers
             public int UserId { get; set; }
             public List<string> Codes { get; set; }
             public string BusinessDate { get; set; }
+            public string CompanyName { get; set; }
             public JsonResult Error { get; set; }
         }
     }
