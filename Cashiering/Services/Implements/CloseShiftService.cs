@@ -18,17 +18,7 @@ namespace Cashiering.Services.Implements
         {
             try
             {
-                SqlParameter[] param = new SqlParameter[]
-                {
-                    new SqlParameter("@ShiftID", shiftID),
-
-                     new SqlParameter("@Type", type),
-
-
-
-                };
-
-                DataTable myTable = DataTableHelper.getTableData("spSearchTransactionCloseShift_New", param);
+                DataTable myTable = ShiftAuditData.Details(shiftID, type);
                 return myTable;
             }
             catch (SqlException ex)

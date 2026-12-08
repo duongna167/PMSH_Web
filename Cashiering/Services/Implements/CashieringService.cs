@@ -92,28 +92,11 @@ namespace Cashiering.Services.Implements
             return DataTableHelper.getTableData("spSearchTransactionJournalByVatInforWeb", param);
         }
         public DataTable CashierAudit(string userName, DateTime fromDate, DateTime toDate, string shiftID)
-        {
-            SqlParameter[] param = new SqlParameter[]
-                {
-                new SqlParameter("@UserName", userName ?? ""),
-                new SqlParameter("@FromDate", fromDate),
-                new SqlParameter("@ToDate", toDate),
-                new SqlParameter("@ShiftID", shiftID ?? "")
-                };
+            => ShiftAuditData.Search(userName, fromDate, toDate, shiftID);
 
-            return DataTableHelper.getTableData("spSearchShift", param);
-        }
         public DataTable ShiftDetail(int shiftID, int type)
-        {
-            SqlParameter[] param = new SqlParameter[]
-               {
-                new SqlParameter("@ShiftID", shiftID),
-                new SqlParameter("@Type", type)
+            => type == 1 ? ShiftAuditData.Header(shiftID) : ShiftAuditData.Details(shiftID, type);
 
-               };
-
-            return DataTableHelper.getTableData("spSearchTransactionCloseShift_New", param);
-        }
         public DataTable ExchangeRate()
         {
             SqlParameter[] param = new SqlParameter[] { }; // không có tham số
@@ -172,10 +155,10 @@ namespace Cashiering.Services.Implements
                        a.AfterAction_FolioID AS ToFolioID, c.AccountName AS ToName,
                        CASE WHEN e.RoomNo = '' THEN 'M' ELSE e.RoomNo END AS ToRoom
                 FROM PostingHistory AS a
-                INNER JOIN Folio AS b ON a.Action_FolioID = b.ID
-                INNER JOIN Reservation AS d ON b.ReservationID = d.ID
-                INNER JOIN Folio AS c ON a.AfterAction_FolioID = c.ID
-                INNER JOIN Reservation AS e ON c.ReservationID = e.ID
+                LEFT JOIN Folio AS b ON a.Action_FolioID = b.ID
+                LEFT JOIN Reservation AS d ON b.ReservationID = d.ID
+                LEFT JOIN Folio AS c ON a.AfterAction_FolioID = c.ID
+                LEFT JOIN Reservation AS e ON c.ReservationID = e.ID
                 WHERE a.TransactionDate >= @FromDate AND a.TransactionDate < @ToDateExclusive");
 
             // Keep source/destination filters separate; bind every list value as a parameter.

@@ -564,7 +564,7 @@ namespace Billing.Controllers
                     postingHistory.ActionType = 0;
                     postingHistory.ActionText = $"[POST_GEN] - {tranCode} - {trans[0].Description}";
                     postingHistory.ActionDate = DateTime.Now;
-                    postingHistory.ActionUser = Request.Form["userName"].ToString();
+                    postingHistory.ActionUser = HttpContext.Session.GetString("LoginName") ?? throw new InvalidOperationException("Please sign in again.");
                     postingHistory.Amount = folioArticle.AmountMaster;
                     postingHistory.InvoiceNo = folioArticle.InvoiceNo;
                     postingHistory.Supplement = "";
@@ -875,14 +875,14 @@ namespace Billing.Controllers
                 FolioDetailModel folioDetail = new FolioDetailModel();
                 folioDetail.UserID = int.Parse(Request.Form["userID"].ToString());
                 folioDetail.ShiftID = shiftID;
-                folioDetail.UserName = Request.Form["userName"].ToString();
+                folioDetail.UserName = HttpContext.Session.GetString("LoginName") ?? throw new InvalidOperationException("Please sign in again.");
                 folioDetail.CashierNo = shiftName;
                 folioDetail.ReservationID = folioDetail.OriginReservationID = reservationID;
                 folioDetail.FolioID = folioDetail.OriginFolioID = folio[0].ID;
                 folioDetail.InvoiceNo = invoiceNo;
                 folioDetail.TransactionNo = transactionNo;
                 folioDetail.ReceiptNo = "";
-                folioDetail.TransactionDate = DateTime.Parse(Request.Form["transDate"].ToString());
+                folioDetail.TransactionDate = TextUtils.GetBusinessDateTime();
                 folioDetail.ProfitCenterID = 2;
                 folioDetail.ProfitCenterCode = "0";
                 folioDetail.TransactionGroupID = trans.TransactionGroupID;
@@ -919,7 +919,8 @@ namespace Billing.Controllers
                 folioDetail.IsPostedAR = false;
                 folioDetail.ARTransID = 0;
                 folioDetail.IsTransfer = false;
-                FolioDetailBO.Instance.Insert(folioDetail);
+                folioDetail.ID = (int)pt.Insert(folioDetail);
+                InsertPostingHistory(pt, folioDetail, "[PAY]", 9);
                 #endregion
 
                 #region update lại balance của reservation và folio
@@ -1379,7 +1380,7 @@ namespace Billing.Controllers
                                 postingHistory.ActionType = 8;
                                 postingHistory.ActionText = $"[DELETED] - {folioItem.TransactionCode} - {folioItem.Description}";
                                 postingHistory.ActionDate = DateTime.Now;
-                                postingHistory.ActionUser = Request.Form["userName"].ToString();
+                                postingHistory.ActionUser = HttpContext.Session.GetString("LoginName") ?? throw new InvalidOperationException("Please sign in again.");
                                 postingHistory.Amount = folioItem.AmountMaster;
                                 postingHistory.InvoiceNo = folioItem.InvoiceNo;
                                 postingHistory.Supplement = "";
@@ -1387,7 +1388,7 @@ namespace Billing.Controllers
                                 postingHistory.Description = folioItem.Description;
                                 postingHistory.TransactionDate = businessDateModel[0].BusinessDate;
                                 postingHistory.ReasonCode = reasonCode;
-                                postingHistory.ReasonCode = reasonText;
+                                postingHistory.ReasonText = reasonText;
                                 postingHistory.Terminal = "";
                                 postingHistory.Machine = Environment.MachineName;
                                 postingHistory.Action_FolioID = postingHistory.AfterAction_FolioID = folioItem.FolioID;
@@ -1659,13 +1660,13 @@ namespace Billing.Controllers
                         #endregion
 
                         #region lưu posting history 
-                        if (folioDetailMain.IsSplit == true)
+                        if (folioDetailMain.RowState == 1)
                         {
                             PostingHistoryModel postingHistory = new PostingHistoryModel();
                             postingHistory.ActionType = 6;
                             postingHistory.ActionText = $"[SPLIT_TRANSACTION] - {folioDetailMain.TransactionCode} from {folioDetailMain.Reference}";
                             postingHistory.ActionDate = DateTime.Now;
-                            postingHistory.ActionUser = request.UserName;
+                            postingHistory.ActionUser = HttpContext.Session.GetString("LoginName") ?? throw new InvalidOperationException("Please sign in again.");
                             postingHistory.Amount = folioDetailMain.AmountMaster;
                             postingHistory.InvoiceNo = folioDetailMain.InvoiceNo;
                             postingHistory.Supplement = "";
@@ -1681,13 +1682,13 @@ namespace Billing.Controllers
                             PostingHistoryBO.Instance.Insert(postingHistory);
                         }
 
-                        if (item.IsSplit == true)
+                        if (item.RowState == 1)
                         {
                             PostingHistoryModel postingHistory = new PostingHistoryModel();
                             postingHistory.ActionType = 6;
                             postingHistory.ActionText = $"[SPLIT_TRANSACTION] - {item.TransactionCode} from {item.Reference}";
                             postingHistory.ActionDate = DateTime.Now;
-                            postingHistory.ActionUser = request.UserName;
+                            postingHistory.ActionUser = HttpContext.Session.GetString("LoginName") ?? throw new InvalidOperationException("Please sign in again.");
                             postingHistory.Amount = item.AmountMaster;
                             postingHistory.InvoiceNo = item.InvoiceNo;
                             postingHistory.Supplement = "";
@@ -1790,7 +1791,7 @@ namespace Billing.Controllers
                                 postingHistory.ActionType = 7;
                                 postingHistory.ActionText = $"[TRANFERRED] - {itemFolioDetail.TransactionCode} - {itemFolioDetail.Description}";
                                 postingHistory.ActionDate = DateTime.Now;
-                                postingHistory.ActionUser = Request.Form["userName"].ToString();
+                                postingHistory.ActionUser = HttpContext.Session.GetString("LoginName") ?? throw new InvalidOperationException("Please sign in again.");
                                 postingHistory.Amount = itemFolioDetail.AmountMaster;
                                 postingHistory.InvoiceNo = itemFolioDetail.InvoiceNo;
                                 postingHistory.Supplement = "";
@@ -1952,7 +1953,7 @@ namespace Billing.Controllers
                                 postingHistory.ActionType = 7;
                                 postingHistory.ActionText = $"[TRANFERRED] - {itemFolioDetail.TransactionCode} - {itemFolioDetail.Description}";
                                 postingHistory.ActionDate = DateTime.Now;
-                                postingHistory.ActionUser = Request.Form["userName"].ToString();
+                                postingHistory.ActionUser = HttpContext.Session.GetString("LoginName") ?? throw new InvalidOperationException("Please sign in again.");
                                 postingHistory.Amount = itemFolioDetail.AmountMaster;
                                 postingHistory.InvoiceNo = itemFolioDetail.InvoiceNo;
                                 postingHistory.Supplement = "";
@@ -2426,7 +2427,7 @@ namespace Billing.Controllers
                 postingHistory.ActionType = 0;
                 postingHistory.ActionText = $"[POST_GEN] - {tranCode} - {trans[0].Description}";
                 postingHistory.ActionDate = DateTime.Now;
-                postingHistory.ActionUser = Request.Form["userName"].ToString();
+                postingHistory.ActionUser = HttpContext.Session.GetString("LoginName") ?? throw new InvalidOperationException("Please sign in again.");
                 postingHistory.Amount = folioArticle.AmountMaster;
                 postingHistory.InvoiceNo = folioArticle.InvoiceNo;
                 postingHistory.Supplement = "";

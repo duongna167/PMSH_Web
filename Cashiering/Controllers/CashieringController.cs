@@ -421,9 +421,8 @@ namespace Cashiering.Controllers
 
         public IActionResult ExchangeRate()
         {
-            List<CurrencyModel> crrlist = PropertyUtils.ConvertToList<CurrencyModel>(CurrencyBO.Instance.FindAll());
-            ViewBag.CurrencyList = crrlist;
-            return View(); // View này sẽ chứa DataGrid + script gọi API
+            // Loaded inside ModalManager; shared libraries belong to the host layout.
+            return PartialView();
         }
         [HttpPost]
         public IActionResult Insert(ExchangeRateModel model)
@@ -737,7 +736,7 @@ namespace Cashiering.Controllers
         }
 
         [HttpGet]
-        public IActionResult GuestInHouse(string room, string name, string block, string group, string company, string confirmationNo, DateTime arrivalDate, DateTime arrivalTo, DateTime departure, string crsNo, string package, string guestName, int zone, int typeSearch, int chooseArrivalFrom, int chooseArrivalTo, int chooseDeparture)
+        public IActionResult GuestInHouse(string room, string name, string block, string group, string company, string confirmationNo, DateTime arrivalDate, DateTime arrivalTo, DateTime departure, string crsNo, string package, string guestName, int zone, int typeSearch, int chooseArrivalFrom, int chooseArrivalTo, int chooseDeparture, bool includeMaster = false)
         {
             try
             {
@@ -758,7 +757,9 @@ namespace Cashiering.Controllers
                     formattedDeparture = "";
                 }
                 DataTable resultExchangeData = _iCashieringManagerService.GetGUestInHouse(room, name, block, group, "", company, confirmationNo, formattedArrivalFrom, formattedArrivalTo, formattedDeparture, crsNo, package, guestName, zone, typeSearch);
+                // Master folios are accounts, not in-house guest reservations.
                 var resultExchange = resultExchangeData.AsEnumerable()
+                   .Where(d => includeMaster || (int.TryParse(d["ReservationNo"]?.ToString(), out int number) && number > 0))
                    .Select(d =>
                        d.Table.Columns.Cast<DataColumn>()
                        .ToDictionary(

@@ -843,15 +843,15 @@ namespace Billing.Controllers
         /// <summary>
         /// Ghi posting history cho dòng vừa post để giữ log vận hành như flow cũ.
         /// </summary>
-        private static void InsertPostingHistory(ProcessTransactions pt,FolioDetailModel model, string actionPrefix)
+        private static void InsertPostingHistory(ProcessTransactions pt,FolioDetailModel model, string actionPrefix, int actionType = 0)
         {
             pt.Insert(new PostingHistoryModel
             {
-                ActionType = 0,
+                ActionType = actionType,
                 ActionText = $"{actionPrefix} - {model.TransactionCode} - {model.Description}",
                 ActionDate = DateTime.Now,
                 ActionUser = model.UserName,
-                Amount = model.Amount,
+                Amount = model.AmountMaster,
                 InvoiceNo = model.InvoiceNo,
                 Code = model.TransactionCode,
                 Description = model.Description,
@@ -859,6 +859,8 @@ namespace Billing.Controllers
                 Machine = Environment.MachineName,
                 Action_FolioID = model.FolioID,
                 AfterAction_FolioID = model.FolioID,
+                Supplement = model.Supplement ?? string.Empty,
+                ReasonCode = string.Empty, ReasonText = string.Empty, Terminal = string.Empty,
                 Property = "PMS"
             });
         }
@@ -1082,6 +1084,7 @@ namespace Billing.Controllers
         private void NormalizeInvoiceRequest(PostingInvoiceRequestDto request)
         {
             request.AutoPosting = false;
+            request.UserName = HttpContext.Session.GetString("LoginName") ?? throw new InvalidOperationException("Please sign in again.");
             request.SysDate = DateTime.Now;
             request.BusinessDate = TextUtils.GetBusinessDateTime();
             request.ProCode ??= string.Empty;

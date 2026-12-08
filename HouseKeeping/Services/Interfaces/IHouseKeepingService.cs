@@ -19,6 +19,7 @@ namespace HouseKeeping.Services.Interfaces
         DataTable CheckLogStatus(string RoomNo, DateTime fromDate, DateTime toDate, string username);
         DataTable RoomPlanData(DateTime fromDate, DateTime toDate, int orderbyroom, string owner);
         DataSet HouseStatus_v2(DateTime datebunisess, string roomtype, string zone);
+        DataTable HouseStatusRoomDetail(DateTime datebunisess, string roomtype, string zone, string kind);
         DataTable SummaryTotalPhysicalRoom(string roomtype, string zone);
         DataTable StatusSummaryOutOfOrder(DateTime datebunisess, string roomtype, string zone);
         DataTable SummaryOutOfService(DateTime datebunisess, string roomtype, string zone);
