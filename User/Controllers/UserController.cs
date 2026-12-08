@@ -172,7 +172,7 @@ namespace User.Controllers
                 if (!_iUserService.ChangePassword(pendingId.Value, currentPassword, newPassword, requireCurrent, out var error))
                     return Json(new { code = -1, msg = error });
 
-                UserDetailLog.Write(pendingId.Value, "", UserDetailLog.TypeChange, UserDetailLog.ClientIp(HttpContext));
+                UserDetailLog.Write(pendingId.Value, UserDetailLog.TypeChange, UserDetailLog.ClientIp(HttpContext));
 
                 var user = (UsersModel)UsersBO.Instance.FindByPrimaryKey(pendingId.Value);
                 if (user == null || user.ID == 0)
@@ -224,7 +224,7 @@ namespace User.Controllers
                 return Json(new { code = -1, msg = "The username or password is incorrect. Please try again.", showTries = false });
             }
 
-            UserDetailLog.Write(user.ID, typedPassword, UserDetailLog.TypeWrong, UserDetailLog.ClientIp(HttpContext));
+            UserDetailLog.Write(user.ID, UserDetailLog.TypeWrong, UserDetailLog.ClientIp(HttpContext), typedPassword);
 
             if (user.Status == -1)
                 return Json(new { code = 7, msg = "This user account has been terminated. Please contact the system administrator." });

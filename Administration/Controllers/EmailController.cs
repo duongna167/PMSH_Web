@@ -7,6 +7,7 @@ using BaseBusiness.util;
 using DevExpress.Office.Utils;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -119,188 +120,85 @@ namespace Administration.Controllers
         }
         #region DatVP __ SetupEmail: Get config email in config system
         [HttpGet]
-
+        [RequireFunction("admin_SetupEmail_web")]
         public IActionResult GetEmailConfig()
         {
             try
             {
-                PmsMailConfig.EnsureVietAnhSmtpConfig();
-                string senderName = PropertyUtils.ConvertToList<ConfigSystemModel>(ConfigSystemBO.Instance.FindByAttribute("KeyName", "MAIL_FROMNAME")).FirstOrDefault().KeyValue;
-                string host = PropertyUtils.ConvertToList<ConfigSystemModel>(ConfigSystemBO.Instance.FindByAttribute("KeyName", "MAIL_SERVERNAME")).FirstOrDefault().KeyValue;
-                string port = PropertyUtils.ConvertToList<ConfigSystemModel>(ConfigSystemBO.Instance.FindByAttribute("KeyName", "MAIL_SERVERPORT")).FirstOrDefault().KeyValue;
-                string userName = PropertyUtils.ConvertToList<ConfigSystemModel>(ConfigSystemBO.Instance.FindByAttribute("KeyName", "MAIL_FROM")).FirstOrDefault().KeyValue;
-                string password = PropertyUtils.ConvertToList<ConfigSystemModel>(ConfigSystemBO.Instance.FindByAttribute("KeyName", "MAIL_PASSWORD")).FirstOrDefault().KeyValue;
-                string ssl = PropertyUtils.ConvertToList<ConfigSystemModel>(ConfigSystemBO.Instance.FindByAttribute("KeyName", "MAIL_USE_SSL")).FirstOrDefault().KeyValue;
-
                 return Json(new
                 {
-                    senderName = senderName,
-                    host = host,
-                    port = port,
-                    userName = userName,
-                    password = password,
-                    ssl = ssl
+                    senderName = ReadEmailSetting("MAIL_FROMNAME"),
+                    host = ReadEmailSetting("MAIL_SERVERNAME"),
+                    port = ReadEmailSetting("MAIL_SERVERPORT"),
+                    userName = ReadEmailSetting("MAIL_FROM"),
+                    hasPassword = !string.IsNullOrEmpty(ReadEmailSetting("MAIL_PASSWORD")),
+                    ssl = EmailSslEnabled()
                 });
             }
             catch (Exception ex)
             {
-                return Json(ex.Message);
+                _logger.LogError(ex, "Unable to read email configuration.");
+                return StatusCode(500, new { message = "Unable to load email configuration." });
             }
-
         }
         #endregion
 
         #region DatVP __ SetUpEmail: Save config email
         [HttpPost]
+        [RequireFunction("admin_SetupEmail_web")]
         public ActionResult SaveConfigEmail()
         {
-            ProcessTransactions pt = new ProcessTransactions();
+            var pt = new ProcessTransactions();
             try
             {
+                var form = Request.Form;
+                int userId = HttpContext.Session.GetInt32("UserID") ?? 0;
+                var settings = new List<(string Key, string Value, string Description)>
+                {
+                    ("MAIL_FROMNAME", form["senderName"].ToString(), "Sender Name"),
+                    ("MAIL_SERVERNAME", form["host"].ToString(), "Server host"),
+                    ("MAIL_SERVERPORT", form["port"].ToString(), "Server port"),
+                    ("MAIL_FROM", form["userNameEmail"].ToString(), "User name"),
+                    ("MAIL_USE_SSL", form["ssl"] == "1" ? "1" : "0", "SSL")
+                };
+                var password = form["password"].ToString();
+                if (!string.IsNullOrEmpty(password))
+                    settings.Add(("MAIL_PASSWORD", password, "Password"));
+
                 pt.OpenConnection();
                 pt.BeginTransaction();
-                #region lưu sender name
-                ConfigSystemModel senderName = PropertyUtils.ConvertToList<ConfigSystemModel>(ConfigSystemBO.Instance.FindByAttribute("KeyName", "MAIL_FROMNAME")).FirstOrDefault();
-                if (senderName == null)
+
+                using var command = new SqlCommand(@"
+                    UPDATE dbo.ConfigSystem WITH (UPDLOCK, HOLDLOCK)
+                    SET KeyValue = @Value, UserUpdateID = @UserID, UpdateDate = @Now
+                    WHERE KeyName = @Key;
+                    IF @@ROWCOUNT = 0
+                        INSERT dbo.ConfigSystem (KeyName, KeyValue, Desciption, UserInsertID, UserUpdateID, CreateDate, UpdateDate)
+                        VALUES (@Key, @Value, @Description, @UserID, @UserID, @Now);", pt.Connection, pt.Transaction);
+                var keyParameter = command.Parameters.Add("@Key", SqlDbType.NVarChar, 100);
+                var valueParameter = command.Parameters.Add("@Value", SqlDbType.NVarChar, -1);
+                var descriptionParameter = command.Parameters.Add("@Description", SqlDbType.NVarChar, 255);
+                command.Parameters.Add("@UserID", SqlDbType.Int).Value = userId;
+                command.Parameters.Add("@Now", SqlDbType.DateTime).Value = DateTime.Now;
+                foreach (var setting in settings)
                 {
-                    senderName.KeyName = "MAIL_FROMNAME";
-                    senderName.KeyValue = Request.Form["senderName"];
-                    senderName.Desciption = "Sender Name";
-                    senderName.UserInsertID = senderName.UserUpdateID = int.Parse(Request.Form["userID"]);
-                    senderName.UpdateDate = senderName.CreateDate = DateTime.Now;
-                    ConfigSystemBO.Instance.Insert(senderName);
+                    keyParameter.Value = setting.Key;
+                    valueParameter.Value = setting.Value;
+                    descriptionParameter.Value = setting.Description;
+                    command.ExecuteNonQuery();
                 }
-                else
-                {
-                    senderName.KeyValue = Request.Form["senderName"];
-                    senderName.UserUpdateID = int.Parse(Request.Form["userID"]);
-                    senderName.UpdateDate = DateTime.Now;
-                    ConfigSystemBO.Instance.Update(senderName);
-
-                }
-
-                #endregion
-
-
-                #region lưu host
-                ConfigSystemModel host = PropertyUtils.ConvertToList<ConfigSystemModel>(ConfigSystemBO.Instance.FindByAttribute("KeyName", "MAIL_SERVERNAME")).FirstOrDefault();
-                if (host == null)
-                {
-                    host.KeyName = "MAIL_SERVERNAME";
-                    host.KeyValue = Request.Form["host"];
-                    host.Desciption = "Server host";
-                    host.UserInsertID = host.UserUpdateID = int.Parse(Request.Form["userID"]);
-                    host.UpdateDate = host.CreateDate = DateTime.Now;
-                    ConfigSystemBO.Instance.Insert(host);
-                }
-                else
-                {
-                    host.KeyValue = Request.Form["host"];
-                    host.UserUpdateID = int.Parse(Request.Form["userID"]);
-                    host.UpdateDate = DateTime.Now;
-                    ConfigSystemBO.Instance.Update(host);
-
-                }
-                #endregion
-
-                #region  lưu port
-                ConfigSystemModel port = PropertyUtils.ConvertToList<ConfigSystemModel>(ConfigSystemBO.Instance.FindByAttribute("KeyName", "MAIL_SERVERPORT")).FirstOrDefault();
-                if (port == null)
-                {
-                    port.KeyName = "MAIL_SERVERPORT";
-                    port.KeyValue = Request.Form["port"];
-                    port.Desciption = "Server port";
-                    port.UserInsertID = port.UserUpdateID = int.Parse(Request.Form["userID"]);
-                    port.UpdateDate = port.CreateDate = DateTime.Now;
-                    ConfigSystemBO.Instance.Insert(port);
-                }
-                else
-                {
-                    port.KeyValue = Request.Form["port"];
-                    port.UserUpdateID = int.Parse(Request.Form["userID"]);
-                    port.UpdateDate = DateTime.Now;
-                    ConfigSystemBO.Instance.Update(port);
-
-                }
-                #endregion
-
-                #region lưu user name
-                ConfigSystemModel userName = PropertyUtils.ConvertToList<ConfigSystemModel>(ConfigSystemBO.Instance.FindByAttribute("KeyName", "MAIL_FROM")).FirstOrDefault();
-                if (userName == null)
-                {
-                    userName.KeyName = "MAIL_FROM";
-                    userName.KeyValue = Request.Form["userNameEmail"];
-                    userName.Desciption = "user name";
-                    userName.UserInsertID = userName.UserUpdateID = int.Parse(Request.Form["userID"]);
-                    userName.UpdateDate = userName.CreateDate = DateTime.Now;
-                    ConfigSystemBO.Instance.Insert(userName);
-                }
-                else
-                {
-                    userName.KeyValue = Request.Form["userNameEmail"];
-                    userName.UserUpdateID = int.Parse(Request.Form["userID"]);
-                    userName.UpdateDate = DateTime.Now;
-                    ConfigSystemBO.Instance.Update(userName);
-
-                }
-                #endregion
-
-                #region lưu password
-                ConfigSystemModel password = PropertyUtils.ConvertToList<ConfigSystemModel>(ConfigSystemBO.Instance.FindByAttribute("KeyName", "MAIL_PASSWORD")).FirstOrDefault();
-                if (password == null)
-                {
-                    password.KeyName = "MAIL_PASSWORD";
-                    password.KeyValue = Request.Form["password"];
-                    password.Desciption = "password";
-                    password.UserInsertID = password.UserUpdateID = int.Parse(Request.Form["userID"]);
-                    password.UpdateDate = password.CreateDate = DateTime.Now;
-                    ConfigSystemBO.Instance.Insert(password);
-                }
-                else
-                {
-                    password.KeyValue = Request.Form["password"];
-                    password.UserUpdateID = int.Parse(Request.Form["userID"]);
-                    password.UpdateDate = DateTime.Now;
-                    ConfigSystemBO.Instance.Update(password);
-
-                }
-                #endregion
-
-                #region lưu ssl
-                ConfigSystemModel ssl = PropertyUtils.ConvertToList<ConfigSystemModel>(ConfigSystemBO.Instance.FindByAttribute("KeyName", "MAIL_USE_SSL")).FirstOrDefault();
-                if (ssl == null)
-                {
-                    ssl.KeyName = "MAIL_USE_SSL";
-                    ssl.KeyValue = Request.Form["ssl"];
-                    ssl.Desciption = "ssl";
-                    ssl.UserInsertID = ssl.UserUpdateID = int.Parse(Request.Form["userID"]);
-                    ssl.UpdateDate = ssl.CreateDate = DateTime.Now;
-                    ConfigSystemBO.Instance.Insert(ssl);
-                }
-                else
-                {
-                    ssl.KeyValue = Request.Form["ssl"];
-                    ssl.UserUpdateID = int.Parse(Request.Form["userID"]);
-                    ssl.UpdateDate = DateTime.Now;
-                    ConfigSystemBO.Instance.Update(ssl);
-
-                }
-                #endregion
-
 
                 pt.CommitTransaction();
-                return Json(new { code = 0, msg = $"Saved config system" });
-
+                return Json(new { code = 0, msg = "Email configuration saved." });
             }
             catch (Exception ex)
             {
-                pt.RollBack();
-                return Json(new { code = 1, msg = ex.Message });
+                _logger.LogError(ex, "Unable to save email configuration.");
+                return Json(new { code = 1, msg = "Unable to save email configuration." });
             }
             finally
             {
                 pt.CloseConnection();
-
             }
         }
         #endregion
@@ -453,139 +351,149 @@ namespace Administration.Controllers
 
         #region DatVP __ SendEmail: Send Email
         [HttpPost]
+        [RequireFunction("admin_SendEmail_web")]
         public ActionResult SendEmailGuest(int templateID, List<int> profileIDs)
         {
-            ProcessTransactions pt = new ProcessTransactions();
+            return SendGuestEmails(templateID, profileIDs, (profile, template, body) =>
+            {
+                using var document = GenerateReservationWordDocument(profile, template);
+                SendEmail(profile.Email.Trim(), template.Name, body, document);
+            });
+        }
+
+        private ActionResult SendGuestEmails(
+            int templateId,
+            List<int> profileIds,
+            Action<ProfileModel, ContactEmailTemplateModel, string> send)
+        {
+            if (profileIds == null || profileIds.Count == 0)
+                return Json(new { code = 1, msg = "Select at least one guest." });
+
             try
             {
-                pt.OpenConnection();
-                pt.BeginTransaction();
+                if (ContactEmailTemplateBO.Instance.FindByPrimaryKey(templateId) is not ContactEmailTemplateModel { ID: > 0 } template)
+                    return Json(new { code = 1, msg = "Email template not found." });
 
-                // Lấy mẫu email
-                ContactEmailTemplateModel contactEmail = (ContactEmailTemplateModel)ContactEmailTemplateBO.Instance.FindByPrimaryKey(templateID);
-                if (contactEmail == null)
+                var sentProfileIds = new List<int>();
+                var skippedProfileIds = new List<int>();
+                var failedProfileIds = new List<int>();
+                var historyFailures = 0;
+                var senderId = HttpContext.Session.GetInt32("UserID") ?? 0;
+                foreach (int profileId in profileIds.Distinct())
                 {
-                    return Json(new { code = 1, msg = "Không tìm thấy mẫu email" });
-                }
-                string subject = contactEmail.Name;
-                string htmlContent = contactEmail.Content;
-
-                // Xử lý từng hồ sơ
-                foreach (int profileId in profileIDs)
-                {
-                    ProfileModel profile = (ProfileModel)ProfileBO.Instance.FindByPrimaryKey(profileId);
-                    if (profile == null)
+                    string recipient = null;
+                    bool delivered;
+                    try
                     {
-                        return Json(new { code = 1, msg = $"Không tìm thấy hồ sơ với ID {profileId}." });
-                    }
-
-                    // Đảm bảo hồ sơ có email
-                    if (string.IsNullOrEmpty(profile.Email))
-                    {
-                        continue;
-                    }
-
-                    // Thay thế placeholder trong nội dung email
-                    string pattern = @"##(\w+)##";
-                    string personalizedContent = Regex.Replace(htmlContent, pattern, match =>
-                    {
-                        string propertyName = match.Groups[1].Value;
-                        PropertyInfo propertyInfo = profile.GetType().GetProperty(propertyName);
-                        if (propertyInfo != null)
+                        if (ProfileBO.Instance.FindByPrimaryKey(profileId) is not ProfileModel { ID: > 0 } profile
+                            || string.IsNullOrWhiteSpace(profile.Email))
                         {
-                            object value = propertyInfo.GetValue(profile);
-                            return value?.ToString() ?? string.Empty;
+                            skippedProfileIds.Add(profileId);
+                            continue;
                         }
-                        return match.Value;
-                    });
 
-                    // Tạo tệp Word
-                    MemoryStream wordDocumentStream = GenerateReservationWordDocument(profile, contactEmail);
-
-                    // Gửi email với tệp đính kèm
-                    SendEmail(profile.Email, subject, personalizedContent, wordDocumentStream);
-
-                    // Lưu lịch sử email
-                    ContactEmailHistoryModel history = new ContactEmailHistoryModel
+                        recipient = profile.Email.Trim();
+                        var body = Regex.Replace(template.Content ?? "", @"##(\w+)##", match =>
+                        {
+                            var property = profile.GetType().GetProperty(match.Groups[1].Value);
+                            return property == null ? match.Value : property.GetValue(profile)?.ToString() ?? "";
+                        });
+                        send(profile, template, body);
+                        delivered = true;
+                        sentProfileIds.Add(profileId);
+                    }
+                    catch (Exception ex)
                     {
-                        GroupID = 0,
-                        Subject = contactEmail.Name,
-                        Content = contactEmail.Content,
-                        ContactRelateID = 0,
-                        SendBy = 0,
-                        SendDate = DateTime.Now,
-                        SendOK = 1,
-                        SendTo = profile.Email,
-                        Reason = "",
-                        SuccessSendDate = DateTime.Now,
-                        ContactEmailTemplateID = templateID
-                    };
-                    ContactEmailHistoryBO.Instance.Insert(history);
+                        _logger.LogWarning(ex, "Unable to send an email for profile {ProfileId}.", profileId);
+                        delivered = false;
+                        failedProfileIds.Add(profileId);
+                    }
 
-                    // Đóng luồng sau khi sử dụng
-                    wordDocumentStream.Dispose();
+                    if (recipient == null)
+                        continue;
+
+                    var now = DateTime.Now;
+                    try
+                    {
+                        ContactEmailHistoryBO.Instance.Insert(new ContactEmailHistoryModel
+                        {
+                            GroupID = 0,
+                            Subject = template.Name,
+                            Content = template.Content,
+                            ContactRelateID = 0,
+                            SendBy = senderId,
+                            SendDate = now,
+                            SendOK = delivered ? 1 : 0,
+                            SendTo = recipient,
+                            Reason = delivered ? "" : "Delivery failed.",
+                            SuccessSendDate = delivered ? now : GlobalConstant.MIN_DATE,
+                            ContactEmailTemplateID = templateId
+                        });
+                    }
+                    catch (Exception ex)
+                    {
+                        historyFailures++;
+                        _logger.LogError(ex, "Unable to record email history for profile {ProfileId}.", profileId);
+                    }
                 }
 
-                pt.CommitTransaction();
-                return Json(new { code = 0, msg = "Gửi email thành công" });
+                var message = $"Sent: {sentProfileIds.Count}. Skipped (missing guest or email): {skippedProfileIds.Count}. Failed: {failedProfileIds.Count}.";
+                if (historyFailures > 0)
+                    message += $" History entries not saved: {historyFailures}.";
+                int code = sentProfileIds.Count == 0 ? 1
+                    : skippedProfileIds.Count + failedProfileIds.Count + historyFailures == 0 ? 0 : 2;
+                return Json(new { code, msg = message, sentProfileIds, skippedProfileIds, failedProfileIds });
             }
             catch (Exception ex)
             {
-                pt.RollBack();
-                return Json(new { code = 1, msg = ex.Message });
-            }
-            finally
-            {
-                pt.CloseConnection();
+                _logger.LogError(ex, "Unable to process the email request.");
+                return Json(new { code = 1, msg = "Unable to process the email request." });
             }
         }
+
+        private static string ReadEmailSetting(string key) =>
+            PropertyUtils.ConvertToList<ConfigSystemModel>(ConfigSystemBO.Instance.FindByAttribute("KeyName", key))
+                ?.FirstOrDefault()?.KeyValue ?? "";
+
+        private static bool EmailSslEnabled()
+        {
+            var setting = ReadEmailSetting("MAIL_USE_SSL");
+            return string.IsNullOrWhiteSpace(setting)
+                || setting == "1"
+                || string.Equals(setting, "true", StringComparison.OrdinalIgnoreCase);
+        }
+
         private void SendEmail(string recipient, string subject, string body, MemoryStream attachmentStream = null)
         {
-            try
+            var host = ReadEmailSetting("MAIL_SERVERNAME");
+            var username = ReadEmailSetting("MAIL_FROM");
+            var password = ReadEmailSetting("MAIL_PASSWORD");
+            if (string.IsNullOrWhiteSpace(host) || string.IsNullOrWhiteSpace(username)
+                || !int.TryParse(ReadEmailSetting("MAIL_SERVERPORT"), out int port) || port < 1 || port > 65535)
+                throw new InvalidOperationException("SMTP host, port and sender address must be configured.");
+
+            using var mail = new MailMessage
             {
-                // Cấu hình SMTP
-                string smtpHost = PropertyUtils.ConvertToList<ConfigSystemModel>(ConfigSystemBO.Instance.FindByAttribute("KeyName", "MAIL_SERVERNAME")).FirstOrDefault().KeyValue;
-                int smtpPort = int.Parse(PropertyUtils.ConvertToList<ConfigSystemModel>(ConfigSystemBO.Instance.FindByAttribute("KeyName", "MAIL_SERVERPORT")).FirstOrDefault().KeyValue);
-                string smtpUsername = PropertyUtils.ConvertToList<ConfigSystemModel>(ConfigSystemBO.Instance.FindByAttribute("KeyName", "MAIL_FROM")).FirstOrDefault().KeyValue;
-                string smtpPassword = PropertyUtils.ConvertToList<ConfigSystemModel>(ConfigSystemBO.Instance.FindByAttribute("KeyName", "MAIL_PASSWORD")).FirstOrDefault().KeyValue;
-                bool enableSsl = true;
-
-                // Tạo và cấu hình email
-                MailMessage mail = new MailMessage
-                {
-                    From = new MailAddress(smtpUsername, PropertyUtils.ConvertToList<ConfigSystemModel>(ConfigSystemBO.Instance.FindByAttribute("KeyName", "MAIL_FROMNAME")).FirstOrDefault().KeyValue),
-                    Subject = subject,
-                    Body = body,
-                    IsBodyHtml = true
-                };
-                mail.To.Add(recipient);
-
-                // Đính kèm tệp Word nếu có
-                if (attachmentStream != null)
-                {
-                    attachmentStream.Position = 0; // Đặt lại vị trí của luồng
-                    mail.Attachments.Add(new Attachment(attachmentStream, "Reservation_Confirmation.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"));
-                }
-
-                // Cấu hình SMTP client
-                using (SmtpClient smtpClient = new SmtpClient(smtpHost, smtpPort))
-                {
-                    smtpClient.EnableSsl = enableSsl;
-                    smtpClient.Credentials = new System.Net.NetworkCredential(smtpUsername, smtpPassword);
-                    smtpClient.DeliveryMethod = SmtpDeliveryMethod.Network;
-
-                    // Gửi email
-                    smtpClient.Send(mail);
-                }
-            }
-            catch (SmtpException ex)
+                From = new MailAddress(username, ReadEmailSetting("MAIL_FROMNAME")),
+                Subject = subject,
+                Body = body,
+                IsBodyHtml = true
+            };
+            mail.To.Add(recipient);
+            if (attachmentStream != null)
             {
-                throw new Exception($"Gửi email đến {recipient} thất bại: {ex.Message}");
+                attachmentStream.Position = 0;
+                mail.Attachments.Add(new Attachment(attachmentStream, "Reservation_Confirmation.docx",
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document"));
             }
-            catch (Exception ex)
+
+            using var smtp = new SmtpClient(host, port)
             {
-                throw new Exception($"Lỗi khi xử lý email cho {recipient}: {ex.Message}");
-            }
+                EnableSsl = EmailSslEnabled(),
+                Credentials = new NetworkCredential(username, password),
+                DeliveryMethod = SmtpDeliveryMethod.Network
+            };
+            smtp.Send(mail);
         }
 
         private MemoryStream GenerateReservationWordDocument(ProfileModel profile, ContactEmailTemplateModel contactEmail)
@@ -740,126 +648,13 @@ namespace Administration.Controllers
             }
         }
         #endregion
-        private void SendEmail2(string recipient, string subject, string body)
-        {
-            try
-            {
-                // Configure SMTP settings (replace with your SMTP server details)
-                string smtpHost = PropertyUtils.ConvertToList<ConfigSystemModel>(ConfigSystemBO.Instance.FindByAttribute("KeyName", "MAIL_SERVERNAME")).FirstOrDefault().KeyValue;
-                int smtpPort = int.Parse(PropertyUtils.ConvertToList<ConfigSystemModel>(ConfigSystemBO.Instance.FindByAttribute("KeyName", "MAIL_SERVERPORT")).FirstOrDefault().KeyValue);
-                string smtpUsername = PropertyUtils.ConvertToList<ConfigSystemModel>(ConfigSystemBO.Instance.FindByAttribute("KeyName", "MAIL_FROM")).FirstOrDefault().KeyValue;
-                string smtpPassword = PropertyUtils.ConvertToList<ConfigSystemModel>(ConfigSystemBO.Instance.FindByAttribute("KeyName", "MAIL_PASSWORD")).FirstOrDefault().KeyValue;
-                bool enableSsl = true;
-
-                // Create and configure the email message
-                MailMessage mail = new MailMessage
-                {
-                    From = new MailAddress(smtpUsername, PropertyUtils.ConvertToList<ConfigSystemModel>(ConfigSystemBO.Instance.FindByAttribute("KeyName", "MAIL_FROMNAME")).FirstOrDefault().KeyValue),
-                    Subject = subject,
-                    Body = body,
-                    IsBodyHtml = true // Since htmlContent contains HTML
-                };
-                mail.To.Add(recipient);
-
-                // Configure SMTP client
-                using (SmtpClient smtpClient = new SmtpClient(smtpHost, smtpPort))
-                {
-                    smtpClient.EnableSsl = enableSsl;
-                    smtpClient.Credentials = new System.Net.NetworkCredential(smtpUsername, smtpPassword);
-                    smtpClient.DeliveryMethod = SmtpDeliveryMethod.Network;
-
-                    // Send the email
-                    smtpClient.Send(mail);
-                }
-            }
-            catch (SmtpException ex)
-            {
-                throw new Exception($"Failed to send email to {recipient}: {ex.Message}");
-            }
-            catch (Exception ex)
-            {
-                throw new Exception($"Error processing email for {recipient}: {ex.Message}");
-            }
-        }
         #region DatVP __ SendEmailBirthday
         [HttpPost]
+        [RequireFunction("admin_SendEmailBirthday_web")]
         public ActionResult SendEmailGuestBirthday(int templateID, List<int> profileIDs)
         {
-            ProcessTransactions pt = new ProcessTransactions();
-            try
-            {
-                pt.OpenConnection();
-                pt.BeginTransaction();
-
-                // Fetch email template
-                ContactEmailTemplateModel contactEmail = (ContactEmailTemplateModel)ContactEmailTemplateBO.Instance.FindByPrimaryKey(templateID);
-                if (contactEmail == null)
-                {
-                    return Json(new { code = 1, msg = "Can not find temokate" });
-                }
-                string subject = contactEmail.Name;
-                string htmlContent = contactEmail.Content;
-
-                // Process each profile
-                foreach (int profileId in profileIDs)
-                {
-                    ProfileModel profile = (ProfileModel)ProfileBO.Instance.FindByPrimaryKey(profileId);
-                    if (profile == null)
-                    {
-                        return Json(new { code = 1, msg = $"Profile with ID {profileId} not found." });
-
-                    }
-
-                    // Ensure profile has an Email property
-                    if (string.IsNullOrEmpty(profile.Email))
-                    {
-                        continue;
-
-                    }
-
-                    // Replace placeholders like ##Account## with profile properties
-                    string pattern = @"##(\w+)##";
-                    string personalizedContent = Regex.Replace(htmlContent, pattern, match =>
-                    {
-                        string propertyName = match.Groups[1].Value;
-                        PropertyInfo propertyInfo = profile.GetType().GetProperty(propertyName);
-                        if (propertyInfo != null)
-                        {
-                            object value = propertyInfo.GetValue(profile);
-                            return value?.ToString() ?? string.Empty;
-                        }
-                        return match.Value; // Keep original placeholder if property not found
-                    });
-
-                    // Send email to profile.Email with personalized content
-                    SendEmail2(profile.Email, subject, personalizedContent);
-                    ContactEmailHistoryModel history = new ContactEmailHistoryModel();
-                    history.GroupID = 0;
-                    history.Subject = contactEmail.Name;
-                    history.Content = contactEmail.Content;
-                    history.ContactRelateID = 0;
-                    history.SendBy = 0;
-                    history.SendDate = DateTime.Now;
-                    history.SendOK = 1;
-                    history.SendTo = profile.Email;
-                    history.Reason = "";
-                    history.SuccessSendDate = DateTime.Now;
-                    history.ContactEmailTemplateID = templateID;
-                    ContactEmailHistoryBO.Instance.Insert(history);
-                }
-
-                pt.CommitTransaction();
-                return Json(new { code = 0, msg = "Emails processed successfully" });
-            }
-            catch (Exception ex)
-            {
-                pt.RollBack();
-                return Json(new { code = 1, msg = ex.Message });
-            }
-            finally
-            {
-                pt.CloseConnection();
-            }
+            return SendGuestEmails(templateID, profileIDs, (profile, template, body) =>
+                SendEmail(profile.Email.Trim(), template.Name, body));
         }
         #endregion
     }

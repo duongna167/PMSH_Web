@@ -314,20 +314,21 @@
                     $setup.find("#setupEmail_host").val(result.host);
                     $setup.find("#setupEmail_port").val(result.port);
                     $setup.find("#setupEmail_username").val(result.userName);
-                    $setup.find("#setupEmail_password").val(result.password);
-                    $setup.find("#setupEmail_enableSsl").prop('checked', result.ssl == 1);
+                    $setup.find("#setupEmail_password").val("")
+                        .attr("placeholder", result.hasPassword ? "Leave blank to keep the current password" : "Enter password");
+                    $setup.find("#setupEmail_enableSsl").prop('checked', result.ssl === true);
                 },
                 error: function (xhr, statusText, err) {
                     if (xhr.status == 401) {
                         sessionTimeout();
+                    } else {
+                        showToast("Error", xhr.responseJSON?.message || "Unable to load email configuration.", false);
                     }
                 }
             });
         }
 
         function SaveEmailConfig() {
-            const userName = JSON.parse(localStorage.getItem("Loginname"));
-            const userID = JSON.parse(localStorage.getItem("userID"));
             var formData = new FormData();
             formData.append('senderName', $setup.find("#setupEmail_senderName").val());
             formData.append('host', $setup.find("#setupEmail_host").val());
@@ -336,8 +337,6 @@
             formData.append('password', $setup.find("#setupEmail_password").val());
             let valueSSL = $setup.find("#setupEmail_enableSsl").is(':checked') ? 1 : 0;
             formData.append('ssl', valueSSL);
-            formData.append('userName', userName);
-            formData.append('userID', userID);
             $.ajax({
                 url: '/Email/SaveConfigEmail',
                 type: 'POST',
@@ -347,12 +346,15 @@
                 data: formData,
                 success: function (data) {
                     if (data.code == 0) {
+                        showToast("Success", data.msg, true);
                         getEmailConfig();
                     } else {
                         showToast('Error', data.msg, false);
                     }
                 },
-                error: function (xhr, statusText, err) {}
+                error: function (xhr) {
+                    showToast("Error", xhr.responseJSON?.message || "Unable to save email configuration.", false);
+                }
             });
         }
 

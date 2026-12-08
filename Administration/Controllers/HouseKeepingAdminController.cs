@@ -218,7 +218,7 @@ namespace Administration.Controllers
             string message = "";
             var listErrors = GetErrors(
                 Check(model == null, "general", "Invalid data"),
-                Check(model?.Sequence < 0, "sequence", "Sequence must be >= 0"),
+                Check(model?.Sequence < 0, "faCo_sequence", "Sequence must be >= 0"),
                 Check(model?.Code, "code", "Code is not blank."),
                 Check(model?.FacilityCategoryID, "facilityCategoryID", "Please select a facility category. ")
             );

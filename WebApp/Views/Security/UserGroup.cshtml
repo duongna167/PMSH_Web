@@ -358,8 +358,8 @@
                     if (!rows.length) showToast("Warning", "No records found.", false);
                     showLoading(false);
                 },
-                error: function () {
-                    showToast("Error", "Unable to load data.", false);
+                error: function (xhr) {
+                    showToast("Error", xhr.responseJSON?.message || "Unable to load user groups.", false);
                     showLoading(false);
                     destroyGrid();
                 }
@@ -390,10 +390,10 @@
                 onRowDblClick: function (e) { pmshEditGridRow(e, "#usGr_btnEdit"); },
                 selection: { mode: "single" },
 
-                paging: { pageSize: 50 },
+                paging: { pageSize: 20 },
                 pager: {
                     visible: true,
-                    allowedPageSizes: [50, 100, "all"],
+                    allowedPageSizes: [20, 50, 100, "all"],
                     showPageSizeSelector: true,
                     showInfo: true,
                     showNavigationButtons: true
@@ -413,6 +413,7 @@
                     },
                     {
                         dataField: "Inactive",
+                        cssClass: "inactive-column",
                         caption: "Inactive",
                         width: 60,
                         cellTemplate: function (container, options) {
@@ -492,13 +493,12 @@
                         } else {
                             FormModal.keepSavedRecord(sel.id, result.id ?? result.data?.id);
                         }
+                        showToast("Success", result.message || "User group saved.", true);
                         reloadGrid();
+                    } else if (result?.errors?.length && typeof window.applyValidationErrors === "function") {
+                        applyValidationErrors(result.errors, sel.form);
                     } else {
-                        if (typeof window.applyValidationErrors === "function") {
-                            applyValidationErrors(result?.errors || [], sel.form);
-                        } else {
-                            showToast("Error", result?.message || "Save failed.", false);
-                        }
+                        showToast("Error", result?.message || "Save failed.", false);
                     }
                 },
                 error: function (xhr) {

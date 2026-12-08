@@ -31,7 +31,7 @@ namespace Security.Controllers
                 var result = rows.Select(r => new
                 {
                     Username = r.Username ?? "",
-                    TypedPassword = r.TypedPassword ?? "",
+                    TypedPassword = r.Type == 0 ? "" : (r.TypedPassword ?? ""),
                     Type = r.Type == 0 ? "Change" : "Wrong",
                     ComputerName = r.ComputerName ?? "",
                     ComputerIP = r.ComputerIP ?? "",
@@ -39,9 +39,9 @@ namespace Security.Controllers
                 }).ToList();
                 return Json(result);
             }
-            catch (Exception ex)
+            catch (Exception)
             {
-                return Json(ex.Message);
+                return StatusCode(500, new { message = "Unable to load password history." });
             }
         }
     }

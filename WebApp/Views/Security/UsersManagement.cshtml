@@ -388,14 +388,14 @@
                                 <div class="row g-2 align-items-center mb-1">
                                     <div class="col-4 text-end text-nowrap">Password</div>
                                     <div class="col-8">
-                                        <input id="ousm_passWord" type="password" class="form-control form-control-sm">
+                                        <input id="ousm_passWord" type="password" autocomplete="new-password" class="form-control form-control-sm">
                                     </div>
                                 </div>
 
                                 <div class="row g-2 align-items-center mb-1">
                                     <div class="col-4 text-end text-nowrap">Confirm password</div>
                                     <div class="col-8">
-                                        <input id="ousm_confirmPass" type="password" class="form-control form-control-sm">
+                                        <input id="ousm_confirmPass" type="password" autocomplete="new-password" class="form-control form-control-sm">
                                     </div>
                                 </div>
 
@@ -530,6 +530,7 @@
     const ousm_Module = {
         selectedRowData: null,
         originalStatus: null,
+        displayedResetPassword: null,
 
         init: function () {
             this.destroyPopupSelects();
@@ -715,6 +716,11 @@
 
             FormModal.bindSave("ousm_btnSaveAtt", closeAfterSave => self.saveForm(closeAfterSave));
 
+            const passwordFields = "#ousm_passWord, #ousm_confirmPass";
+            $(document).off("input.ousm", passwordFields).on("input.ousm", passwordFields, function () {
+                $(passwordFields).attr("type", "password");
+            });
+
             $(document)
                 .off("keydown.ousm")
                 .on("keydown.ousm", function (e) {
@@ -828,8 +834,8 @@
                     });
                     $("#ousm_loadingSpinner").hide();
                 },
-                error: function () {
-                    alert("Không thể tải chi tiết.");
+                error: function (xhr) {
+                    showToast("Error", xhr.responseJSON?.message || "Unable to load user details.", false);
                     $("#ousm_loadingSpinner").hide();
                 }
             });
@@ -885,9 +891,12 @@
           const self = this;
 
             // Lấy value trước
+            const id = Number($("#ousm_txtid").val()) || 0;
             const loginName = $("#ousm_loginNamenew").val();
-            const password = $("#ousm_passWord").val();
-            const confirmPass = $("#ousm_confirmPass").val();
+            const password = $("#ousm_passWord").val() || "";
+            const confirmPass = $("#ousm_confirmPass").val() || "";
+            const showingResetPassword = password === self.displayedResetPassword && confirmPass === password;
+            const changePassword = !id || (!showingResetPassword && (password !== "" || confirmPass !== ""));
 
             const firstName = $("#ousm_firstNamenew").val();
             const lastName = $("#ousm_lastNamenew").val();
@@ -905,17 +914,17 @@
                 return;
             }
 
-            if (!password) {
+            if (changePassword && !password.trim()) {
                 showToast("Warning", "Password is required", false);
                 return;
             }
 
-            if (!confirmPass) {
+            if (changePassword && !confirmPass) {
                 showToast("Warning", "Confirm Password is required", false);
                 return;
             }
 
-            if (password !== confirmPass) {
+            if (changePassword && password !== confirmPass) {
                 showToast("Warning", "Password and Confirm Password do not match", false);
                 return;
             }
@@ -961,9 +970,8 @@
 
             // ===== DATA =====
             const data = {
-                ID: $("#ousm_txtid").val() || 0,
+                ID: id,
                 LoginName: loginName,
-                PasswordHash: password,
 
                 FirstName: firstName,
                 LastName: lastName,
@@ -1000,6 +1008,10 @@
 
                 IsShow: true
             };
+            if (changePassword) {
+                data.PasswordHash = password;
+                data.confirmPassword = confirmPass;
+            }
 
             return $.ajax({
                 url: "/UsersManagement/UpdateUsersManagement",
@@ -1012,7 +1024,10 @@
                 success: function (response) {
                     if (response.success) {
                         if (closeAfterSave) $("#ousm_popupNewGrid").modal("hide");
-                        else FormModal.keepSavedRecord("#ousm_txtid", response.data?.id);
+                        else {
+                            FormModal.keepSavedRecord("#ousm_txtid", response.data?.id);
+                            self.clearPasswordFields(true);
+                        }
                         self.usersManagementData();
                     } else {
                         showToast("Warning", response.message, false);
@@ -1059,14 +1074,17 @@
                 success: function (response) {
                     self.setResetBusy(false);
                     if (response.success) {
-                        $("#ousm_passWord, #ousm_confirmPass")
-                            .attr("type", "text")
-                            .val(response.plainPassword || "");
-                        if (response.passExpireDate) {
-                            UI.setHiddenDate("ousm_expiredate", response.passExpireDate);
-                        }
-                        if (response.status != null && Number(response.status) !== -1) {
-                            $("#ousm_statusNew").val("1");
+                        if (Number($("#ousm_txtid").val()) === id && $("#ousm_popupNewGrid").hasClass("show")) {
+                            self.displayedResetPassword = response.plainPassword || null;
+                            $("#ousm_passWord, #ousm_confirmPass")
+                                .attr("type", "text")
+                                .val(self.displayedResetPassword || "");
+                            if (response.passExpireDate) {
+                                UI.setHiddenDate("ousm_expiredate", response.passExpireDate);
+                            }
+                            if (response.status != null && Number(response.status) !== -1) {
+                                $("#ousm_statusNew").val("1");
+                            }
                         }
                         showToast("Success", response.message, true);
                         self.usersManagementData();
@@ -1104,10 +1122,17 @@
             });
         },
 
+        clearPasswordFields: function (isEdit) {
+            this.displayedResetPassword = null;
+            $("#ousm_passWord, #ousm_confirmPass")
+                .attr({ type: "password", placeholder: isEdit ? "••••••••" : "" })
+                .val("");
+        },
+
         populateForm: function (data) {
             if (!data) return;
 
-            $("#ousm_passWord, #ousm_confirmPass").attr("type", "password");
+            this.clearPasswordFields(true);
             $("#ousm_txtid").val(data.id || "");
 
             $("#ousm_lastNamenew").val(data.lastName ?? "");
@@ -1136,8 +1161,6 @@
             $("#ousm_resident").val(data.resident ?? "");
 
             $("#ousm_loginNamenew").val(data.loginName ?? "");
-            $("#ousm_passWord").val(data.passwordHash ?? "");
-            $("#ousm_confirmPass").val(data.passwordHash ?? "");
 
             UI.setHiddenDate("ousm_expiredate", data.passExpireDate);
 
@@ -1149,7 +1172,7 @@
         },
 
         clearForm: function () {
-            $("#ousm_passWord, #ousm_confirmPass").attr("type", "password");
+            this.clearPasswordFields(false);
             $("#ousm_txtid").val("");
 
             $("#ousm_lastNamenew").val("");
@@ -1175,8 +1198,6 @@
             $("#ousm_resident").val("");
 
             $("#ousm_loginNamenew").val("");
-            $("#ousm_passWord").val("");
-            $("#ousm_confirmPass").val("");
             $("#ousm_emailAdress").val("");
 
             $("#ousm_ischeckCashier").prop("checked", false);
@@ -1264,10 +1285,10 @@
                     }
                 ],
 
-                paging: { pageSize: 25 },
+                paging: { pageSize: 20 },
                 pager: {
                     visible: true,
-                    allowedPageSizes: [25, 50, "all"],
+                    allowedPageSizes: [20, 50, 100, "all"],
                     showPageSizeSelector: true,
                     showInfo: true,
                     showNavigationButtons: true

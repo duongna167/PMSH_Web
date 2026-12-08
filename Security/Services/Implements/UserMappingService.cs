@@ -5,6 +5,7 @@ using System.Linq;
 using BaseBusiness.BO;
 using BaseBusiness.Model;
 using BaseBusiness.util;
+using Dapper;
 using Microsoft.Data.SqlClient;
 using Security.Helpers;
 using Security.Services.Interfaces;
@@ -326,159 +327,130 @@ ORDER BY a.LoginName",
             return SecurityRow.CellInt(dt.Rows[0], "UserGroupID");
         }
 
-        public OpResult SaveUserRights(int userId, bool isDataRight, string ids, string login)
+        public OpResult SaveUserRights(int userId, bool isDataRight, string? ids, string login, bool confirmClearAll = false)
         {
             if (userId <= 0)
                 return OpResult.Fail("Select a user.");
-            var exists = DataTableHelper.ExecuteQuery(
-                "SELECT ID FROM Users WITH (NOLOCK) WHERE ID = @Id",
-                new[] { new SqlParameter("@Id", userId) });
-            if (exists.Rows.Count == 0)
+
+            var leafIds = GetLeafIds(isDataRight);
+            var checkedIds = ParseIdSet(ids);
+            if (checkedIds == null || !checkedIds.IsSubsetOf(leafIds))
+                return OpResult.Fail("The rights list changed. Reload it before saving.");
+            if (checkedIds.Count == 0 && !confirmClearAll)
+                return OpResult.Fail("Confirm removal of the displayed rights before saving.");
+
+            using var connection = new SqlConnection(DBUtils.GetDBConnectionString());
+            connection.Open();
+            using var transaction = connection.BeginTransaction(IsolationLevel.Serializable);
+            var groupId = connection.QuerySingleOrDefault<int?>(
+                "SELECT ISNULL(UserGroupID, 0) FROM dbo.Users WITH (UPDLOCK) WHERE ID = @userId", new { userId }, transaction);
+            if (!groupId.HasValue)
                 return OpResult.Fail("User not found.");
-            SaveUserDistribution(userId, LoadUserGroupId(userId), isDataRight, ParseIdSet(ids), login);
+
+            var idColumn = isDataRight ? "FormAndFunctionDataID" : "FormAndFunctionID";
+            var groupIds = LoadDistIds("UserGroupRightDistribution", "UserGroupID", groupId.Value, idColumn, transaction);
+            var userIds = LoadDistIds("UserRightDistribution", "UserID", userId, idColumn, transaction);
+            var now = TextUtils.GetSystemDate();
+
+            foreach (int id in leafIds)
+            {
+                bool needsOverride = checkedIds.Contains(id) != groupIds.Contains(id);
+                if (needsOverride != userIds.Contains(id))
+                    SetRight(transaction, "UserRightDistribution", "UserID", userId, id, isDataRight, needsOverride, login, now);
+            }
+
+            transaction.Commit();
             return OpResult.Ok("Rights saved.");
         }
 
-        public OpResult SaveGroupRights(int groupId, bool isDataRight, string ids, string login)
+        public OpResult SaveGroupRights(int groupId, bool isDataRight, string? ids, string login, bool confirmClearAll = false)
         {
             if (groupId <= 0)
                 return OpResult.Fail("Select a group.");
-            if (ids == null)
-                return OpResult.Fail("Rights tree is still loading.");
+
+            var leafIds = GetLeafIds(isDataRight);
             var checkedIds = ParseIdSet(ids);
+            if (checkedIds == null || !checkedIds.IsSubsetOf(leafIds))
+                return OpResult.Fail("The rights list changed. Reload it before saving.");
+            if (checkedIds.Count == 0 && !confirmClearAll)
+                return OpResult.Fail("Confirm removal of the displayed group rights before saving.");
+
+            using var connection = new SqlConnection(DBUtils.GetDBConnectionString());
+            connection.Open();
+            using var transaction = connection.BeginTransaction(IsolationLevel.Serializable);
+            var groupExists = connection.QuerySingleOrDefault<int>(
+                "SELECT ID FROM dbo.UserGroup WITH (UPDLOCK) WHERE ID = @groupId AND ISNULL(Inactive, 0) = 0",
+                new { groupId }, transaction);
+            if (groupExists == 0)
+                return OpResult.Fail("Active user group not found.");
+
             var idColumn = isDataRight ? "FormAndFunctionDataID" : "FormAndFunctionID";
-            var existing = LoadDistIds("UserGroupRightDistribution", "UserGroupID", groupId, idColumn);
-            if (checkedIds.Count == 0 && existing.Count > 0)
-                return OpResult.Fail("Save cancelled: no functions ticked. This would remove all group rights.");
-            SaveGroupDistribution(groupId, isDataRight, checkedIds, login);
+            var existing = LoadDistIds("UserGroupRightDistribution", "UserGroupID", groupId, idColumn, transaction);
+            var now = TextUtils.GetSystemDate();
+
+            foreach (int id in leafIds)
+            {
+                bool granted = checkedIds.Contains(id);
+                if (granted != existing.Contains(id))
+                    SetRight(transaction, "UserGroupRightDistribution", "UserGroupID", groupId, id, isDataRight, granted, login, now);
+            }
+
+            transaction.Commit();
             return OpResult.Ok("Rights saved.");
         }
 
-        private static HashSet<int> LoadDistIds(string table, string ownerCol, int ownerId, string idColumn)
+        private static HashSet<int> LoadDistIds(
+            string table, string ownerCol, int ownerId, string idColumn, SqlTransaction? transaction = null)
         {
-            var set = new HashSet<int>();
             if (ownerId <= 0)
-                return set;
-            var dt = DataTableHelper.ExecuteQuery(
-                $"SELECT {idColumn} AS Rid FROM {table} WITH (NOLOCK) WHERE {ownerCol} = @Id AND ISNULL({idColumn},0) > 0",
-                new[] { new SqlParameter("@Id", ownerId) });
-            foreach (DataRow r in dt.Rows)
-            {
-                var v = SecurityRow.CellInt(r, "Rid");
-                if (v > 0) set.Add(v);
-            }
-            return set;
+                return new HashSet<int>();
+
+            var sql = $"SELECT {idColumn} FROM dbo.{table} WHERE {ownerCol} = @ownerId AND {idColumn} > 0";
+            if (transaction != null)
+                return transaction.Connection!.Query<int>(sql, new { ownerId }, transaction).ToHashSet();
+
+            using var connection = new SqlConnection(DBUtils.GetDBConnectionString());
+            return connection.Query<int>(sql, new { ownerId }).ToHashSet();
         }
 
-        private static HashSet<int> ParseIdSet(string ids)
+        private static HashSet<int>? ParseIdSet(string? ids)
         {
-            var set = new HashSet<int>();
+            var selected = new HashSet<int>();
             if (string.IsNullOrWhiteSpace(ids))
-                return set;
-            foreach (var part in ids.Split(',', StringSplitOptions.RemoveEmptyEntries))
+                return selected;
+
+            foreach (var part in ids.Split(','))
             {
-                if (int.TryParse(part.Trim(), out var n) && n > 0)
-                    set.Add(n);
+                if (!int.TryParse(part, out int id) || id <= 0)
+                    return null;
+                selected.Add(id);
             }
-            return set;
+            return selected;
         }
 
-        private static void SaveUserDistribution(int userId, int groupId, bool isDataRight, HashSet<int> checkedIds, string login)
+        private static void SetRight(
+            SqlTransaction transaction, string table, string ownerColumn, int ownerId, int functionId,
+            bool isDataRight, bool add, string login, DateTime now)
         {
-            var idColumn = isDataRight ? "FormAndFunctionDataID" : "FormAndFunctionID";
-            var groupIds = LoadDistIds("UserGroupRightDistribution", "UserGroupID", groupId, idColumn);
-            var userIds = LoadDistIds("UserRightDistribution", "UserID", userId, idColumn);
-            var now = TextUtils.GetSystemDate();
-            if (string.IsNullOrWhiteSpace(login))
-                login = "";
-            foreach (var id in GetLeafIds(isDataRight))
+            var connection = transaction.Connection!;
+            if (add)
             {
-                bool inGroup = groupIds.Contains(id);
-                bool check = checkedIds.Contains(id);
-                bool hasUser = userIds.Contains(id);
-                bool needUserRow = (check && !inGroup) || (!check && inGroup);
-                if (needUserRow && !hasUser)
-                    InsertUserRight(userId, id, isDataRight, login, now);
-                else if (!needUserRow && hasUser)
-                    DeleteUserRight(userId, id, isDataRight);
+                connection.Execute($@"
+                    INSERT INTO dbo.{table}
+                        ({ownerColumn}, FormAndFunctionID, FormAndFunctionDataID, ViewRight, CreateRight,
+                         ModifyRight, DeleteRight, SpecialRight, CreatedBy, CreatedDate, UpdatedBy, UpdatedDate)
+                    VALUES
+                        (@ownerId, @function, @data, 1, 1, 1, 1, 1, @login, @now, @login, @now)",
+                    new { ownerId, function = isDataRight ? 0 : functionId, data = isDataRight ? functionId : 0, login, now },
+                    transaction);
             }
-        }
-
-        private static void SaveGroupDistribution(int groupId, bool isDataRight, HashSet<int> checkedIds, string login)
-        {
-            var idColumn = isDataRight ? "FormAndFunctionDataID" : "FormAndFunctionID";
-            var existing = LoadDistIds("UserGroupRightDistribution", "UserGroupID", groupId, idColumn);
-            var now = TextUtils.GetSystemDate();
-            foreach (var id in GetLeafIds(isDataRight))
+            else
             {
-                bool check = checkedIds.Contains(id);
-                bool has = existing.Contains(id);
-                if (check && !has)
-                    InsertGroupRight(groupId, id, isDataRight, login, now);
-                else if (!check && has)
-                    DeleteGroupRight(groupId, id, isDataRight);
+                var idColumn = isDataRight ? "FormAndFunctionDataID" : "FormAndFunctionID";
+                connection.Execute(
+                    $"DELETE FROM dbo.{table} WHERE {ownerColumn} = @ownerId AND {idColumn} = @functionId",
+                    new { ownerId, functionId }, transaction);
             }
-        }
-
-        private static void InsertUserRight(int userId, int functionId, bool isDataRight, string login, DateTime now)
-        {
-            DataTableHelper.ExecuteNonQueryText(@"
-IF NOT EXISTS (
-    SELECT 1 FROM UserRightDistribution WITH (NOLOCK)
-    WHERE UserID = @UserID
-      AND ISNULL(FormAndFunctionID,0) = @FnId
-      AND ISNULL(FormAndFunctionDataID,0) = @DataId)
-INSERT INTO UserRightDistribution
-    (FormAndFunctionID, UserID, ViewRight, CreateRight, ModifyRight, DeleteRight, SpecialRight,
-     CreatedBy, CreatedDate, UpdatedBy, UpdatedDate, FormAndFunctionDataID)
-VALUES
-    (@FnId, @UserID, 1, 1, 1, 1, 1, @Login, @Now, @Login, @Now, @DataId)",
-                new[]
-                {
-                    new SqlParameter("@UserID", userId),
-                    new SqlParameter("@FnId", isDataRight ? 0 : functionId),
-                    new SqlParameter("@DataId", isDataRight ? functionId : 0),
-                    new SqlParameter("@Login", (object)login ?? ""),
-                    new SqlParameter("@Now", now)
-                });
-        }
-
-        private static void DeleteUserRight(int userId, int functionId, bool isDataRight)
-        {
-            var col = isDataRight ? "FormAndFunctionDataID" : "FormAndFunctionID";
-            DataTableHelper.ExecuteNonQueryText(
-                $"DELETE FROM UserRightDistribution WHERE UserID = @UserID AND {col} = @Fid",
-                new[]
-                {
-                    new SqlParameter("@UserID", userId),
-                    new SqlParameter("@Fid", functionId)
-                });
-        }
-
-        private static void InsertGroupRight(int groupId, int functionId, bool isDataRight, string login, DateTime now)
-        {
-            UserGroupRightDistributionBO.Instance.Insert(new UserGroupRightDistributionModel
-            {
-                UserGroupID = groupId,
-                FormAndFunctionID = isDataRight ? 0 : functionId,
-                FormAndFunctionDataID = isDataRight ? functionId : 0,
-                ViewRight = true,
-                CreateRight = true,
-                ModifyRight = true,
-                DeleteRight = true,
-                SpecialRight = true,
-                CreatedBy = login,
-                CreatedDate = now,
-                UpdatedBy = login,
-                UpdatedDate = now
-            });
-        }
-
-        private static void DeleteGroupRight(int groupId, int functionId, bool isDataRight)
-        {
-            var col = isDataRight ? "FormAndFunctionDataID" : "FormAndFunctionID";
-            UserGroupRightDistributionBO.Instance.DeleteByExpression(
-                new Expression("UserGroupID", groupId, "=").And(new Expression(col, functionId, "=")));
         }
     }
 }

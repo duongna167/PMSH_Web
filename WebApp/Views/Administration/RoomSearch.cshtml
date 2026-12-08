@@ -96,6 +96,8 @@
                     <div>
                         <button id="rmS_btnView" type="button" class="mui-button mui-button-search">Search</button>
                         <button id="rmS_btnNew" type="button" class="mui-button mui-button-new">New</button>
+                        <button id="rmS_btnEdit" type="button" class="mui-button mui-button-edit">Edit</button>
+                        <button id="rmS_btnDelete" type="button" class="mui-button mui-button-delete">Delete</button>
                         <button id="rmS_btnExportExcel" type="button" class="mui-button mui-button-export">Excel</button>
                         <button type="button" class="mui-button mui-button-close" data-bs-dismiss="modal">Close</button>
                     </div>
@@ -362,6 +364,8 @@
             filterZone: "#rmS_filterZone",
             btnView: "#rmS_btnView",
             btnNew: "#rmS_btnNew",
+            btnEdit: "#rmS_btnEdit",
+            btnDelete: "#rmS_btnDelete",
             btnExportExcel: "#rmS_btnExportExcel",
             btnSave: "#rmS_btnSave",
             modalLabel: "#rmS_itemModalLabel",
@@ -400,6 +404,8 @@
 
             $(document).off("click", rmS_selectors.btnView).on("click", rmS_selectors.btnView, rmS_loadData);
             $(document).off("click", rmS_selectors.btnNew).on("click", rmS_selectors.btnNew, rmS_openAddModal);
+            $(document).off("click.roomSearch", rmS_selectors.btnEdit).on("click.roomSearch", rmS_selectors.btnEdit, rmS_openEditModal);
+            $(document).off("click.roomSearch", rmS_selectors.btnDelete).on("click.roomSearch", rmS_selectors.btnDelete, rmS_delete);
             FormModal.bindSave("rmS_btnSave", rmS_save);
             $(document).off("click", rmS_selectors.btnExportExcel).on("click", rmS_selectors.btnExportExcel, rmS_exportExcel);
             $(rmS_selectors.filterRoomNo).off("keydown").on("keydown", function (e) {
@@ -441,6 +447,7 @@
         function rmS_loadGrid(data) {
             $(rmS_selectors.grid).dxDataGrid({
                 dataSource: data,
+                keyExpr: "id",
                 width: "100%",
                 allowColumnResizing: true,
                 columnResizingMode: "widget",
@@ -465,6 +472,7 @@
                     showNavigationButtons: true
                 },
                 scrolling: { mode: "standard", showScrollbar: "always" },
+                onRowDblClick: function (e) { pmshEditGridRow(e, rmS_selectors.btnEdit); },
                 onSelectionChanged: function (e) {
                     rmS_selectedRowData = e.selectedRowsData.length > 0 ? e.selectedRowsData[0] : null;
                 }

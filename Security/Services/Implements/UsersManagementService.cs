@@ -9,6 +9,7 @@ using System.Text.RegularExpressions;
 using BaseBusiness.BO;
 using BaseBusiness.Model;
 using BaseBusiness.util;
+using Dapper;
 using Microsoft.Data.SqlClient;
 using Security.Helpers;
 using Security.Services.Interfaces;
@@ -41,23 +42,16 @@ namespace Security.Services.Implements
             return DataTableHelper.getTableData("spSearchUsers", param);
         }
 
-        public UsersModel? GetById(int id)
-        {
-            var model = UsersBO.Instance.FindByPrimaryKey(id) as UsersModel;
-            if (model != null && !string.IsNullOrEmpty(model.PasswordHash))
-            {
-                model.PasswordHash = DBUtils.Decrypt(
-                    model.PasswordHash, DBUtils.passPhrase, DBUtils.saltValue, DBUtils.hashAlgorithm,
-                    DBUtils.passwordIterations, DBUtils.initVector, DBUtils.keySize);
-            }
-            return model;
-        }
+        public UsersModel? GetById(int id) => UsersBO.Instance.FindByPrimaryKey(id) as UsersModel;
 
         public OpResult Save(UsersModel modelRoom, string computerIp = "", int actorUserId = 0, string actorUserName = "")
         {
-            modelRoom.PasswordHash = DBUtils.Encrypt(
-                modelRoom.PasswordHash, DBUtils.passPhrase, DBUtils.saltValue, DBUtils.hashAlgorithm,
-                DBUtils.passwordIterations, DBUtils.initVector, DBUtils.keySize);
+            bool hasNewPassword = !string.IsNullOrWhiteSpace(modelRoom.PasswordHash);
+            if (modelRoom.ID == 0 && !hasNewPassword)
+                return OpResult.Fail("Password is required.");
+
+            if (hasNewPassword)
+                modelRoom.PasswordHash = EncryptPassword(modelRoom.PasswordHash);
             var newLogin = (modelRoom.LoginName ?? string.Empty).Trim();
             modelRoom.LoginName = newLogin;
             if (string.IsNullOrWhiteSpace(newLogin))
@@ -83,25 +77,47 @@ namespace Security.Services.Implements
                 return OpResult.Ok("User inserted successfully.", new { id = modelRoom.ID });
             }
 
-            var existing = (UsersModel)UsersBO.Instance.FindByPrimaryKey(modelRoom.ID);
-            if (existing != null && existing.Status == -1 && modelRoom.Status == 1)
-                return OpResult.Fail("A terminated user cannot be activated again.");
+            UsersModel existing;
+            bool passwordChanged;
+            var pt = new ProcessTransactions();
+            try
+            {
+                pt.OpenConnection();
+                pt.BeginTransaction();
+                var savedUser = pt.Connection.QuerySingleOrDefault<UsersModel>(
+                    "SELECT * FROM dbo.Users WITH (UPDLOCK) WHERE ID = @ID", new { modelRoom.ID }, pt.Transaction);
+                if (savedUser == null)
+                    return OpResult.Fail("User not found.");
+                existing = savedUser;
+                if (existing.Status == -1 && modelRoom.Status == 1)
+                    return OpResult.Fail("A terminated user cannot be activated again.");
 
-            bool passwordChanged = existing != null && existing.PasswordHash != modelRoom.PasswordHash;
+                if (!hasNewPassword)
+                    modelRoom.PasswordHash = existing.PasswordHash;
+                modelRoom.SaltKey = existing.SaltKey;
+                passwordChanged = hasNewPassword && existing.PasswordHash != modelRoom.PasswordHash;
+                modelRoom.PasswordStatus = !passwordChanged && existing.PasswordStatus;
+                UsersBO.Instance.PreSavingChecking(modelRoom);
+                pt.Update(modelRoom);
+                pt.CommitTransaction();
+            }
+            finally
+            {
+                pt.CloseConnection();
+            }
             if (passwordChanged)
-                modelRoom.PasswordStatus = false;
-            else if (existing != null)
-                modelRoom.PasswordStatus = existing.PasswordStatus;
-            UsersBO.Instance.Update(modelRoom);
-            if (passwordChanged)
-                UserDetailLog.Write(modelRoom.ID, "", UserDetailLog.TypeChange, computerIp);
+                UserDetailLog.Write(modelRoom.ID, UserDetailLog.TypeChange, computerIp);
 
             var desc = $"Update user {modelRoom.LoginName}";
-            if (existing != null && existing.Status != modelRoom.Status)
+            if (existing.Status != modelRoom.Status)
                 desc += $". Status {StatusName(existing.Status)} -> {StatusName(modelRoom.Status)}";
             WriteUsersActivityLog(modelRoom.ID, actorUserId, actorUserName, "Update", existing, modelRoom, desc);
             return OpResult.Ok("User updated successfully.", new { id = modelRoom.ID });
         }
+
+        private static string EncryptPassword(string password) => DBUtils.Encrypt(
+            password, DBUtils.passPhrase, DBUtils.saltValue, DBUtils.hashAlgorithm,
+            DBUtils.passwordIterations, DBUtils.initVector, DBUtils.keySize);
 
         public OpResult ResetPassword(UsersModel modelRoom, string computerIp = "", int actorUserId = 0, string actorUserName = "")
         {
@@ -112,9 +128,7 @@ namespace Security.Services.Implements
                 return OpResult.Fail("User not found.");
 
             string tempPassword = GenerateRandomPassword(8);
-            user.PasswordHash = DBUtils.Encrypt(
-                tempPassword, DBUtils.passPhrase, DBUtils.saltValue, DBUtils.hashAlgorithm,
-                DBUtils.passwordIterations, DBUtils.initVector, DBUtils.keySize);
+            user.PasswordHash = EncryptPassword(tempPassword);
             user.PasswordStatus = false;
             if (user.Status != -1)
                 user.Status = 1;
@@ -123,7 +137,7 @@ namespace Security.Services.Implements
             if (modelRoom.UserUpdateID != 0)
                 user.UserUpdateID = modelRoom.UserUpdateID;
             UsersBO.Instance.Update(user);
-            UserDetailLog.Write(user.ID, "", UserDetailLog.TypeChange, computerIp);
+            UserDetailLog.Write(user.ID, UserDetailLog.TypeChange, computerIp);
             WriteUsersActivityLog(user.ID, actorUserId, actorUserName, "ResetPassword", null, null,
                 $"Reset password for user {user.LoginName}");
             return OpResult.Ok("The password has been reset.", new Dictionary<string, object>

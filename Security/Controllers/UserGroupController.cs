@@ -45,9 +45,9 @@ namespace Security.Controllers
                                 )).ToList();
                 return Json(new { totalCount = data.Count, data });
             }
-            catch (Exception ex)
+            catch (Exception)
             {
-                return Json(new { totalCount = 0, data = new List<object>(), error = ex.Message });
+                return StatusCode(500, new { message = "Unable to load user groups." });
             }
         }
 
