@@ -577,8 +577,38 @@
             });
         }
 
-        function deleteNotImplemented() {
-            showToast("Error", "No information available regarding the dependent table. The functionality has not yet been implemented.");
+        function deleteSelected() {
+            const id = _selectedRowData?.id;
+            if (!id) {
+                showToast("Warning", "Please select a link to delete.", false);
+                return;
+            }
+            if (!confirm("Are you sure you want to delete this link?")) return;
+
+            $(SEL.btnDelete).prop("disabled", true);
+            showLoading(true);
+            $.ajax({
+                url: "/Administration/Transaction/DeleteTAL",
+                type: "POST",
+                data: { id },
+                headers: csrfHeaders()
+            })
+                .done(function (result) {
+                    if (!result?.success) {
+                        showToast("Error", result?.message || "Unable to delete the link.", false);
+                        return;
+                    }
+                    _selectedRowData = null;
+                    refreshGrid();
+                    showToast("Success", result.message, true);
+                })
+                .fail(function () {
+                    showToast("Error", "Unable to delete the link.", false);
+                })
+                .always(function () {
+                    showLoading(false);
+                    $(SEL.btnDelete).prop("disabled", false);
+                });
         }
 
         // -----------------------
@@ -654,7 +684,7 @@
                 .off("click.transArL", SEL.btnView).on("click.transArL", SEL.btnView, refreshGrid)
                 .off("click.transArL", SEL.btnNew).on("click.transArL", SEL.btnNew, openNew)
                 .off("click.transArL", SEL.btnEdit).on("click.transArL", SEL.btnEdit, openEdit)
-                .off("click.transArL", SEL.btnDelete).on("click.transArL", SEL.btnDelete, deleteNotImplemented)
+                .off("click.transArL", SEL.btnDelete).on("click.transArL", SEL.btnDelete, deleteSelected)
                 .off("click.transArL", SEL.btnExportExcel).on("click.transArL", SEL.btnExportExcel, exportExcel)
 
                 .off("click.transArL", SEL.btnRefreshNew).on("click.transArL", SEL.btnRefreshNew, refreshNewModal)

@@ -74,21 +74,36 @@ namespace Security.Controllers
         }
 
         [HttpGet]
+        [ResponseCache(Location = ResponseCacheLocation.None, NoStore = true)]
         public IActionResult UsersManagementDetail(int id)
         {
             try
             {
-                return Json(_service.GetById(id));
+                var user = _service.GetById(id);
+                if (user == null)
+                    return NotFound(new { message = "User not found." });
+
+                return Json(new
+                {
+                    user.ID, user.LoginName, user.FirstName, user.LastName, user.MiddleName,
+                    user.Sex, user.JobTitleID, user.DepartmentID, user.UserGroupID,
+                    user.BirthOfDate, user.StartWorking, user.HomeAddress, user.Telephone,
+                    user.HandPhone, user.Communication, user.PostalCode, user.Resident,
+                    user.PassExpireDate, user.Email, user.IsCashier, user.CashierNo, user.Status
+                });
             }
-            catch (Exception ex)
+            catch (Exception)
             {
-                return Json(new { error = ex.Message });
+                return StatusCode(500, new { message = "Unable to load user details." });
             }
         }
 
         [HttpPost]
-        public IActionResult UpdateUsersManagement(UsersModel modelRoom)
+        public IActionResult UpdateUsersManagement(UsersModel modelRoom, string? confirmPassword)
         {
+            if (!string.IsNullOrWhiteSpace(modelRoom.PasswordHash) && modelRoom.PasswordHash != confirmPassword)
+                return Json(new { success = false, message = "Password and Confirm Password do not match." });
+
             try
             {
                 return ToJson(_service.Save(

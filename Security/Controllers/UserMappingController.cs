@@ -68,38 +68,38 @@ namespace Security.Controllers
         public IActionResult RightTree(int ownerId, int isDataRight, int isUser)
         {
             try { return Json(_service.RightTree(ownerId, isDataRight == 1, isUser == 1)); }
-            catch (Exception ex) { return Json(new { error = ex.Message }); }
+            catch (Exception) { return StatusCode(500, new { message = "Unable to load rights." }); }
         }
 
         [RequireFunction("usr_UserRight")]
         [HttpPost]
-        public IActionResult SaveUserRights(int userId, int isDataRight, string ids)
+        public IActionResult SaveUserRights(int userId, int isDataRight, string? ids, bool confirmClearAll = false)
         {
             try
             {
                 var login = HttpContext.Session.GetString("LoginName") ?? "";
-                var r = _service.SaveUserRights(userId, isDataRight == 1, ids, login);
+                var r = _service.SaveUserRights(userId, isDataRight == 1, ids, login, confirmClearAll);
                 return Json(new { success = r.Success, message = r.Message });
             }
-            catch (Exception ex)
+            catch (Exception)
             {
-                return Json(new { success = false, message = ex.Message });
+                return StatusCode(500, new { success = false, message = "Unable to save user rights." });
             }
         }
 
         [RequireFunction("usr_GroupUserRight")]
         [HttpPost]
-        public IActionResult SaveGroupRights(int groupId, int isDataRight, string ids)
+        public IActionResult SaveGroupRights(int groupId, int isDataRight, string? ids, bool confirmClearAll = false)
         {
             try
             {
                 var login = HttpContext.Session.GetString("LoginName") ?? "";
-                var r = _service.SaveGroupRights(groupId, isDataRight == 1, ids, login);
+                var r = _service.SaveGroupRights(groupId, isDataRight == 1, ids, login, confirmClearAll);
                 return Json(new { success = r.Success, message = r.Message });
             }
-            catch (Exception ex)
+            catch (Exception)
             {
-                return Json(new { success = false, message = ex.Message });
+                return StatusCode(500, new { success = false, message = "Unable to save group rights." });
             }
         }
     }

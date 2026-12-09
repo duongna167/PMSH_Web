@@ -1,6 +1,23 @@
 (function (window, $) {
     if (window.SmcRightsTree) return;
 
+    function injectCheckStyle() {
+        if (document.getElementById("smc-rights-tree-style")) return;
+        const style = document.createElement("style");
+        style.id = "smc-rights-tree-style";
+        style.textContent =
+            "input.smc-check.smc-mix{" +
+            "appearance:none;-webkit-appearance:none;" +
+            "width:14px;height:14px;min-width:14px;min-height:14px;margin:0;padding:0;" +
+            "border:1px solid #027C75;border-radius:2px;background:#027C75;" +
+            "position:relative;flex:0 0 14px;cursor:pointer;vertical-align:middle;" +
+            "}" +
+            "input.smc-check.smc-mix::after{" +
+            "content:'';position:absolute;left:2px;right:2px;top:5px;height:2px;background:#fff;" +
+            "}";
+        document.head.appendChild(style);
+    }
+
     window.SmcRightsTree = {
         bind: function ($el, options) {
             options = options || {};
@@ -12,15 +29,21 @@
             let checkedSet = {};
             let tree = null;
             let ready = false;
-            let boundKey = null;
             let boundSig = "";
+            let loadVersion = 0;
+
+            function nid(v) {
+                const n = parseInt(v, 10);
+                return isNaN(n) ? 0 : n;
+            }
 
             function indexTree(data) {
                 childrenByParent = {};
                 (data || []).forEach(function (row) {
-                    const p = row.parentId == null ? 0 : row.parentId;
+                    const p = nid(row.parentId);
+                    const id = nid(row.id);
                     if (!childrenByParent[p]) childrenByParent[p] = [];
-                    childrenByParent[p].push(row.id);
+                    childrenByParent[p].push(id);
                 });
             }
 
@@ -36,6 +59,7 @@
             function leafIdsOfKey(key) {
                 const ids = [];
                 function walk(id) {
+                    id = nid(id);
                     const kids = childrenByParent[id] || [];
                     if (!kids.length) {
                         if (id > 0) ids.push(id);
@@ -47,18 +71,32 @@
                 return ids;
             }
 
-            function checkStateByKey(key) {
-                const leaves = leafIdsOfKey(key);
-                let count = 0;
-                leaves.forEach(function (id) { if (checkedSet[id]) count++; });
-                return { count: count, total: leaves.length };
+            function nodeState(key) {
+                key = nid(key);
+                const kids = childrenByParent[key] || [];
+                if (!kids.length)
+                    return key > 0 && checkedSet[key] ? "on" : "off";
+                let sawOn = false, sawOff = false;
+                for (let i = 0; i < kids.length; i++) {
+                    const st = nodeState(kids[i]);
+                    if (st === "mix") return "mix";
+                    if (st === "on") sawOn = true;
+                    else sawOff = true;
+                    if (sawOn && sawOff) return "mix";
+                }
+                return sawOn ? "on" : "off";
             }
 
             function fillCheckbox(box, key) {
                 if (!box) return;
-                const st = checkStateByKey(key);
-                box.checked = st.total > 0 && st.count === st.total;
-                box.indeterminate = st.count > 0 && st.count < st.total;
+                const st = nodeState(key);
+                const mix = st === "mix";
+                const on = st === "on";
+                box.disabled = !ready;
+                box.checked = on;
+                box.indeterminate = mix;
+                box.classList.toggle("smc-mix", mix);
+                box.setAttribute("aria-checked", mix ? "mixed" : on ? "true" : "false");
             }
 
             function syncCheckboxes() {
@@ -69,17 +107,16 @@
             }
 
             function toggleKey(key) {
-                key = parseInt(key, 10);
-                if (isNaN(key)) return;
+                if (!ready) return;
+                key = nid(key);
                 const ids = leafIdsOfKey(key);
                 if (!ids.length) return;
-                const st = checkStateByKey(key);
-                const on = st.count === 0;
+                const on = nodeState(key) !== "on";
                 ids.forEach(function (id) {
                     if (on) checkedSet[id] = true;
                     else delete checkedSet[id];
                 });
-                setTimeout(syncCheckboxes, 0);
+                syncCheckboxes();
             }
 
             function bindCheckClicks() {
@@ -89,25 +126,14 @@
                 if (host._smcCheckBound) return;
                 host._smcCheckBound = true;
                 host.addEventListener("click", function (ev) {
-                    const t = ev.target;
-                    if (!t || !t.closest) return;
-                    const box = t.classList && t.classList.contains(checkClass)
-                        ? t
-                        : (t.closest("." + cellClass) && t.closest("." + cellClass).querySelector("input." + checkClass));
-                    if (!box) return;
-                    ev.preventDefault();
+                    if (ev.target.closest?.("." + cellClass)) ev.stopPropagation();
+                }, true);
+                host.addEventListener("change", function (ev) {
+                    const box = ev.target;
+                    if (!box.matches?.("input." + checkClass)) return;
                     ev.stopPropagation();
                     if (host._smcToggle) host._smcToggle(box.getAttribute("data-key"));
                 }, true);
-            }
-
-            function absorbVisibleLeaves() {
-                $el.find("input." + checkClass).each(function () {
-                    const key = parseInt(this.getAttribute("data-key"), 10);
-                    if (!(key > 0)) return;
-                    if (this.checked) checkedSet[key] = true;
-                    else delete checkedSet[key];
-                });
             }
 
             function applyGranted(ids) {
@@ -122,7 +148,6 @@
 
             function collect() {
                 if (!ready) return null;
-                absorbVisibleLeaves();
                 return Object.keys(checkedSet)
                     .map(function (k) { return parseInt(k, 10); })
                     .filter(function (k) { return k > 0 && checkedSet[k]; })
@@ -133,7 +158,7 @@
                 if (!el) return;
                 let box = el.querySelector("input." + checkClass);
                 if (!box) {
-                    const wrap = document.createElement("div");
+                    const wrap = document.createElement("label");
                     wrap.className = cellClass;
                     box = document.createElement("input");
                     box.type = "checkbox";
@@ -152,6 +177,7 @@
             function init(data) {
                 data = data || [];
                 ready = false;
+                injectCheckStyle();
                 bindCheckClicks();
                 indexTree(data);
                 if ($el.data("dxTreeList")) $el.dxTreeList("dispose");
@@ -173,7 +199,7 @@
                         dataField: "name",
                         caption: caption,
                         cellTemplate: function (container, cellOptions) {
-                            const wrap = $("<div class='" + cellClass + "'>");
+                            const wrap = $("<label class='" + cellClass + "'>");
                             const box = $("<input type='checkbox' class='" + checkClass + "'>").attr("data-key", cellOptions.key);
                             fillCheckbox(box[0], cellOptions.key);
                             wrap.append(box);
@@ -199,7 +225,7 @@
             }
 
             function catalogSig(data) {
-                return (data || []).map(function (r) { return r.id + ":" + (r.name || ""); }).join("|");
+                return JSON.stringify(data.map(function (r) { return [r.id, r.parentId, r.name]; }));
             }
 
             function ensure(data, key) {
@@ -209,15 +235,31 @@
                     indexTree(data);
                     return;
                 }
-                boundKey = key;
                 boundSig = sig;
                 init(data);
             }
 
+            async function load(ownerId, isDataRight, isUser) {
+                const version = ++loadVersion;
+                ready = false;
+                checkedSet = {};
+                syncCheckboxes();
+                if (!ownerId) return;
+
+                try {
+                    const nodes = await $.getJSON("/UserMapping/RightTree", { ownerId, isDataRight, isUser });
+                    if (version !== loadVersion) return;
+                    if (!Array.isArray(nodes)) throw new Error(nodes?.error || "Unable to load rights.");
+                    ensure(nodes, isDataRight);
+                    applyGranted(nodes.filter(node => node.isLeaf && node.granted).map(node => node.id));
+                } catch (error) {
+                    if (version === loadVersion)
+                        throw new Error(error.responseJSON?.message || error.message || "Unable to load rights.");
+                }
+            }
+
             return {
-                init: init,
-                ensure: ensure,
-                applyGranted: applyGranted,
+                load: load,
                 collect: collect,
                 isReady: function () { return ready; },
                 updateDimensions: function () {
@@ -227,12 +269,12 @@
                     }
                 },
                 dispose: function () {
+                    loadVersion++;
                     if ($el.data("dxTreeList")) $el.dxTreeList("dispose");
                     $el.empty();
                     tree = null;
                     checkedSet = {};
                     childrenByParent = {};
-                    boundKey = null;
                     boundSig = "";
                     ready = false;
                 }

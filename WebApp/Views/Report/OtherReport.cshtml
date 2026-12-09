@@ -519,6 +519,13 @@
     #reportContainer .dx-datagrid .dx-datagrid-filter-row .dx-texteditor-input {
         font-size: 13px !important;
     }
+    #reportContainer .dx-datagrid .dx-datagrid-filter-row > td {
+        border-right: 1px solid #ddd !important;
+        border-bottom: 1px solid #ddd !important;
+    }
+    #reportContainer .dx-datagrid .dx-datagrid-filter-row > td:last-child {
+        border-right: none !important;
+    }
 
     #reportContainer .dx-datagrid .dx-datagrid-total-footer td,
     #reportContainer .dx-datagrid .dx-datagrid-group-footer td {
@@ -949,10 +956,7 @@
           $(window).on('resize', fitReportPage);
 
           localStorage.removeItem("CompanyName");
-
-         // Gán giá trị mới từ ViewBag vào localStorage
-         var companyName = '@ViewBag.CompanyName';
-          console.log(companyName);
+         var companyName = @Html.Raw(System.Text.Json.JsonSerializer.Serialize((string)(ViewBag.CompanyName ?? "")));
          localStorage.setItem("CompanyName", companyName);
 
     $(".report-link").each(function () {
@@ -1361,6 +1365,68 @@
         };
     });
 
+    function unbindReportExportClicks() {
+        ["#btnExportPdf", "#btnExportExcel", "#btnPrint", "#btnPrintGrid"].forEach(function (sel) {
+            $(document).off("click", sel);
+            $(document).off("click.rptPdf", sel);
+            $(document).off("click.rptExcel", sel);
+        });
+    }
+
+    function keepSingleExportClick(sel) {
+        var el = document.querySelector("#reportContainer " + sel) || document.querySelector(sel);
+        if (!el) return;
+        var ev = $._data(el, "events");
+        var nDirect = ev && ev.click ? ev.click.length : 0;
+        var docEv = $._data(document, "events");
+        var delegated = [];
+        if (docEv && docEv.click) {
+            delegated = docEv.click.filter(function (h) { return h.selector === sel; });
+        }
+        if (nDirect > 0 && delegated.length) {
+            $(document).off("click", sel);
+        }
+        if (nDirect > 1) {
+            var last = ev.click[ev.click.length - 1].handler;
+            $(el).off("click").on("click.rptOnce", last);
+        }
+        if (nDirect === 0 && delegated.length > 1) {
+            var lastD = delegated[delegated.length - 1].handler;
+            $(document).off("click", sel).on("click", sel, lastD);
+        }
+    }
+
+    function guardPdfSaveOnce() {
+        var ns = window.jspdf;
+        if (!ns || !ns.jsPDF || !ns.jsPDF.prototype || ns.jsPDF.prototype._rptSaveOnce) return;
+        var origSave = ns.jsPDF.prototype.save;
+        ns.jsPDF.prototype._rptSaveOnce = true;
+        ns.jsPDF.prototype.save = function () {
+            var t = Date.now();
+            if (window._rptPdfSaveAt && t - window._rptPdfSaveAt < 1500) return;
+            window._rptPdfSaveAt = t;
+            return origSave.apply(this, arguments);
+        };
+    }
+
+    function injectReportHtml(html) {
+        unbindReportExportClicks();
+        var $wrap = $("<div>").append($.parseHTML(html, document, true));
+        var scripts = [];
+        $wrap.find("script").each(function () {
+            if (this.src) return;
+            scripts.push(this.text || this.textContent || this.innerHTML || "");
+            $(this).remove();
+        });
+        $("#reportContainer").empty().append($wrap.contents());
+        scripts.forEach(function (code) {
+            if (code) $.globalEval(code);
+        });
+        keepSingleExportClick("#btnExportPdf");
+        keepSingleExportClick("#btnExportExcel");
+        guardPdfSaveOnce();
+    }
+
     function loadReport(reportName, title) {
         abortPendingReportAjax();
         $.ajax({
@@ -1379,11 +1445,7 @@
                 } else if (typeof window.closeAllDatepickers === 'function') {
                     window.closeAllDatepickers(null);
                 }
-                $('#reportContainer').html(result);
-                $(result).filter('script').each(function () {
-                    if (this.src) return;
-                    $.globalEval(this.text || this.textContent || this.innerHTML || '');
-                });
+                injectReportHtml(result);
                 initLoadedReportDates(document.getElementById('reportContainer'));
                 document.querySelector('.report-page > .function_wrapper').scrollTop = 0;
                 layoutReportFilters(document.getElementById('reportContainer'));
@@ -1404,7 +1466,7 @@
             if (link.blur) link.blur();
         }, true);
 
-        $(document).on('click', '.report-link', function (e) {
+        $(document).off('click', '.report-link').on('click', '.report-link', function (e) {
             e.preventDefault();
             e.stopPropagation();
             var menu = this.closest('.report-menu-body');

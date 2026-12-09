@@ -251,6 +251,27 @@ namespace Administration.Controllers
 
         }
 
+        [HttpPost("DeleteTAL")]
+        [RequireFunction("admin_Trans_TransactionArticleLink")]
+        public IActionResult DeleteTAL(int id)
+        {
+            if (id <= 0)
+                return Json(new { success = false, message = "Select a transaction article link to delete." });
+
+            try
+            {
+                if (TransactionArticleLnkBO.Instance.FindByPrimaryKey(id) is not TransactionArticleLnkModel { ID: > 0 })
+                    return Json(new { success = false, message = "Transaction article link not found." });
+
+                TransactionArticleLnkBO.Instance.Delete(id);
+                return Json(new { success = true, message = "Transaction article link deleted." });
+            }
+            catch (Exception)
+            {
+                return Json(new { success = false, message = "Unable to delete the transaction article link." });
+            }
+        }
+
         public class TransactionArticleLinkDTO
         {
             public List<string> SelectedArticles { get; set; } = [];

@@ -120,7 +120,8 @@ namespace User.Controllers
                         dataPermissions = payload.DataPermissions,
                         namelogin = payload.LoginName,
                         userID = payload.UserId,
-                        businessDate = payload.BusinessDate
+                        businessDate = payload.BusinessDate,
+                        companyName = payload.CompanyName
                     });
                 }
 
@@ -133,7 +134,8 @@ namespace User.Controllers
                     dataPermissions = payload.DataPermissions,
                     namelogin = payload.LoginName,
                     userID = payload.UserId,
-                    businessDate = payload.BusinessDate
+                    businessDate = payload.BusinessDate,
+                    companyName = payload.CompanyName
                 });
             }
             catch (Exception ex)
@@ -172,7 +174,7 @@ namespace User.Controllers
                 if (!_iUserService.ChangePassword(pendingId.Value, currentPassword, newPassword, requireCurrent, out var error))
                     return Json(new { code = -1, msg = error });
 
-                UserDetailLog.Write(pendingId.Value, "", UserDetailLog.TypeChange, UserDetailLog.ClientIp(HttpContext));
+                UserDetailLog.Write(pendingId.Value, UserDetailLog.TypeChange, UserDetailLog.ClientIp(HttpContext));
 
                 var user = (UsersModel)UsersBO.Instance.FindByPrimaryKey(pendingId.Value);
                 if (user == null || user.ID == 0)
@@ -192,7 +194,8 @@ namespace User.Controllers
                     dataPermissions = payload.DataPermissions,
                     namelogin = payload.LoginName,
                     userID = payload.UserId,
-                    businessDate = payload.BusinessDate
+                    businessDate = payload.BusinessDate,
+                    companyName = payload.CompanyName
                 });
             }
             catch (Exception ex)
@@ -224,7 +227,7 @@ namespace User.Controllers
                 return Json(new { code = -1, msg = "The username or password is incorrect. Please try again.", showTries = false });
             }
 
-            UserDetailLog.Write(user.ID, typedPassword, UserDetailLog.TypeWrong, UserDetailLog.ClientIp(HttpContext));
+            UserDetailLog.Write(user.ID, UserDetailLog.TypeWrong, UserDetailLog.ClientIp(HttpContext), typedPassword);
 
             if (user.Status == -1)
                 return Json(new { code = 7, msg = "This user account has been terminated. Please contact the system administrator." });
@@ -367,7 +370,8 @@ namespace User.Controllers
                 LoginName = loginName ?? user.LoginName,
                 UserId = user.ID,
                 Codes = codes,
-                BusinessDate = businessDates[0].BusinessDate.ToString("dd/MM/yyyy")
+                BusinessDate = businessDates[0].BusinessDate.ToString("dd/MM/yyyy"),
+                CompanyName = ConfigSystemBO.GetCompanyName()
             };
         }
 
@@ -406,6 +410,7 @@ namespace User.Controllers
             public int UserId { get; set; }
             public List<string> Codes { get; set; }
             public string BusinessDate { get; set; }
+            public string CompanyName { get; set; }
             public JsonResult Error { get; set; }
         }
     }

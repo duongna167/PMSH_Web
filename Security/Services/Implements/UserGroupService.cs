@@ -43,7 +43,7 @@ namespace Security.Services.Implements
             if (user.Length > 100)
                 return OpResult.Missing("User must be at most 100 characters.");
             if (inactive != "0" && inactive != "1")
-                errors.Add(new { field = "ckActive", message = "Active must be checked or uncheked." });
+                errors.Add(new { field = "inactive", message = "Inactive must be checked or unchecked." });
 
             int parsedId = 0;
             bool isUpdate = false;

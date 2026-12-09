@@ -24,23 +24,24 @@ namespace BaseBusiness.util
             return ip.ToString();
         }
 
-        public static void Write(int userId, string typedPassword, int type, string computerIp)
+        public static void Write(int userId, int type, string computerIp, string typedPassword = "")
         {
             if (userId <= 0)
                 return;
             try
             {
-                var pwd = typedPassword ?? "";
-                if (pwd.Length > 50)
-                    pwd = pwd.Substring(0, 50);
                 var ip = computerIp ?? "";
                 if (ip.Length > 30)
                     ip = ip.Substring(0, 30);
 
+                var typed = typedPassword ?? "";
+                if (typed.Length > 100)
+                    typed = typed.Substring(0, 100);
+
                 UserDetailBO.Instance.Insert(new UserDetailModel
                 {
                     UserID = userId,
-                    TypedPassword = pwd,
+                    TypedPassword = type == TypeWrong ? typed : "",
                     ComputerName = WebComputerName,
                     ComputerIP = ip,
                     Type = type,

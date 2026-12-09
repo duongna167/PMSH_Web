@@ -84,10 +84,9 @@
                             <input id="pic_filterName" name="pic_filterName" type="text" class="form-control form-control-sm" />
                         </div>
                         <div class="pic-search-row pic-search-status">
-                            <label>Status</label>
+                            <label for="pic_chkShowInactive">Show Inactive</label>
                             <div class="form-check">
                                 <input class="form-check-input m-0" type="checkbox" id="pic_chkShowInactive" name="pic_chkShowInactive">
-                                <label class="form-check-label mb-0 text-nowrap" for="pic_chkShowInactive">Show Inactive</label>
                             </div>
                         </div>
                         <div class="pic-search-row pic-search-ts">
@@ -374,10 +373,14 @@
             $(pic_selectors.email).val(pic_data.email);
             $(pic_selectors.telephone).val(pic_data.telephone);
             $(pic_selectors.mobilePhone).val(pic_data.mobile);
-            $(pic_selectors.inactive).prop("checked", pic_data.inactive === "True");
+            $(pic_selectors.inactive).prop("checked", pic_isInactive(pic_data.inactive));
 
             $(pic_selectors.personInChargeGroupId).val(pic_data.groupID || "");
             $(pic_selectors.personInChargeZoneId).val(pic_data.zoneID || "");
+        }
+
+        function pic_isInactive(value) {
+            return value === true || value === 1 || /^(true|1)$/i.test(String(value ?? "").trim());
         }
 
         function pic_getSearchModel() {
@@ -483,11 +486,11 @@
                         }
                      },
                     { dataField: "description", caption: "Description", minWidth: 200, cssClass: "col-description"},
-                    { dataField: "inactive", caption: "Inactive", width: "80" ,
+                    { dataField: "inactive", cssClass: "inactive-column", caption: "Inactive", width: "80" ,
                         cellTemplate: function (container, options) {
                             $("<div>")
                                 .dxCheckBox({
-                                    value: !!options.value,
+                                    value: pic_isInactive(options.value),
                                     readOnly: true
                                 })
                                 .css("transform", "scale(0.8)")

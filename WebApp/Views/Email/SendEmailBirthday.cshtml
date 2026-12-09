@@ -264,11 +264,16 @@
                 headers: headers(),
                 data: { templateID: template.id, profileIDs }
             }).done(function (result) {
+                const sentIds = new Set(result.sentProfileIds || []);
+                const sentKeys = guestGrid.getSelectedRowsData()
+                    .filter(row => sentIds.has(Number(row.id)))
+                    .map(row => row.id);
+                if (sentKeys.length) guestGrid.deselectRows(sentKeys);
                 if (result.code == 0) {
                     bootstrap.Modal.getInstance(templateModal)?.hide();
                     showToast("Success", result.msg, true);
                 } else {
-                    showToast("Error", result.msg, false);
+                    showToast(result.code === 2 ? "Warning" : "Error", result.msg, false);
                 }
             }).fail(function (xhr, status) {
                 showRequestError(xhr, status, "Unable to send email.");

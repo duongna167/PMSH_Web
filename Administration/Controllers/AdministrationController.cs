@@ -1157,8 +1157,8 @@ namespace Administration.Controllers
             var listErrors = GetErrors(
                 Check(model == null, "general", "Invalid data"),
 
-                Check(model?.Name, "txtname", "Name cannot be blank."),
-                Check(model?.PersonInChargeZoneID <= 0, "personInChargeZoneId", "Zone cannot be blank.")
+                Check(model?.Name, "pic_name", "Name cannot be blank."),
+                Check(model?.PersonInChargeZoneID <= 0, "pic_personInChargeZoneId", "Zone cannot be blank.")
             );
 
             if (listErrors.Count > 0)
@@ -2198,8 +2198,8 @@ namespace Administration.Controllers
             var listErrors = GetErrors(
                 Check(model, "general", "Invalid data"),
 
-                Check(model?.Code, "ntl_code", "Code is not blank."),
-                Check(model?.Name, "ntl_name", "Name is not blank.")
+                Check(model?.Code, "natl_code", "Code is not blank."),
+                Check(model?.Name, "natl_name", "Name is not blank.")
             );
 
             if (listErrors.Count > 0)
@@ -3619,8 +3619,8 @@ namespace Administration.Controllers
             var listErrors = GetErrors(
                 Check(model, "general", "Invalid data"),
 
-                Check(model?.Code, "code", "Code is not blank."),
-                Check(model?.Description, "name", "Name is not blank.")
+                Check(model?.Code, "alSp_code", "Code is not blank."),
+                Check(model?.Description, "alSp_name", "Name is not blank.")
             );
 
             if (listErrors.Count > 0)
@@ -4268,8 +4268,8 @@ namespace Administration.Controllers
         {
             var listErrors = GetErrors(
                 Check(model, "general", "Invalid data"),
-                Check((model?.Occupancylevel ?? 0) < 0 || (model?.Occupancylevel ?? 0) > 100, "occLevel", "Must be between 0 and 100"),
-                Check(model?.Occupancylevel < 0, "occLevel", "Occupancy Level cannot be negative.")
+                Check((model?.Occupancylevel ?? 0) < 0 || (model?.Occupancylevel ?? 0) > 100, "occP_occupancylevel", "Must be between 0 and 100"),
+                Check(model?.Occupancylevel < 0, "occP_occupancylevel", "Occupancy Level cannot be negative.")
             );
 
             if (listErrors.Count > 0)
@@ -4859,87 +4859,67 @@ namespace Administration.Controllers
         }
 
         [HttpPost]
+        [RequireFunction("admin_ICP_PropertyPermission")]
         public IActionResult PropertyPermissionSave([FromBody] List<PropertyPermissionModel> listModels)
         {
-            var listErrors = GetErrors(
-                Check(listModels, "general", "No data received."),
-                Check(listModels != null && listModels.Count == 0, "general", "No data received.")
+            if (listModels == null || listModels.Count == 0 || listModels.Any(model => model == null))
+                return Json(new { success = false, message = "No valid permissions received." });
+
+            var errors = GetErrors(
+                Check(listModels.Any(model => model.UserID <= 0), "propPer_chooseUser", "User is required."),
+                Check(listModels.Any(model => model.PropertyID <= 0), "propPer_choosePropertyType", "Property is required.")
             );
+            if (errors.Count > 0)
+                return Json(new { success = false, errors });
 
-            if (listErrors.Count > 0)
-                return Json(new { success = false, errors = listErrors });
-
+            var pt = new ProcessTransactions();
             try
             {
-                int rowIndex = 1;
+                pt.OpenConnection();
+                pt.BeginTransaction();
 
                 foreach (var model in listModels)
                 {
-                    // VALIDATE REQUIRED TRƯỚC
-                    var rowErrors = GetErrors(
-                        Check(model.UserID == 0, "propPer_chooseUser    ", "User is required."),
-                        Check(model.PropertyID == 0, "propPer_choosePropertyType", "Property is required.")
-                    );
-
-                    if (rowErrors.Count > 0)
+                    using var duplicate = new SqlCommand(
+                        @"SELECT TOP (1) 1 FROM dbo.PropertyPermission WITH (UPDLOCK, HOLDLOCK)
+                          WHERE UserID = @UserID AND PropertyID = @PropertyID AND ID <> @ID",
+                        pt.Connection, pt.Transaction);
+                    duplicate.Parameters.Add("@UserID", SqlDbType.Int).Value = model.UserID;
+                    duplicate.Parameters.Add("@PropertyID", SqlDbType.Int).Value = model.PropertyID;
+                    duplicate.Parameters.Add("@ID", SqlDbType.Int).Value = model.ID;
+                    if (duplicate.ExecuteScalar() != null)
                     {
-                        return Json(new { success = false, errors = rowErrors });
-                    }
-
-                    // CHỈ KHI DỮ LIỆU HỢP LỆ MỚI CHECK DUPLICATE
-                    bool isDuplicate = PropertyPermissionBO.Instance
-                        .IsDuplicatePermission(model.UserID, model.PropertyID, model.ID);
-
-                    if (isDuplicate)
-                    {
-                        UsersModel userLogin =
-                            (UsersModel)UsersBO.Instance.FindByPrimaryKey(model.UserID);
-
-                        string userName = !string.IsNullOrEmpty(userLogin?.LoginName)
-                            ? $"User '{userLogin.LoginName}'"
-                            : "This user";
-
                         return Json(new
                         {
                             success = false,
-                            errors = new[]
-                            {
-                        new {
-                            field = "choosePropertyType",
-                            message = $"{userName} already has this property."
-                        }
-                    }
+                            errors = new[] { new { field = "propPer_choosePropertyType", message = "This user already has this property." } }
                         });
                     }
 
-                    rowIndex++;
-                }
-
-                // ================= SAVE =================
-                foreach (var model in listModels)
-                {
+                    model.UpdatedDate = auditDateTime;
                     if (model.ID == 0)
                     {
-                        model.CreatedDate = DateTime.Now;
-                        model.UpdatedDate = DateTime.Now;
-                        model.ID = (int)PropertyPermissionBO.Instance.Insert(model);
+                        model.CreatedDate = auditDateTime;
+                        model.ID = (int)pt.Insert(model);
+                        continue;
                     }
-                    else
+
+                    using (var current = new SqlCommand(
+                        "SELECT CreatedBy, CreatedDate FROM dbo.PropertyPermission WITH (UPDLOCK) WHERE ID = @ID",
+                        pt.Connection, pt.Transaction))
                     {
-                        var oldData = (PropertyPermissionModel)
-                            PropertyPermissionBO.Instance.FindByPrimaryKey(model.ID);
-
-                        if (oldData != null)
-                        {
-                            model.CreatedBy = oldData.CreatedBy;
-                            model.CreatedDate = oldData.CreatedDate;
-                        }
-
-                        model.UpdatedDate = DateTime.Now;
-                        PropertyPermissionBO.Instance.Update(model);
+                        current.Parameters.Add("@ID", SqlDbType.Int).Value = model.ID;
+                        using var reader = current.ExecuteReader();
+                        if (!reader.Read())
+                            return Json(new { success = false, message = "A property permission no longer exists." });
+                        model.CreatedBy = reader.IsDBNull(0) ? null : reader.GetString(0);
+                        model.CreatedDate = reader.IsDBNull(1) ? auditDateTime : reader.GetDateTime(1);
                     }
+
+                    pt.Update(model);
                 }
 
+                pt.CommitTransaction();
                 return Json(new
                 {
                     success = true,
@@ -4949,40 +4929,52 @@ namespace Administration.Controllers
             }
             catch (Exception ex)
             {
-                return Json(new { success = false, message = "Error: " + ex.Message });
+                _logger.LogError(ex, "Unable to save property permissions.");
+                return Json(new { success = false, message = "Unable to save property permissions." });
+            }
+            finally
+            {
+                // Closing the connection rolls back any uncommitted changes.
+                pt.CloseConnection();
             }
         }
 
         [HttpPost]
+        [RequireFunction("admin_ICP_PropertyPermission")]
         public IActionResult DeletePropertyPermission([FromBody] List<int> ids)
         {
-            string message = "";
-            int successCount = 0;
+            if (ids == null || ids.Count == 0 || ids.Any(id => id <= 0))
+                return Json(new { success = false, message = "Select valid permissions to delete." });
 
+            var selectedIds = ids.Distinct().OrderBy(id => id).ToList();
+            var pt = new ProcessTransactions();
             try
             {
-                if (ids == null || ids.Count == 0)
+                pt.OpenConnection();
+                pt.BeginTransaction();
+
+                using var command = new SqlCommand(
+                    "DELETE FROM dbo.PropertyPermission WHERE ID = @ID; SELECT @@ROWCOUNT;", pt.Connection, pt.Transaction);
+                var parameter = command.Parameters.Add("@ID", SqlDbType.Int);
+                foreach (int id in selectedIds)
                 {
-                    return Json(new { success = false, message = "No items selected to delete." });
+                    parameter.Value = id;
+                    if (Convert.ToInt32(command.ExecuteScalar()) != 1)
+                        return Json(new { success = false, message = "A property permission no longer exists." });
                 }
 
-                foreach (var id in ids)
-                {
-                    if (id > 0)
-                    {
-                        PropertyPermissionBO.Instance.Delete(id);
-                        successCount++;
-                    }
-                }
-
-                message = $"Successfully deleted {successCount} items!";
+                pt.CommitTransaction();
+                return Json(new { success = true, message = $"Successfully deleted {selectedIds.Count} items!" });
             }
             catch (Exception ex)
             {
-                return Json(new { success = false, message = ex.Message });
+                _logger.LogError(ex, "Unable to delete property permissions.");
+                return Json(new { success = false, message = "Unable to delete property permissions." });
             }
-
-            return Json(new { success = true, message });
+            finally
+            {
+                pt.CloseConnection();
+            }
         }
         #endregion //
 

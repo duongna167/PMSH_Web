@@ -95,6 +95,8 @@
         min-width: 0;
     }
     #grpMap_modal #grpMap_tree .smc-check {
+        appearance: none;
+        -webkit-appearance: none;
         width: 14px !important;
         height: 14px !important;
         min-width: 14px !important;
@@ -102,8 +104,44 @@
         margin: 0 !important;
         padding: 0 !important;
         flex: 0 0 14px;
-        accent-color: #027C75 !important;
+        border: 1px solid #027C75;
+        border-radius: 2px;
+        background: #fff;
+        position: relative;
+        cursor: pointer;
         vertical-align: middle;
+    }
+    #grpMap_modal #grpMap_tree .smc-check:checked,
+    #grpMap_modal #grpMap_tree .smc-check.smc-mix {
+        background: #027C75;
+        border-color: #027C75;
+    }
+    #grpMap_modal #grpMap_tree .smc-check:checked::after {
+        content: "";
+        position: absolute;
+        left: 4px;
+        top: 1px;
+        width: 3px;
+        height: 7px;
+        border: solid #fff;
+        border-width: 0 2px 2px 0;
+        transform: rotate(45deg);
+    }
+    #grpMap_modal #grpMap_tree .smc-check.smc-mix::after {
+        content: "";
+        position: absolute;
+        left: 2px;
+        right: 2px;
+        top: 5px;
+        width: auto;
+        height: 2px;
+        border: none;
+        background: #fff;
+        transform: none;
+    }
+    #grpMap_modal #grpMap_tree .smc-check:disabled {
+        cursor: default;
+        opacity: 0.55;
     }
     #grpMap_modal #grpMap_tree .smc-check-name {
         overflow: hidden;
@@ -124,8 +162,8 @@
             <div class="modal-body">
                 <div class="sticky-header bg-white p-2 shadow-sm z-3">
                     <div class="pb-2">
-                        <button type="button" class="mui-button mui-button-search" id="grpMap_btnOk">OK</button>
-                        <button type="button" class="mui-button mui-button-search" id="grpMap_btnSave">Save</button>
+                        <button type="button" class="mui-button mui-button-save" id="grpMap_btnOk">OK</button>
+                        <button type="button" class="mui-button mui-button-save" id="grpMap_btnSave">Save</button>
                         <button type="button" class="mui-button mui-button-new" id="grpMap_btnClose">Close</button>
                     </div>
                     <div class="rights-type-row pt-1">
@@ -163,9 +201,10 @@
 
     var grpMap_Module = {
         selectedGroupId: 0,
-        catalog: { "0": null, "1": null },
         rightsTree: null,
         grantReq: 0,
+        saving: false,
+        groupUsersReq: 0,
         init: function () {
             const self = this;
             $("#grpMap_fn").prop("checked", true);
@@ -173,12 +212,13 @@
             if (!self.rightsTree)
                 self.rightsTree = window.SmcRightsTree.bind($("#grpMap_tree"), { caption: "List of group rights" });
             self.bindEvents();
-            self.preloadCatalog();
+            self.selectedGroupId = 0;
             self.loadGroups();
             self.renderUsers([]);
             if (window.applyPopupRights) {
                 window.applyPopupRights("usr_GroupUserRight", { save: "#grpMap_btnSave", ok: "#grpMap_btnOk" });
             }
+            self.loadTree();
         },
         bindEvents: function () {
             const self = this;
@@ -205,6 +245,11 @@
             });
             $("#grpMap_modal").off("hidden.bs.modal.grpMap").on("hidden.bs.modal.grpMap", function () {
                 $(document).off(".grpMap");
+                self.grantReq++;
+                self.selectedGroupId = 0;
+                self.rightsTree?.dispose();
+                self.rightsTree = null;
+                self.groupUsersReq++;
                 if (self._escHandler) {
                     document.removeEventListener("keydown", self._escHandler, true);
                     self._escHandler = null;
@@ -225,9 +270,11 @@
         },
         loadGroups: function () {
             const self = this;
+            const tree = self.rightsTree;
             $.get("/UserMapping/MappingGroups", function (data) {
-                if (data && data.error) {
-                    showToast("Error", data.error, false);
+                if (self.rightsTree !== tree) return;
+                if (!Array.isArray(data)) {
+                    showToast("Error", data?.error || "Unable to load groups.", false);
                     return;
                 }
                 $("#grpMap_grid").dxDataGrid({
@@ -241,6 +288,7 @@
                     allowColumnResizing: true,
                     columnAutoWidth: true,
                     selection: { mode: "single" },
+                    selectedRowKeys: [],
                     filterRow: { visible: true },
                     headerFilter: { visible: true },
                     paging: { enabled: false },
@@ -249,12 +297,13 @@
                     ],
                     onSelectionChanged: function (e) {
                         const id = rowId((e.selectedRowsData || [])[0]);
-                        if (!id) return;
                         self.selectedGroupId = id;
                         self.loadGroupUsers();
                         self.loadTree();
                     }
                 });
+            }).fail(function () {
+                if (self.rightsTree === tree) showToast("Error", "Unable to load groups.", false);
             });
         },
         renderUsers: function (data) {
@@ -278,100 +327,73 @@
         },
         loadGroupUsers: function () {
             const self = this;
-            if (!self.selectedGroupId) {
-                self.renderUsers([]);
-                return;
-            }
-            $.get("/UserMapping/MappingGroupUsers", { groupId: self.selectedGroupId }, function (data) {
-                if (data && data.error) {
-                    showToast("Error", data.error, false);
-                    self.renderUsers([]);
-                    return;
-                }
-                self.renderUsers(data || []);
+            const groupId = self.selectedGroupId;
+            const request = ++self.groupUsersReq;
+            self.renderUsers([]);
+            if (!groupId) return;
+            $.get("/UserMapping/MappingGroupUsers", { groupId }, function (data) {
+                if (request !== self.groupUsersReq) return;
+                if (Array.isArray(data)) self.renderUsers(data);
+                else showToast("Error", data?.error || "Unable to load group users.", false);
             }).fail(function () {
-                self.renderUsers([]);
+                if (request === self.groupUsersReq) showToast("Error", "Unable to load group users.", false);
             });
         },
-        preloadCatalog: function () {
-            const self = this;
-            ["0", "1"].forEach(function (isData) {
-                if (self.catalog[isData]) return;
-                $.get("/UserMapping/Catalog", { isDataRight: isData }, function (items) {
-                    if (items && items.error) return;
-                    self.catalog[isData] = items || [];
-                    if (isData === ($('input[name="grpMap_rightsType"]:checked').val() || "0") && self.rightsTree)
-                        self.rightsTree.ensure(self.catalog[isData], isData);
-                });
-            });
+        syncSaveButtons: function () {
+            $("#grpMap_btnSave, #grpMap_btnOk")
+                .prop("disabled", this.saving || !this.selectedGroupId || !this.rightsTree?.isReady());
         },
-        loadTree: function () {
-            const self = this;
-            if (!self.selectedGroupId) {
-                if (self.rightsTree) self.rightsTree.applyGranted([]);
-                return;
+        loadTree: async function () {
+            const tree = this.rightsTree;
+            const request = ++this.grantReq;
+            const isDataRight = $('input[name="grpMap_rightsType"]:checked').val() || "0";
+            const loading = tree.load(this.selectedGroupId, isDataRight, 0);
+            this.syncSaveButtons();
+            try {
+                await loading;
+            } catch (error) {
+                if (request === this.grantReq) showToast("Error", error.message, false);
+            } finally {
+                if (request === this.grantReq) this.syncSaveButtons();
             }
-            const isData = $('input[name="grpMap_rightsType"]:checked').val() || "0";
-            const req = ++self.grantReq;
-            const ownerId = self.selectedGroupId;
-            const paint = function (catalog) {
-                if (req !== self.grantReq) return;
-                self.rightsTree.ensure(catalog, isData);
-                $.get("/UserMapping/GrantedIds", { ownerId: ownerId, isDataRight: isData, isUser: 0 }, function (ids) {
-                    if (req !== self.grantReq) return;
-                    if (ids && ids.error) {
-                        showToast("Error", ids.error, false);
-                        return;
-                    }
-                    self.rightsTree.applyGranted(ids || []);
-                });
-            };
-            if (self.catalog[isData]) {
-                paint(self.catalog[isData]);
-                return;
-            }
-            $.get("/UserMapping/Catalog", { isDataRight: isData }, function (items) {
-                if (items && items.error) {
-                    showToast("Error", items.error, false);
-                    return;
-                }
-                self.catalog[isData] = items || [];
-                paint(self.catalog[isData]);
-            });
         },
         save: function (closeAfter) {
-            const self = this;
-            try {
-                const grid = $("#grpMap_grid").dxDataGrid("instance");
-                const id = rowId((grid.getSelectedRowsData() || [])[0]);
-                if (id) self.selectedGroupId = id;
-            } catch (ex) { }
-            if (!self.selectedGroupId) {
+            if (this.saving) return;
+            const ownerId = this.selectedGroupId;
+            if (!ownerId) {
                 showToast("Warning", "Select a group.", false);
                 return;
             }
-            const isData = $('input[name="grpMap_rightsType"]:checked').val();
-            if (!self.rightsTree || !self.rightsTree.isReady()) {
-                showToast("Warning", "Rights tree is still loading.", false);
-                return;
-            }
-            const ids = self.rightsTree.collect();
+            const ids = this.rightsTree?.collect();
             if (ids == null) {
                 showToast("Warning", "Rights tree is still loading.", false);
                 return;
             }
-            $.post("/UserMapping/SaveGroupRights", {
-                groupId: self.selectedGroupId,
-                isDataRight: isData,
-                ids: ids
-            }, function (res) {
-                if (res.success) {
-                    if (closeAfter) $("#grpMap_modal").modal("hide");
-                } else {
-                    showToast("Warning", res.message || "Save failed.", false);
+            const confirmClearAll = ids === "";
+            if (confirmClearAll && !window.confirm("Remove all rights shown for this group and rights type?"))
+                return;
+
+            const request = this.grantReq;
+            const isDataRight = $('input[name="grpMap_rightsType"]:checked').val() || "0";
+            this.saving = true;
+            this.syncSaveButtons();
+            return $.post("/UserMapping/SaveGroupRights", {
+                groupId: ownerId,
+                isDataRight,
+                ids,
+                confirmClearAll
+            }).done((result) => {
+                if (!result?.success) {
+                    showToast("Warning", result?.message || "Save failed.", false);
+                    return;
                 }
-            }).fail(function () {
-                showToast("Error", "Save failed.", false);
+                showToast("Success", result.message || "Rights saved.", true);
+                if (closeAfter && request === this.grantReq) $("#grpMap_modal").modal("hide");
+            }).fail((xhr) => {
+                showToast("Error", xhr.responseJSON?.message || "Save failed.", false);
+            }).always(() => {
+                this.saving = false;
+                this.syncSaveButtons();
             });
         }
     };

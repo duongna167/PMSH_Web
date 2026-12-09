@@ -420,6 +420,27 @@ namespace Administration.Controllers
             }
         }
 
+        [HttpPost]
+        [RequireFunction("admin_Trans_Transaction")]
+        public IActionResult TransactionGenerateDelete(int id)
+        {
+            if (id <= 0)
+                return Json(new { success = false, message = "Select a generate transaction to delete." });
+
+            try
+            {
+                if (GenerateTransactionBO.Instance.FindByPrimaryKey(id) is not GenerateTransactionModel { ID: > 0 })
+                    return Json(new { success = false, message = "Generate transaction not found." });
+
+                GenerateTransactionBO.Instance.Delete(id);
+                return Json(new { success = true, message = "Generate transaction deleted." });
+            }
+            catch (Exception)
+            {
+                return Json(new { success = false, message = "Unable to delete the generate transaction." });
+            }
+        }
+
         [HttpGet]
         public IActionResult SearchGenerateDetail(int id)
         {
