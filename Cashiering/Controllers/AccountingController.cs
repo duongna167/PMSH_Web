@@ -909,11 +909,16 @@ namespace Cashiering.Controllers
         [HttpGet]
         public IActionResult GetARAgingLevelsData()
         {
-            // Lấy dữ liệu từ BO (giống hệt code cũ của bạn)
-            List<ARAgingLevelsModel> list = PropertyUtils.ConvertToList<ARAgingLevelsModel>(ARAgingLevelsBO.Instance.FindAll());
-
-            // Trả về dữ liệu kiểu JSON thay vì View
-            return Json(new { success = true, data = list });
+            try
+            {
+                var list = PropertyUtils.ConvertToList<ARAgingLevelsModel>(ARAgingLevelsBO.Instance.FindAll());
+                return Json(new { success = true, data = list });
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Failed to load AR Aging Levels.");
+                return StatusCode(500, new { success = false, message = "Không thể tải cấu hình mốc tuổi nợ. Vui lòng thử lại." });
+            }
         }
         [HttpPost]
         public IActionResult ARAgingLevelsSave(string? level1, string? level2, string? level3, string? level4, string? level5, string? user)

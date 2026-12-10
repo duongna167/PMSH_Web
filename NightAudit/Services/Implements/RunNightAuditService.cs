@@ -1,4 +1,4 @@
-﻿using System.Data;
+using System.Data;
 using BaseBusiness.util;
 using Microsoft.Data.SqlClient;
 using NightAudit.Services.Interfaces;
@@ -24,10 +24,11 @@ namespace NightAudit.Services.Implements
                 new SqlParameter("@DepartureDate", ""),
                 new SqlParameter("@CRSNo", ""),
                 new SqlParameter("@Package", ""),
-                new SqlParameter("@OrderBy", 0),
+                // Literal 0 otherwise selects the SqlDbType overload and leaves Value unset.
+                new SqlParameter("@OrderBy", SqlDbType.Int) { Value = 0 },
                 new SqlParameter("@GuestType", ""),
-                new SqlParameter("@ZoneID", 0),
-                new SqlParameter("@TypeSearch", 0)
+                new SqlParameter("@ZoneID", SqlDbType.Int) { Value = 0 },
+                new SqlParameter("@TypeSearch", SqlDbType.Int) { Value = 0 }
             ];
 
             return DataTableHelper.getTableData("spSearchGuestInHouse", param);

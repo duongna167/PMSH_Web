@@ -142,6 +142,16 @@ namespace HouseKeeping.Services.Implements
             return data;
         }
 
+        public DataTable HouseStatusRoomDetail(DateTime datebunisess, string roomtype, string zone, string kind)
+        {
+            return DataTableHelper.getTableData("spRmgHouseStatus_v2", new[] {
+                new SqlParameter("@BusinessDate", datebunisess),
+                new SqlParameter("@RoomTypeID", roomtype),
+                new SqlParameter("@ZoneID", zone),
+                new SqlParameter("@DetailKind", kind)
+            });
+        }
+
         public DataTable SummaryTotalPhysicalRoom(string roomtype, string zone)
         {
 
