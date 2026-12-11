@@ -2287,6 +2287,21 @@ namespace Reservation.Controllers
 
                     if (profileOrNameChanged)
                     {
+                        if (reservationModel.Status == 1 || reservationModel.Status == 6)
+                        {
+                            try
+                            {
+                                ReservationUtil.IF_GC(
+                                    reservationModel.ID,
+                                    reservationModel.ProfileIndividualId,
+                                    reservationModel.RoomNo ?? "",
+                                    reservationModel.MainGuest ? 0 : 1);
+                            }
+                            catch
+                            {
+                            }
+                        }
+
                         string newFolioAccountName;
                         if (reservationModel.ProfileAgentId > 0 && !string.IsNullOrEmpty(reservationModel.AgentName))
                             newFolioAccountName = reservationModel.AgentName;
@@ -8713,10 +8728,20 @@ namespace Reservation.Controllers
                 RoomMoveBO.Instance.Insert(roomMoveModel);
 
 
+                string roomOldNo = roomCurrent.RoomNo;
+                string roomNewNo = roomNew[0].RoomNo;
                 rsv.RoomId = roomNew[0].ID;
-                rsv.RoomNo = roomNew[0].RoomNo;
+                rsv.RoomNo = roomNewNo;
                 ReservationBO.Instance.Update(rsv);
                 pt.CommitTransaction();
+
+                try
+                {
+                    ReservationUtil.IF_RR(rsv.ID, roomNewNo, roomOldNo, rsv.ProfileIndividualId, rsv.MainGuest);
+                }
+                catch
+                {
+                }
 
                 #region Nhật ký chuyển phòng (Activity Log)
                 try

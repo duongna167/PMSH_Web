@@ -1,0 +1,15 @@
+namespace MyTv
+{
+    public class MyTvOptions
+    {
+        public const string SectionName = "MyTv";
+
+        public bool Enabled { get; set; }
+        public string BaseUrl { get; set; } = "https://b2bpms.mytv.vn";
+        public string Token { get; set; } = "";
+        public string HotelId { get; set; } = "";
+        public int IntervalSeconds { get; set; } = 30;
+        public int BatchSize { get; set; } = 100;
+        public string LogPath { get; set; } = "logs/mytv.log";
+    }
+}
