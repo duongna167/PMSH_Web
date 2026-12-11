@@ -336,7 +336,7 @@ namespace Billing.Controllers
                         // Kiểm tra xem generate transaction có Tax không
                         for (int i = 0; i < generateTransaction.Count; i++)
                         {
-                            if (generateTransaction[i].GroupCode == "Tax" && generateTransaction[i].SubgroupCode == "Tax")
+                            if (string.Equals(generateTransaction[i].GroupCode, "Tax", StringComparison.OrdinalIgnoreCase) && string.Equals(generateTransaction[i].SubgroupCode, "Tax", StringComparison.OrdinalIgnoreCase))
                             {
                                 isVat = true;
                                 indexVat = i;
@@ -346,7 +346,7 @@ namespace Billing.Controllers
                         // Kiểm tra xem generate transaction có Svc không
                         for (int i = 0; i < generateTransaction.Count; i++)
                         {
-                            if (generateTransaction[i].GroupCode == "Tax" && generateTransaction[i].SubgroupCode == "SVC")
+                            if (string.Equals(generateTransaction[i].GroupCode, "Tax", StringComparison.OrdinalIgnoreCase) && string.Equals(generateTransaction[i].SubgroupCode, "SVC", StringComparison.OrdinalIgnoreCase))
                             {
                                 isSvc = true;
                                 indexSvc = i;
@@ -355,7 +355,7 @@ namespace Billing.Controllers
                         }
                         foreach (var item in generateTransaction)
                         {
-                            if (item.GroupCode == "Tax" && item.SubgroupCode == "Tax")
+                            if (string.Equals(item.GroupCode, "Tax", StringComparison.OrdinalIgnoreCase) && string.Equals(item.SubgroupCode, "Tax", StringComparison.OrdinalIgnoreCase))
                             {
                                 FolioDetailModel folioSub = new FolioDetailModel();
                                 folioSub.UserID = int.Parse(Request.Form["userID"].ToString());
@@ -390,7 +390,7 @@ namespace Billing.Controllers
                                 }
                                 folioSub.IsSplit = false;
                                 folioSub.Quantity = int.Parse(!string.IsNullOrEmpty(itemTrans.quantity) ? itemTrans.quantity : "0"); ;
-                                if (item.GroupCode == "Tax" && item.GroupCode == "Tax")
+                                if (string.Equals(item.GroupCode, "Tax", StringComparison.OrdinalIgnoreCase) && string.Equals(item.GroupCode, "Tax", StringComparison.OrdinalIgnoreCase))
                                 {
                                     folioSub.Price = decimal.Parse(!string.IsNullOrEmpty(itemTrans.priceNet) ? itemTrans.priceNet : "0") * (item.Percentage / 100) / (1 + (item.Percentage / 100));
                                 }
@@ -410,12 +410,12 @@ namespace Billing.Controllers
                                 FolioDetailBO.Instance.Insert(folioSub);
                             }
 
-                            else if (item.GroupCode == "Tax" && item.SubgroupCode == "SVC")
+                            else if (string.Equals(item.GroupCode, "Tax", StringComparison.OrdinalIgnoreCase) && string.Equals(item.SubgroupCode, "SVC", StringComparison.OrdinalIgnoreCase))
                             {
                                 decimal priceVat = 0;
                                 if (isVat == true)
                                 {
-                                    decimal percent = generateTransaction.Where(x => x.GroupCode == "Tax" && x.SubgroupCode == "Tax").FirstOrDefault().Percentage;
+                                    decimal percent = generateTransaction.Where(x => string.Equals(x.GroupCode, "Tax", StringComparison.OrdinalIgnoreCase) && string.Equals(x.SubgroupCode, "Tax", StringComparison.OrdinalIgnoreCase)).FirstOrDefault().Percentage;
                                     priceVat = decimal.Parse(!string.IsNullOrEmpty(itemTrans.priceNet) ? itemTrans.priceNet : "0") * (percent / 100) / (1 + (percent / 100));
 
                                 }
@@ -452,7 +452,7 @@ namespace Billing.Controllers
                                 }
                                 folioSub.IsSplit = false;
                                 folioSub.Quantity = int.Parse(!string.IsNullOrEmpty(itemTrans.quantity) ? itemTrans.quantity : "0");
-                                if (item.GroupCode == "Tax" && item.GroupCode == "Tax")
+                                if (string.Equals(item.GroupCode, "Tax", StringComparison.OrdinalIgnoreCase) && string.Equals(item.GroupCode, "Tax", StringComparison.OrdinalIgnoreCase))
                                 {
                                     folioSub.Price = (decimal.Parse(!string.IsNullOrEmpty(itemTrans.priceNet) ? itemTrans.priceNet : "0") - priceVat) * (item.Percentage / 100) / (1 + (item.Percentage / 100));
                                 }
@@ -696,7 +696,7 @@ namespace Billing.Controllers
                     // Kiểm tra xem generate transaction có Tax không
                     for (int i = 0; i < generateTransaction.Count; i++)
                     {
-                        if (generateTransaction[i].GroupCode == "Tax" && generateTransaction[i].SubgroupCode == "Tax")
+                        if (string.Equals(generateTransaction[i].GroupCode, "Tax", StringComparison.OrdinalIgnoreCase) && string.Equals(generateTransaction[i].SubgroupCode, "Tax", StringComparison.OrdinalIgnoreCase))
                         {
                             priceVat = decimal.Parse(Request.Form["amount"].ToString()) * (generateTransaction[i].Percentage / 100) / (1 + (generateTransaction[i].Percentage / 100));
                             break;
@@ -705,7 +705,7 @@ namespace Billing.Controllers
                     // Kiểm tra xem generate transaction có Svc không
                     for (int i = 0; i < generateTransaction.Count; i++)
                     {
-                        if (generateTransaction[i].GroupCode == "Tax" && generateTransaction[i].SubgroupCode == "SVC")
+                        if (string.Equals(generateTransaction[i].GroupCode, "Tax", StringComparison.OrdinalIgnoreCase) && string.Equals(generateTransaction[i].SubgroupCode, "SVC", StringComparison.OrdinalIgnoreCase))
                         {
                             priceSvc = (decimal.Parse(Request.Form["amount"].ToString()) - priceVat) * (generateTransaction[i].Percentage / 100) / (1 + (generateTransaction[i].Percentage / 100));
 
@@ -734,14 +734,14 @@ namespace Billing.Controllers
 
                     else
                     {
-                        if (folio.SubgroupCode == "Tax")
+                        if (string.Equals(folio.SubgroupCode, "Tax", StringComparison.OrdinalIgnoreCase))
                         {
                             folio.Quantity = int.Parse(Request.Form["quantity"].ToString());
 
                             folio.Price = priceVat / folio.Quantity;
                             folio.Amount = folio.AmountMaster = folio.AmountGross = folio.AmountMasterGross = folio.AmountBeforeTax = folio.AmountMasterBeforeTax = priceVat;
                         }
-                        else if (folio.SubgroupCode == "Svc")
+                        else if (string.Equals(folio.SubgroupCode, "Svc", StringComparison.OrdinalIgnoreCase))
                         {
                             folio.Quantity = int.Parse(Request.Form["quantity"].ToString());
 
@@ -987,6 +987,17 @@ namespace Billing.Controllers
             catch (Exception ex)
             {
                 return Json(ex.Message);
+            }
+        }
+
+        private static void RefreshReservationBalances(int reservationId, ProcessTransactions transaction)
+        {
+            var folios = PropertyUtils.ConvertToList<FolioModel>(FolioBO.Instance.FindByAttribute("ReservationID", reservationId));
+            foreach (var folio in folios)
+            {
+                string error = "";
+                if (!CasheringUtils.UpdateBalance(reservationId, folio.ID, transaction, ref error))
+                    throw new Exception(error);
             }
         }
 
@@ -1708,31 +1719,7 @@ namespace Billing.Controllers
                         #region update lại balance VND của folio và reservation
                         if (item.ID == lastFolioDetailId)
                         {
-                            int reservationID = folioDetail.ReservationID;
-                            decimal balance = FolioDetailBO.CalculateBalance(reservationID);
-                            ReservationModel mainRes = (ReservationModel)ReservationBO.Instance.FindByPrimaryKey(reservationID);
-                            if (mainRes != null)
-                            {
-                                var groupRes = PropertyUtils.ConvertToList<ReservationModel>(ReservationBO.Instance.FindByAttribute("ConfirmationNo", mainRes.ConfirmationNo.ToString()));
-                                foreach (var gRes in groupRes)
-                                {
-                                    if (gRes.BalanceVND != balance)
-                                    {
-                                        gRes.BalanceVND = balance;
-                                        ReservationBO.Instance.Update(gRes);
-                                    }
-
-                                    var groupFolios = PropertyUtils.ConvertToList<FolioModel>(FolioBO.Instance.FindByAttribute("ReservationID", gRes.ID));
-                                    foreach (var gFolio in groupFolios)
-                                    {
-                                        if (gFolio.BalanceVND != balance)
-                                        {
-                                            gFolio.BalanceVND = balance;
-                                            FolioBO.Instance.Update(gFolio);
-                                        }
-                                    }
-                                }
-                            }
+                            RefreshReservationBalances(folioDetail.ReservationID, pt);
                         }
                         #endregion
                     }
@@ -1812,19 +1799,13 @@ namespace Billing.Controllers
                         }
 
                         #region update lại balance VND của folio và reservation
-                        decimal balance = FolioDetailBO.CalculateBalance(folioDetailModel.ReservationID);
-
-                        FolioModel folioMaster = (FolioModel)FolioBO.Instance.FindByPrimaryKey(folioMasterID);
-                        folioMaster.BalanceVND = folioMaster.BalanceVND - balance;
-                        FolioBO.Instance.Update(folioMaster);
-
-
-                        FolioModel folio = (FolioModel)FolioBO.Instance.FindByPrimaryKey(folioID);
-                        folio.BalanceVND = folio.BalanceVND + balance;
-                        FolioBO.Instance.Update(folio);
-                        // update balance reservation
-                        res.BalanceVND = balance;
-                        ReservationBO.Instance.Update(res);
+                        foreach (int affectedFolioId in new[] { folioMasterID, folioID }.Distinct())
+                        {
+                            var affected = (FolioModel)FolioBO.Instance.FindByPrimaryKey(affectedFolioId);
+                            string error = "";
+                            if (!CasheringUtils.UpdateBalance(affected.ReservationID, affected.ID, pt, ref error))
+                                throw new Exception(error);
+                        }
                         #endregion
                     }
                     #endregion
@@ -2210,7 +2191,7 @@ namespace Billing.Controllers
                     // Kiểm tra xem generate transaction có Tax không
                     for (int i = 0; i < generateTransaction.Count; i++)
                     {
-                        if (generateTransaction[i].GroupCode == "Tax" && generateTransaction[i].SubgroupCode == "Tax")
+                        if (string.Equals(generateTransaction[i].GroupCode, "Tax", StringComparison.OrdinalIgnoreCase) && string.Equals(generateTransaction[i].SubgroupCode, "Tax", StringComparison.OrdinalIgnoreCase))
                         {
                             isVat = true;
                             indexVat = i;
@@ -2220,7 +2201,7 @@ namespace Billing.Controllers
                     // Kiểm tra xem generate transaction có Svc không
                     for (int i = 0; i < generateTransaction.Count; i++)
                     {
-                        if (generateTransaction[i].GroupCode == "Tax" && generateTransaction[i].SubgroupCode == "SVC")
+                        if (string.Equals(generateTransaction[i].GroupCode, "Tax", StringComparison.OrdinalIgnoreCase) && string.Equals(generateTransaction[i].SubgroupCode, "SVC", StringComparison.OrdinalIgnoreCase))
                         {
                             isSvc = true;
                             indexSvc = i;
@@ -2229,7 +2210,7 @@ namespace Billing.Controllers
                     }
                     foreach (var item in generateTransaction)
                     {
-                        if (item.GroupCode == "Tax" && item.SubgroupCode == "Tax")
+                        if (string.Equals(item.GroupCode, "Tax", StringComparison.OrdinalIgnoreCase) && string.Equals(item.SubgroupCode, "Tax", StringComparison.OrdinalIgnoreCase))
                         {
                             FolioDetailModel folioSub = new FolioDetailModel();
                             folioSub.UserID = int.Parse(Request.Form["userID"].ToString());
@@ -2257,7 +2238,7 @@ namespace Billing.Controllers
 
                             folioSub.IsSplit = false;
                             folioSub.Quantity = 1;
-                            if (item.GroupCode == "Tax" && item.GroupCode == "Tax")
+                            if (string.Equals(item.GroupCode, "Tax", StringComparison.OrdinalIgnoreCase) && string.Equals(item.GroupCode, "Tax", StringComparison.OrdinalIgnoreCase))
                             {
                                 folioSub.Price = priceNet * (item.Percentage / 100) / (1 + (item.Percentage / 100));
                             }
@@ -2277,12 +2258,12 @@ namespace Billing.Controllers
                             FolioDetailBO.Instance.Insert(folioSub);
                         }
 
-                        else if (item.GroupCode == "Tax" && item.SubgroupCode == "SVC")
+                        else if (string.Equals(item.GroupCode, "Tax", StringComparison.OrdinalIgnoreCase) && string.Equals(item.SubgroupCode, "SVC", StringComparison.OrdinalIgnoreCase))
                         {
                             decimal priceVat = 0;
                             if (isVat == true)
                             {
-                                decimal percent = generateTransaction.Where(x => x.GroupCode == "Tax" && x.SubgroupCode == "Tax").FirstOrDefault().Percentage;
+                                decimal percent = generateTransaction.Where(x => string.Equals(x.GroupCode, "Tax", StringComparison.OrdinalIgnoreCase) && string.Equals(x.SubgroupCode, "Tax", StringComparison.OrdinalIgnoreCase)).FirstOrDefault().Percentage;
                                 priceVat = priceNet * (percent / 100) / (1 + (percent / 100));
 
                             }
@@ -2312,7 +2293,7 @@ namespace Billing.Controllers
                             folioSub.PostType = 2;
                             folioSub.IsSplit = false;
                             folioSub.Quantity = 1;
-                            if (item.GroupCode == "Tax" && item.GroupCode == "Tax")
+                            if (string.Equals(item.GroupCode, "Tax", StringComparison.OrdinalIgnoreCase) && string.Equals(item.GroupCode, "Tax", StringComparison.OrdinalIgnoreCase))
                             {
                                 folioSub.Price = (priceNet - priceVat) * (item.Percentage / 100) / (1 + (item.Percentage / 100));
                             }

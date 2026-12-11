@@ -72,7 +72,7 @@ namespace Reservation.Services.Implements
                         {
                             svc = item.Percentage;
                         }
-                        if (item.SubgroupCode == "Tax")
+                        if (string.Equals(item.SubgroupCode, "TAX", StringComparison.OrdinalIgnoreCase))
                         {
                             vat = item.Percentage;
                         }
@@ -130,7 +130,7 @@ namespace Reservation.Services.Implements
                         {
                             svc = item.Percentage;
                         }
-                        if (item.SubgroupCode == "Tax")
+                        if (string.Equals(item.SubgroupCode, "TAX", StringComparison.OrdinalIgnoreCase))
                         {
                             vat = item.Percentage;
                         }
@@ -188,7 +188,7 @@ namespace Reservation.Services.Implements
                         {
                             svc = item.Percentage;
                         }
-                        if (item.SubgroupCode == "Tax")
+                        if (string.Equals(item.SubgroupCode, "TAX", StringComparison.OrdinalIgnoreCase))
                         {
                             vat = item.Percentage;
                         }

@@ -7981,6 +7981,7 @@ namespace Reservation.Controllers
                             item.message = rsv.Status == 2 ? "Already checked out" : "Reservation status is not DUE OUT";
                             continue;
                         }
+                        List<FolioModel> folios = GetCheckoutFolios(rsv);
                         if (rsv.BalanceVND != 0m || rsv.BalanceUSD != 0m)
                         {
                             item.coStatus = "Not OK";
@@ -7988,7 +7989,6 @@ namespace Reservation.Controllers
                             continue;
                         }
 
-                        List<FolioModel> folios = PropertyUtils.ConvertToList<FolioModel>(FolioBO.Instance.FindByAttribute("ReservationID", int.Parse(item.id)));
                         var foliosOk = true;
                         if (folios.Count > 0)
                         {
@@ -8092,6 +8092,27 @@ namespace Reservation.Controllers
             }
         }
 
+        private static List<FolioModel> GetCheckoutFolios(ReservationModel reservation)
+        {
+            var folios = PropertyUtils.ConvertToList<FolioModel>(
+                FolioBO.Instance.FindByAttribute("ReservationID", reservation.ID));
+            // Cached balances can survive a transfer or a room-sharer copy. Validate
+            // the current ledger, including payments, before allowing checkout.
+            var balances = DataTableHelper.ExecuteQuery(
+                "SELECT ID, ISNULL(dbo.getBalanceOfFolio(ID,'VND'),0) AS VND, " +
+                "ISNULL(dbo.getBalanceOfFolio(ID,'USD'),0) AS USD FROM Folio WHERE ReservationID=@id",
+                new[] { new SqlParameter("@id", reservation.ID) });
+            foreach (DataRow row in balances.Rows)
+            {
+                var folio = folios.First(f => f.ID == Convert.ToInt32(row["ID"]));
+                folio.BalanceVND = Convert.ToDecimal(row["VND"]);
+                folio.BalanceUSD = Convert.ToDecimal(row["USD"]);
+            }
+            reservation.BalanceVND = folios.Sum(f => f.BalanceVND);
+            reservation.BalanceUSD = folios.Sum(f => f.BalanceUSD);
+            return folios;
+        }
+
         public ActionResult CheckOut(int userID, string userName, int reservationID)
         {
             ProcessTransactions pt = new ProcessTransactions();
@@ -8108,12 +8129,12 @@ namespace Reservation.Controllers
                 {
                     return Json(new { code = 1, msg = rsv.Status == 2 ? "This booking has already been checked out." : "Reservation status is not DUE OUT." });
                 }
+                List<FolioModel> folios = GetCheckoutFolios(rsv);
                 if (rsv.BalanceVND != 0m || rsv.BalanceUSD != 0m)
                 {
                     return Json(new { code = 1, msg = "Reservation has outstanding balance. Balance must be zero before check out." });
                 }
 
-                List<FolioModel> folios = PropertyUtils.ConvertToList<FolioModel>(FolioBO.Instance.FindByAttribute("ReservationID", rsv.ID));
                 if (folios.Count > 0)
                 {
                     for (int i = 0; i < folios.Count; i++)

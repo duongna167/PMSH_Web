@@ -1969,6 +1969,22 @@
         );
     }
 
+    function validateReservationPriceResult(result, fields) {
+        const valid = result && typeof result === 'object' && fields.every(field =>
+            typeof result[field] === 'number' && Number.isFinite(result[field]));
+        if (!valid) {
+            showToast('Error', typeof result === 'string' ? result :
+                (result?.message || 'Unable to calculate the reservation amount. Please try again.'), false);
+        }
+        return valid;
+    }
+
+    function reservationPriceError(xhr) {
+        const body = xhr?.responseJSON;
+        showToast('Error', (typeof body === 'string' ? body : body?.message) ||
+            'Unable to calculate the reservation amount. Please try again.', false);
+    }
+
     function calculateNet(fromDate, toDate, rateCodeID, roomTypeID, currencyID, packageID, day, value, transactionCode, discountPercent, discountAmount) {
         const requestData = {
             fromDate,
@@ -1992,6 +2008,7 @@
             headers: { "X-CSRF-TOKEN-HEADERNAME": jQuery("input[name='__RequestVerificationToken']").val() },
             data: requestData,
             success: function (result) {
+                if (!validateReservationPriceResult(result, ['priceAfter', 'priceDiscount', 'priceAfterDiscount'])) return;
                 console.log(result);
                 $('#txtNetAmount').val(formatReservationMoney(parseFloat(result.priceAfter || 0)));
                 $('#txtRateAfterDiscount').val(formatReservationMoney(parseFloat(result.priceDiscount || 0)));
@@ -2011,6 +2028,7 @@
                      $('#txtTotalNet').val(formatReservationMoney(totalNet));
             },
             error: function (xhr, status, error) {
+                reservationPriceError(xhr);
                 console.error('[calculateNet] ERROR', {
                     status,
                     error,
@@ -2042,6 +2060,7 @@
              headers: { "X-CSRF-TOKEN-HEADERNAME": jQuery("input[name='__RequestVerificationToken']").val() },
              data: requestData,
              success: function (result) {
+                 if (!validateReservationPriceResult(result, ['amount', 'amountNet'])) return;
                  console.log(result);
                  $('#txtRateAfterDiscount').val(
                     formatReservationMoney(parseFloat(result.amount || 0))
@@ -2057,6 +2076,7 @@
  
              },
              error: function (xhr, status, error) {
+                 reservationPriceError(xhr);
                  console.error('[calculateNet] ERROR', {
                      status,
                      error,
@@ -2089,6 +2109,7 @@
                 discountAmount: discountAmount
             },
             success: function (result) {
+                 if (!validateReservationPriceResult(result, ['priceAfter', 'priceDiscount', 'priceAfterDiscount'])) return;
                  $('#txtNetAmount').val(formatReservationMoney(parseFloat(result.priceAfter || 0)));
 
                 var valueRateAfter = parseFloat(result.priceDiscount);
@@ -2110,7 +2131,7 @@
 
             },
             error: function (xhr, statusText, err) {
-
+                reservationPriceError(xhr);
             }
         });
     }

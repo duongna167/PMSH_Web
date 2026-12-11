@@ -75,7 +75,7 @@ namespace BaseBusiness.BO
           AND (
                 '{safeZone}' = '' 
                 OR rt.ZoneCode IN (
-                    SELECT value FROM STRING_SPLIT('{safeZone}', ',')
+                    SELECT value FROM dbo.STRING_SPLIT('{safeZone}', ',')
                 )
               )
         ORDER BY CONVERT(Int, r.RoomNo)

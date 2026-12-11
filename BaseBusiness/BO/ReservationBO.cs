@@ -30,12 +30,12 @@ namespace BaseBusiness.BO
         }
         public static int GetTopConfirmationNo()
         {
-            string query = "select max(cast(ConfirmationNo as int)) as ConfirmationNo from Reservation where ConfirmationNo <> '' ";
+            string query = "SELECT COALESCE(MAX(CAST(ConfirmationNo AS int)), 0) AS ConfirmationNo FROM dbo.Reservation WHERE ConfirmationNo <> ''";
             return instance.GetFirst<int>(query);
         }
         public static int GetTopID()
         {
-            string query = "select top 1 ID from Reservation order by id desc";
+            string query = "SELECT COALESCE(MAX(ID), 0) AS ID FROM dbo.Reservation";
             return instance.GetFirst<int>(query);
         }
         public static List<ReservationModel> GetList(DateTime toDate, DateTime fromDate)

@@ -215,8 +215,7 @@ namespace Administration.Helpers
             return BlockRefCheckIfInvalidId(id)
                 ?? Blocked("department", "User", Count(UsersBO.Instance.FindByAttribute("DepartmentID", id)))
                 ?? Blocked("department", "Item", Count(ItemBO.Instance.FindByAttribute("DepartmentID", id)))
-                ?? Blocked("department", "Reservation Trace", Count(ReservationTracesBO.Instance.FindByAttribute("DepartmentID", id)))
-                ?? Blocked("department", "Cashier", Count(CashierBO.Instance.FindByAttribute("DepartmentID", id)));
+                ?? Blocked("department", "Reservation Trace", Count(ReservationTracesBO.Instance.FindByAttribute("DepartmentID", id)));
         }
 
         public static string GetDeleteOccupancyBlockReason(int id) =>

@@ -2,6 +2,7 @@
     ViewData["Title"] = "Home Page";
 }
 <div class="layout-wrapper">
+    <div id="dashboardError" class="alert alert-danger" role="alert" style="display:none;"></div>
 
 
     <!-- Mục 1: Trên cùng -->
@@ -249,27 +250,22 @@
     }
 
     $(document).ready(function () {
-        var parsedBusinessDate = JSON.parse(localStorage.getItem("businessDate")); // "29/08/2024 00:00:00"
-
-        var dateOnly = parsedBusinessDate.split(' ')[0]; // "29/08/2024"
-        var dateParts = dateOnly.split('/'); // ["29", "08", "2024"]
-
-        var businessDate = new Date(dateParts[2], dateParts[0] - 1, dateParts[1]);// new Date(2024, 7, 29)
-
-        var parsedBusinessDate = formatDate(businessDate);
+        // The API uses BusinessDate from the database, not browser storage.
         $("#loadingSpinner").show();
         $.ajax({
             url: '/Report/DashBoard',
             type: 'GET',
-            data: {
-                businessDate: parsedBusinessDate,
-            },
+            dataType: 'json',
+            timeout: 60000,
             headers: {
                 "X-CSRF-TOKEN-HEADERNAME": $("input[name='__RequestVerificationToken']").val()
             },
             success: function (data) {
-
-                console.log(data);
+                try {
+                if (!data || !Array.isArray(data.chartStatus) ||
+                    typeof data.occupancyPercent !== 'number') {
+                    throw new Error(typeof data === 'string' ? data : 'Invalid dashboard response.');
+                }
                 $("#dueInCheckedInCount").text(data.totalDueinCheckedint);
                 $("#checkedOutCount").text(data.totaCheckedoutint);
                 $("#dueoutCount").text(data.totalDueoutint);
@@ -281,12 +277,19 @@
 
                 renderHighchartBar(data.chartStatus);
                 renderHighchartPie(data.chartStatus);
-
-
-                $("#loadingSpinner").hide();
+                } catch (error) {
+                    $("#dashboardError").text(error.message || 'Unable to display dashboard data.').show();
+                } finally {
+                    $("#loadingSpinner").hide();
+                }
             },
-            error: function () {
-                alert("Không thể tải dữ liệu.");
+            error: function (xhr, status) {
+                const message = status === 'timeout'
+                    ? 'Dashboard request timed out. Please try again.'
+                    : (xhr.responseJSON?.message || 'Unable to load dashboard data.');
+                $("#dashboardError").text(message).show();
+            },
+            complete: function () {
                 $("#loadingSpinner").hide();
             }
         });

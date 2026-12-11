@@ -4984,7 +4984,10 @@ namespace Report.Controllers
                     BusinessDateBO.Instance.FindAll()
                 );
 
-                 businessDate = businessDates[0].BusinessDate;
+                if (businessDates.Count == 0)
+                    return StatusCode(500, new { message = "Business date is not configured." });
+
+                businessDate = businessDates[0].BusinessDate;
                 int totalDueinCheckedint = 0;
                 int guestInHouseCount = 0;
                 int dueoutCount = 0;
@@ -5033,7 +5036,10 @@ namespace Report.Controllers
 
 
 
-                List<ZoneModel> listzo = PropertyUtils.ConvertToList<ZoneModel>(ZoneBO.Instance.FindAll());
+                // Only catalog keys are needed here. Legacy databases may use
+                // different types for unrelated fields (e.g. RoomType.InActive).
+                var listzo = DataTableHelper.ExecuteQuery("SELECT Code FROM dbo.Zone")
+                    .AsEnumerable().Select(row => new { Code = Convert.ToString(row["Code"]) }).ToList();
                 decimal occupancyPercent = 0;
                 //foreach (var zone in listzo)
                 //{
@@ -5061,8 +5067,8 @@ namespace Report.Controllers
                 string paraDate = $"[{businessDate.Day}{businessDate.Month}]";
                 string paraDateConvert = $"'Date1' = Convert(nvarchar,sum(isnull({paraDate},0)))";
 
-                List<ReservationTypeModel> listresttype  = PropertyUtils.ConvertToList<ReservationTypeModel>(ReservationTypeBO.Instance.FindAll());
-                var ids = listresttype.Select(x => x.ID.ToString()).ToList();
+                var ids = DataTableHelper.ExecuteQuery("SELECT ID FROM dbo.ReservationType")
+                    .AsEnumerable().Select(row => Convert.ToString(row["ID"])).ToList();
                 string resvType;
 
                 if (ids.Count == 0)
@@ -5084,13 +5090,17 @@ namespace Report.Controllers
                     resvType = string.Join(",", new[] { first }.Concat(middle).Append(last));
                 }
 
+                if (listzo.Count == 0)
+                    return StatusCode(500, new { message = "No hotel zone is configured." });
+
                DataTable roomavl = _iReportService.RoomAvailableNew(businessDate,paraDate, paraDateConvert, resvType, listzo[0].Code);
 
 
                 var chartStatus = new List<object>();
 
-                List<RoomTypeModel> listrt = PropertyUtils.ConvertToList<RoomTypeModel>(RoomTypeBO.Instance.FindAll());
-                var validRoomTypeCodes = new HashSet<string>(listrt.Select(rt => rt.Code));
+                var validRoomTypeCodes = new HashSet<string>(
+                    DataTableHelper.ExecuteQuery("SELECT Code FROM dbo.RoomType")
+                        .AsEnumerable().Select(row => Convert.ToString(row["Code"])));
 
                 int totalRoom = 0;
                 int avail = 0;
@@ -5175,7 +5185,7 @@ namespace Report.Controllers
             }
             catch (Exception ex)
             {
-                return Json(ex.Message);
+                return StatusCode(500, new { message = ex.Message });
             }
         }
 

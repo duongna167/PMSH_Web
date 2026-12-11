@@ -416,18 +416,26 @@
                     $.ajax({
                         url: '/Profile/GetAllProfileTest',
                         type: 'GET',
+                        timeout: 45000,
                         loadingGrid: '#pro_search_gridContainer',
                         dataType: 'json',
                         data: params,
                         cache: false,
                         success: function (result) {
+                            if (!result || !Array.isArray(result.data) ||
+                                !Number.isInteger(result.totalCount) || result.totalCount < 0) {
+                                d.reject(typeof result === 'string' ? result : 'Invalid profile search response.');
+                                return;
+                            }
                             d.resolve({
                                 data: result.data,
                                 totalCount: result.totalCount
                             });
                         },
-                        error: function () {
-                            d.reject("Error loading data from the server.");
+                        error: function (xhr, status) {
+                            d.reject(status === 'timeout'
+                                ? 'Profile search timed out. Please try again.'
+                                : (xhr.responseJSON?.message || 'Error loading data from the server.'));
                         }
                     });
                     return d.promise();

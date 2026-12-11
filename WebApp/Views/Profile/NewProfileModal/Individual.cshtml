@@ -112,6 +112,7 @@
                 <div class="mb-2 mt-1">
                     <button type="button" id="ind_btnSearch" class="mui-button mui-button-new">Search</button>
                     <button type="button" id="ind_btnSave" class="mui-button mui-button-new">Save</button>
+                    <button type="button" id="ind_btnScan" class="mui-button mui-button-new">Scan</button>
                     <button type="button" id="ind_btnClear" class="mui-button mui-button-save">Clear</button>
                     <button type="button" id="ind_btnClose" class="mui-button mui-button-new" data-bs-dismiss="modal">Close</button>
                 </div>
@@ -504,6 +505,15 @@
             $('#ind_btnSave').on('click', function() {self.saveProfile();});
 
             $('#ind_btnClear').on('click', function() {self.clearForm();});
+            $('#ind_btnScan').on('click', function() {self.scanProfile();});
+            $('#modalIndividual').on('hidden.bs.modal.profileScan', function(event) {
+                if (event.target !== this) return;
+                self.scanSequence = (self.scanSequence || 0) + 1;
+                self.scanInProgress = false;
+                $(this).find("#ind_btnScan, #ind_btnSave, #ind_btnClear, #ind_btnSearch").prop("disabled", false);
+                $(this).find("#ind_btnScan").text("Scan");
+                ProfileScanner.reset();
+            });
 
             $('#ind_fileUpload').on('change', this.handleImage);
 
@@ -543,6 +553,71 @@
                     $("#ind_txtSalutation").val("Dear " + titleText + " " + GuestNameEngine.smartCapitalize(lastName));
                 }
             });
+        },
+
+        scanProfile: async function () {
+            if (this.scanInProgress) return;
+            const self = this;
+            const modal = document.getElementById("modalIndividual");
+            const sequence = (self.scanSequence = (self.scanSequence || 0) + 1);
+            const buttons = $(modal).find("#ind_btnScan, #ind_btnSave, #ind_btnClear, #ind_btnSearch");
+            self.scanInProgress = true;
+            buttons.prop("disabled", true);
+            $(modal).find("#ind_btnScan").text("Scanning...");
+            try {
+                const [result] = await Promise.all([ProfileScanner.scanDocument(), self.tomSelectsReady]);
+                if (sequence !== self.scanSequence || document.getElementById("modalIndividual") !== modal || !modal.classList.contains("show")) return;
+                const fields = result.fields;
+                if (!fields.fullName && !fields.idNumber && !fields.passportNo) {
+                    throw new Error("No guest information was recognized. Please reposition the document and scan again.");
+                }
+                if (fields.firstName && fields.lastName) {
+                    $("#ind_txtFirstName").val(fields.firstName);
+                    $("#ind_txtLastName").val(fields.lastName);
+                    $("#ind_txtMiddleName").val("");
+                    self.syncFullNameFromParts();
+                } else if (fields.fullName) {
+                    $("#ind_txtFullName").val(fields.fullName);
+                    self.syncPartsFromFullName();
+                }
+                if (fields.documentType === "idcard") {
+                    $("#ind_txtIdentityCard").val(fields.idNumber || fields.passportNo || "");
+                } else if (fields.passportNo) {
+                    $("#ind_txtPassport").val(fields.passportNo);
+                }
+                if (fields.address) $("#ind_txtAddress").val(fields.address);
+                if (fields.dateOfBirth) {
+                    $("#ind_chkActiveDob").prop("checked", true).trigger("change");
+                    UI.setHiddenDate("ind_txtDob", fields.dateOfBirth);
+                }
+                const nationality = getTomSelect("#ind_txtNationality");
+                if (fields.nationality && nationality) {
+                    const value = fields.nationality.trim().toLowerCase();
+                    const option = Object.values(nationality.options).find(option => {
+                        const data = option.data || {};
+                        return [data.code, data.Code, data.name, data.Name].some(text => String(text || "").trim().toLowerCase() === value);
+                    });
+                    if (option) nationality.setValue(option.value);
+                }
+                if (result.image) {
+                    const image = result.image.startsWith("data:image/") ? result.image : "data:image/jpeg;base64," + result.image;
+                    $("#ind_imgPreview").attr("src", image);
+                }
+                showToast("Success", "Scan completed. Please review the guest information before saving.", true);
+            } catch (error) {
+                if (sequence !== self.scanSequence || document.getElementById("modalIndividual") !== modal || !modal.classList.contains("show")) return;
+                const code = error?.error;
+                const message = ["NO_DEVICE", 9002, 9004, 9006, 9009].includes(code)
+                    ? "Cannot connect to the scanner. Please start WebFXScan Server on this computer and check the scanner connection."
+                    : error?.message || "Scan failed. Please check WebFXScan Server and try again.";
+                showToast("Error", message, false);
+            } finally {
+                if (sequence === self.scanSequence) {
+                    self.scanInProgress = false;
+                    buttons.prop("disabled", false);
+                    $(modal).find("#ind_btnScan").text("Scan");
+                }
+            }
         },
 
         handleImage: function (event) {

@@ -1347,8 +1347,7 @@ namespace Report.Services.Implements
         new SqlParameter("@SpecialUpdatedDate", ""),
         new SqlParameter("@SaleInChagre", ""),
         new SqlParameter("@RateCode", ""),
-        new SqlParameter("@IsTransfer", ""),
-        new SqlParameter("@Owner", "")
+        new SqlParameter("@IsTransfer", "")
             };
 
             return DataTableHelper.getTableData("spReservationSearch", param);

@@ -33,7 +33,9 @@ namespace BaseBusiness.BO
         public static List<TransactionsModel> GetPaymentFO()
         {
 
-            string query = $"select * from Transactions where TransactionGroupID = 3 and IsActive = 1 and FOPayments = 1\r\n";
+            string query = "SELECT t.* FROM dbo.Transactions t " +
+                "INNER JOIN dbo.TransactionGroup g ON g.ID = t.TransactionGroupID " +
+                "WHERE g.Code = N'PAY' AND t.IsActive = 1 AND t.FOPayments = 1";
             return instance.GetList<TransactionsModel>(query);
         }
     }
