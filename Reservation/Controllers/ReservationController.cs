@@ -3599,6 +3599,7 @@ namespace Reservation.Controllers
 
                 TextUtils.FillValues(activityLog, oldData, reservation);
                 ActivityLogBO.Instance.Insert(activityLog);
+                ReservationUtil.IF_GI(reservation, reservation.ID, pt);
 
                 #region chuyển deposit vào billing (giống check-in đoàn và WinForms)
                 try
@@ -5846,6 +5847,11 @@ namespace Reservation.Controllers
                     activityLogModel.Description = "";
                     ActivityLogBO.Instance.Insert(activityLogModel);
                     #endregion
+                    try
+                    {
+                        ReservationUtil.IF_RICO(reservation.ID, reservation.ProfileIndividualId, reservation.RoomNo ?? "");
+                    }
+                    catch { }
                 }
                 #endregion
 
@@ -5890,6 +5896,11 @@ namespace Reservation.Controllers
                     activityLogModel.Description = "";
                     ActivityLogBO.Instance.Insert(activityLogModel);
                     #endregion
+                    try
+                    {
+                        ReservationUtil.IF_RICI(reservation.ID, reservation.ProfileIndividualId, reservation.RoomNo ?? "");
+                    }
+                    catch { }
                 }
                 #endregion
 
@@ -8013,6 +8024,11 @@ namespace Reservation.Controllers
                         rsv.Status = 2;
                         ReservationBO.Instance.Update(rsv);
                         CheckOutReleaseRoom(rsv, userID, userName);
+                        try
+                        {
+                            ReservationUtil.IF_GO(rsv.ID, rsv.ProfileIndividualId, rsv.RoomNo ?? "", rsv.MainGuest);
+                        }
+                        catch { }
 
                         #region thêm log activity log
                         ActivityLogModel activityLog = new ActivityLogModel();
@@ -8127,6 +8143,11 @@ namespace Reservation.Controllers
                 rsv.Status = 2;
                 ReservationBO.Instance.Update(rsv);
                 CheckOutReleaseRoom(rsv, userID, userName);
+                try
+                {
+                    ReservationUtil.IF_GO(rsv.ID, rsv.ProfileIndividualId, rsv.RoomNo ?? "", rsv.MainGuest);
+                }
+                catch { }
 
                 #region thêm log activity log
                 ActivityLogModel activityLog = new ActivityLogModel();

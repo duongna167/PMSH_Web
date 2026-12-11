@@ -439,6 +439,7 @@ namespace FrontDesk.Controllers
 
                 if (checkIn)
                 {
+                    ReservationUtil.IF_GI(mR, reservationId, pt);
                     // Folio 1 cho khách
                     ReservationBO.CreateFolio(reservationId, 1, pt);
 

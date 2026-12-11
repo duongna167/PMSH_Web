@@ -1,4 +1,6 @@
 using System.Data;
+using System.Text.Encodings.Web;
+using System.Text.Json;
 using BaseBusiness.util;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -11,7 +13,12 @@ namespace MyTv
     {
         private static readonly HashSet<string> PostKeys = new(StringComparer.OrdinalIgnoreCase)
         {
-            "GI", "RR", "GC", "RICO"
+            "GI", "RR", "GC", "RICO", "GO", "RICI"
+        };
+
+        private static readonly HashSet<string> OccupancyChangeKeys = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "GO", "RICI", "RR"
         };
 
         private readonly IMyTvIptvService _iptv;
@@ -78,10 +85,10 @@ namespace MyTv
             }
 
             var token = _options.Token ?? "";
-            var hotelId = ResolveHotelId();
+            var hotelId = (_options.HotelId ?? "").Trim();
             if (string.IsNullOrWhiteSpace(token) || string.IsNullOrWhiteSpace(hotelId))
             {
-                FileLog("skip POST: Token or HotelID empty");
+                FileLog("skip POST: Token or hotel-id empty (MyTv appsettings, not ConfigSystem)");
                 return;
             }
 
@@ -112,7 +119,8 @@ namespace MyTv
                 var id = Convert.ToString(dt.Rows[i]["ID"]) ?? "";
                 var key = (Convert.ToString(dt.Rows[i]["KeyValue"]) ?? "").Trim();
                 var description = Convert.ToString(dt.Rows[i]["Description"]) ?? "";
-                var room = ParseRoomNo(description);
+                var room = ParsePipeTag(description, "RN");
+                var oldRoom = ParsePipeTag(description, "RO");
 
                 try
                 {
@@ -130,7 +138,7 @@ namespace MyTv
                         continue;
                     }
 
-                    if (postedRooms.Contains(room))
+                    if (!OccupancyChangeKeys.Contains(key) && postedRooms.Contains(room))
                     {
                         FileLog("InterfaceID=" + id + " ma=" + key + " room=" + room + " skip duplicate room this tick");
                         AdvanceCursor(id);
@@ -138,19 +146,18 @@ namespace MyTv
                     }
 
                     var guests = HydrateGuests(room);
-                    if (guests.Count == 0)
+                    await PostCheckinAsync(id, key, room, guests, hotelId, stoppingToken);
+                    postedRooms.Add(room);
+
+                    if (key.Equals("RR", StringComparison.OrdinalIgnoreCase)
+                        && !string.IsNullOrWhiteSpace(oldRoom)
+                        && !oldRoom.Equals(room, StringComparison.OrdinalIgnoreCase)
+                        && HydrateGuests(oldRoom).Count == 0)
                     {
-                        FileLog("InterfaceID=" + id + " ma=" + key + " room=" + room + " skip empty guests");
-                        AdvanceCursor(id);
-                        continue;
+                        await PostCheckinAsync(id, key, oldRoom, new List<MyTvGuestDto>(), hotelId, stoppingToken);
+                        postedRooms.Add(oldRoom);
                     }
 
-                    var request = new MyTvCheckinRequest { Room = room, Guests = guests };
-                    var (httpStatus, myTvCode, error) = await _iptv.UpdateCheckinInfoAsync(request, hotelId, stoppingToken);
-                    postedRooms.Add(room);
-                    FileLog("InterfaceID=" + id + " ma=" + key + " room=" + room +
-                            " guests=" + guests.Count + " HTTP=" + httpStatus + " MyTvCode=" + myTvCode +
-                            (string.IsNullOrEmpty(error) ? "" : " err=" + error));
                     AdvanceCursor(id);
                 }
                 catch (Exception ex)
@@ -161,24 +168,19 @@ namespace MyTv
             }
         }
 
-        private string ResolveHotelId()
+        private async Task PostCheckinAsync(
+            string interfaceId,
+            string key,
+            string room,
+            List<MyTvGuestDto> guests,
+            string hotelId,
+            CancellationToken cancellationToken)
         {
-            if (!string.IsNullOrWhiteSpace(_options.HotelId))
-                return _options.HotelId.Trim();
-
-            try
-            {
-                var dt = TextUtils.Select(
-                    "SELECT TOP 1 KeyValue FROM ConfigSystem WITH (NOLOCK) WHERE KeyName = 'HotelID'");
-                if (dt.Rows.Count > 0)
-                    return Convert.ToString(dt.Rows[0]["KeyValue"])?.Trim() ?? "";
-            }
-            catch (Exception ex)
-            {
-                FileLog("HotelID ConfigSystem error: " + ex.Message);
-            }
-
-            return "";
+            var request = new MyTvCheckinRequest { Room = room, Guests = guests ?? new List<MyTvGuestDto>() };
+            var (httpStatus, myTvCode, sendJson, resBody) = await _iptv.UpdateCheckinInfoAsync(request, hotelId, cancellationToken);
+            var prefix = "InterfaceID=" + interfaceId + " ma=" + key + " room=" + room;
+            FileLogTo(SendLogPath(), prefix + " " + OneLine(sendJson));
+            FileLogTo(ResLogPath(), prefix + " HTTP=" + httpStatus + " MyTvCode=" + myTvCode + " " + OneLine(PrettyUtf8Json(resBody)));
         }
 
         internal static List<MyTvGuestDto> HydrateGuests(string roomNo)
@@ -219,15 +221,17 @@ namespace MyTv
             return guests;
         }
 
-        internal static string ParseRoomNo(string description)
+        internal static string ParseRoomNo(string description) => ParsePipeTag(description, "RN");
+
+        internal static string ParsePipeTag(string description, string tag)
         {
-            if (string.IsNullOrEmpty(description))
+            if (string.IsNullOrEmpty(description) || string.IsNullOrEmpty(tag))
                 return "";
 
             foreach (var part in description.Split('|'))
             {
-                if (part.Length > 2 && part.StartsWith("RN", StringComparison.OrdinalIgnoreCase))
-                    return part.Substring(2).Trim();
+                if (part.Length > tag.Length && part.StartsWith(tag, StringComparison.OrdinalIgnoreCase))
+                    return part.Substring(tag.Length).Trim();
             }
 
             return "";
@@ -253,9 +257,52 @@ namespace MyTv
                 "UPDATE ConfigSystem SET KeyValue = '" + safe + "' WHERE KeyName = 'IF_IPTV'");
         }
 
+        private static readonly JsonSerializerOptions Utf8Json = new()
+        {
+            Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+        };
+
+        private static string PrettyUtf8Json(string? json)
+        {
+            if (string.IsNullOrWhiteSpace(json))
+                return json ?? "";
+            try
+            {
+                using var doc = JsonDocument.Parse(json);
+                return JsonSerializer.Serialize(doc.RootElement, Utf8Json);
+            }
+            catch
+            {
+                return json;
+            }
+        }
+
+        private static string OneLine(string? text)
+        {
+            if (string.IsNullOrEmpty(text))
+                return "";
+            return text.Replace("\r", " ").Replace("\n", " ").Trim();
+        }
+
+        private string SendLogPath() => SiblingLog(_options.LogPath, "log_send.log");
+        private string ResLogPath() => SiblingLog(_options.LogPath, "log_res.log");
+
+        private static string SiblingLog(string logPath, string fileName)
+        {
+            if (string.IsNullOrWhiteSpace(logPath))
+                return Path.Combine("logs", fileName);
+            var dir = Path.GetDirectoryName(logPath);
+            return string.IsNullOrEmpty(dir) ? fileName : Path.Combine(dir, fileName);
+        }
+
         private void FileLog(string line)
         {
-            MyTvFileLog.Write(_options.LogPath, line);
+            FileLogTo(_options.LogPath, line);
+        }
+
+        private void FileLogTo(string path, string line)
+        {
+            MyTvFileLog.Write(path, line);
             _logger.LogInformation("MyTV {Line}", line);
         }
     }

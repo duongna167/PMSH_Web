@@ -4,7 +4,7 @@ namespace MyTv
 {
     public interface IMyTvIptvService
     {
-        Task<(int HttpStatus, int MyTvCode, string Error)> UpdateCheckinInfoAsync(
+        Task<(int HttpStatus, int MyTvCode, string SendJson, string ResBody)> UpdateCheckinInfoAsync(
             MyTvCheckinRequest request,
             string hotelId,
             CancellationToken cancellationToken);

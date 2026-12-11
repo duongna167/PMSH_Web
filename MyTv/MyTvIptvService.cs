@@ -1,5 +1,6 @@
 using System.Net.Http.Headers;
 using System.Text;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using Microsoft.Extensions.Options;
 using MyTv.Dto;
@@ -17,7 +18,7 @@ namespace MyTv
             _options = options.Value;
         }
 
-        public async Task<(int HttpStatus, int MyTvCode, string Error)> UpdateCheckinInfoAsync(
+        public async Task<(int HttpStatus, int MyTvCode, string SendJson, string ResBody)> UpdateCheckinInfoAsync(
             MyTvCheckinRequest request,
             string hotelId,
             CancellationToken cancellationToken)
@@ -28,16 +29,20 @@ namespace MyTv
             httpRequest.Headers.TryAddWithoutValidation("hotel-id", hotelId ?? "");
             httpRequest.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
 
-            var json = JsonSerializer.Serialize(request);
+            var json = JsonSerializer.Serialize(request, JsonUtf8);
             httpRequest.Content = new StringContent(json, Encoding.UTF8, "application/json");
 
             using var response = await client.SendAsync(httpRequest, cancellationToken);
             var body = await response.Content.ReadAsStringAsync(cancellationToken);
             var httpStatus = (int)response.StatusCode;
             var myTvCode = ParseMyTvCode(body);
-            var error = myTvCode == 1 ? "" : Truncate(body);
-            return (httpStatus, myTvCode, error);
+            return (httpStatus, myTvCode, json, body ?? "");
         }
+
+        private static readonly JsonSerializerOptions JsonUtf8 = new()
+        {
+            Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+        };
 
         private static int ParseMyTvCode(string body)
         {
@@ -52,7 +57,7 @@ namespace MyTv
                     return n;
                 if (root.ValueKind != JsonValueKind.Object)
                     return 0;
-                foreach (var name in new[] { "code", "Code", "resultCode", "ResultCode" })
+                foreach (var name in new[] { "result", "Result", "code", "Code", "resultCode", "ResultCode" })
                 {
                     if (root.TryGetProperty(name, out var p) && p.TryGetInt32(out var c))
                         return c;
@@ -65,14 +70,6 @@ namespace MyTv
             }
 
             return 0;
-        }
-
-        private static string Truncate(string? text)
-        {
-            if (string.IsNullOrEmpty(text))
-                return "";
-            text = text.Replace("\r", " ").Replace("\n", " ").Trim();
-            return text.Length <= 300 ? text : text.Substring(0, 300);
         }
     }
 }
