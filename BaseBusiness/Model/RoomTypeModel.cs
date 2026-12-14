@@ -32,7 +32,7 @@ namespace BaseBusiness.Model
         public DateTime CreateDate { get; set; }
         public DateTime UpdateDate { get; set; }
         public int UserUpdateID { get; set; }
-        public int InActive { get; set; }
+        public bool InActive { get; set; }
         public bool IsWeb { get; set; }
         public string Pic { get; set; }
     }

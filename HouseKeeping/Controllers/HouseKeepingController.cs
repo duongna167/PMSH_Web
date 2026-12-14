@@ -4564,7 +4564,7 @@ namespace HouseKeeping.Controllers
 
                 if (lafModel == null)
                 {
-                    return Json(new { success = false, message = "Không tìm thấy bản ghi để cập nhật" });
+                    return Json(new { success = false, message = "No record was found to update" });
                 }
 
                 // 4. Thực hiện Transaction và Mapping

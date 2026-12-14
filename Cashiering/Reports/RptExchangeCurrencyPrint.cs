@@ -11,6 +11,9 @@ namespace Cashiering.Reports
         public RptExchangeCurrencyPrint()
         {
             InitializeComponent();
+            // The shared Property header supplies the issuer identity on the web.
+            xrLabel1.Visible = false;
+            xrLabel10.ExpressionBindings.Add(new ExpressionBinding("BeforePrint", "Text", "?Bunisessdate"));
         }
     }
 }

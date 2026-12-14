@@ -116,7 +116,7 @@
                 if (xhr.status == 401) {
                     sessionTimeout();
                 } else {
-                    console.error('Lỗi khi lấy dữ liệu:', err);
+                    console.error('Error retrieving data:', err);
                 }
             }
         });
@@ -348,7 +348,7 @@
                         if (xhr.status == 401) {
                             sessionTimeout();
                         } else {
-                            // alert("Lỗi khi lấy dữ liệu: " + (xhr.responseJSON?.message || err));
+                            // alert("Error retrieving data: " + (xhr.responseJSON?.message || err));
                         }
                     }
                 });
@@ -390,7 +390,7 @@
             data: { shiftID: shiftID },
             crossDomain: false,
             headers: { "X-CSRF-TOKEN-HEADERNAME": jQuery("input[name='__RequestVerificationToken']").val() },
-            success: function (result) {
+            success: async function (result) {
                 if (!result || (!result.resultPayment && !result.resultExchange)) {
                     return;
                 }
@@ -424,9 +424,9 @@
 
                 // Tạo PDF landscape (rộng hơn cho bảng)
                 const { jsPDF } = window.jspdf;
-                const doc = new jsPDF('landscape', 'mm', 'a4'); // Landscape: width ~297mm, height ~210mm
+                const doc = await PMSHPrint.createPdf('landscape', 'mm', 'a4'); // Landscape: width ~297mm, height ~210mm
 
-                let yPosition = 10; // Start Y cho shift info
+                let yPosition = doc.pmshHeaderBottom + 10; // Start Y cho shift info
 
                 // Header chung (tiêu đề)
                 doc.setFontSize(18);
@@ -504,7 +504,7 @@
                 ];
 
                 // AutoTable với styles đẹp và tránh vỡ
-                doc.autoTable({
+                PMSHPrint.autoTable(doc, {
                     columns: tableColumns,
                     body: tableBody,
                     startY: yPosition,
@@ -570,7 +570,7 @@
                         // Header lặp lại trên mỗi trang (tiêu đề nhỏ)
                         doc.setFontSize(10);
                         doc.setTextColor(0, 85, 184);
-                        doc.text('Transaction Shift Detail - Page ' + data.pageNumber, 20, 10);
+                        doc.text('Transaction Shift Detail - Page ' + data.pageNumber, 20, doc.pmshHeaderBottom + 10);
 
                         // Footer: Total Amount (chỉ trang cuối)
                         if (data.pageNumber === doc.internal.getNumberOfPages()) {
@@ -597,7 +597,7 @@
 
                 if (!newWindow) {
                     // Fallback nếu pop-up bị block: Download thay vì preview
-                    alert("Không thể mở tab mới (kiểm tra pop-up blocker). Tải PDF về thay thế.");
+                    alert("Unable to open a new tab. Check your pop-up blocker or download the PDF.");
                     doc.save(fileName);
                     URL.revokeObjectURL(blobUrl); // Dọn dẹp ngay
                     return;
@@ -611,15 +611,15 @@
                 console.log("PDF preview mở thành công với Blob URL:", fileName);
                 // Nếu có showToast, dùng để thông báo
                 if (typeof showToast === 'function') {
-                    showToast("Thành công", `PDF đã mở preview: ${fileName}`, true);
+                    showToast("Thành công", `PDF preview opened: ${fileName}`, true);
                 }
             },
             error: function (xhr, statusText, err) {
-                console.error('Lỗi khi lấy dữ liệu từ server:', err, xhr.responseText);
+                console.error('Error retrieving data from the server:', err, xhr.responseText);
                 if (xhr.status == 401) {
                     sessionTimeout();
                 } else {
-                    alert("Lỗi khi lấy dữ liệu: " + (xhr.responseJSON?.message || err));
+                    alert("Error retrieving data: " + (xhr.responseJSON?.message || err));
                 }
             }
         });

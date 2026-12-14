@@ -169,7 +169,7 @@
                     $("#loadingSpinner").hide();
             },
             error: function () {
-                alert("Không thể tải báo cáo.");
+                alert("Unable to load the report.");
                 $("#loadingSpinner").hide();
             }
         });
@@ -219,7 +219,7 @@
          const grid = $("#gridContainer").dxDataGrid("instance"); var selectedReport2 = '@ViewBag.ReportTitle';
          var selectedReport = '@ViewBag.ReportTitle';
          if (!selectedReport) {
-             alert("Vui lòng chọn báo cáo trước khi xuất Excel.");
+             alert("Please select a report before exporting to Excel.");
              return;
          }
 
@@ -276,12 +276,12 @@
 
 
     // Nút xuất PDF
-          $("#btnExportPdf").click(function () {
+          $("#btnExportPdf").click(async function () {
         const grid = $("#gridContainer").dxDataGrid("instance");
 
         // Lấy đối tượng jsPDF từ window
         const { jsPDF } = window.jspdf;
-        const doc = new jsPDF({ orientation: "landscape", unit: "pt", format: "A4" });
+        const doc = await PMSHPrint.createPdf({ orientation: "landscape", unit: "pt", format: "A4" });
 
         const selectedReport = '@ViewBag.ReportTitle';
         const companyName = localStorage.getItem("CompanyName") || "Tên công ty chưa xác định";
@@ -298,14 +298,14 @@
 
             doc.setFontSize(14);
             doc.setFont("Helvetica", "bold");
-            doc.text(companyName, doc.internal.pageSize.getWidth() / 2, 40, { align: "center" });
+            // Hotel identity is drawn by PMSHPrint.
 
             doc.setFontSize(12);
             doc.setFont("Helvetica", "normal");
-            doc.text(selectedReport, doc.internal.pageSize.getWidth() / 2, 60, { align: "center" });
+            doc.text(selectedReport, doc.internal.pageSize.getWidth() / 2, doc.pmshHeaderBottom + 20, { align: "center" });
 
             // AutoTable
-            doc.autoTable({
+            PMSHPrint.autoTable(doc, {
                 startY: 80,
                 head: head,
                 body: body,

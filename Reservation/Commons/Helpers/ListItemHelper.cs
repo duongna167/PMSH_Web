@@ -881,7 +881,7 @@ namespace Reservation.Commons.Helpers
         {
             try
             {
-                if (string.IsNullOrWhiteSpace(textDefault)) textDefault = "— Chọn giao dịch —";
+                if (string.IsNullOrWhiteSpace(textDefault)) textDefault = "— Select a transaction —";
                 var items = new List<SelectListItem>();
 
                 var list = PropertyUtils.ConvertToList<TransactionsModel>(
@@ -914,7 +914,7 @@ namespace Reservation.Commons.Helpers
                 Console.WriteLine(ex);
                 return new List<SelectListItem>
         {
-            new SelectListItem { Text = "— Lỗi tải dữ liệu —", Value = "0" }
+            new SelectListItem { Text = "— Unable to load data —", Value = "0" }
         };
             }
         }

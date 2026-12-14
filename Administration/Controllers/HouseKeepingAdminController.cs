@@ -500,7 +500,7 @@ namespace Administration.Controllers
                     model = (hkpSectionModel)hkpSectionBO.Instance.FindByPrimaryKey(id);
                     if (model == null)
                     {
-                        throw new Exception($"Không tìm thấy Section có ID = {id}");
+                        throw new Exception($"Section with ID = {id} was not found");
                     }
 
                     model.Code = codenew?.Trim();
@@ -629,7 +629,7 @@ namespace Administration.Controllers
                     model = (hkpEmployeeModel)hkpEmployeeBO.Instance.FindByPrimaryKey(id);
                     if (model == null)
                     {
-                        throw new Exception($"Không tìm thấy Section có ID = {id}");
+                        throw new Exception($"Section with ID = {id} was not found");
                     }
 
                     model.Name = codenew?.Trim();
@@ -754,7 +754,7 @@ namespace Administration.Controllers
                     model = (lafZoneModel)lafZoneBO.Instance.FindByPrimaryKey(id);
                     if (model == null)
                     {
-                        throw new Exception($"Không tìm thấy lafZone có ID = {id}");
+                        throw new Exception($"lafZone with ID = {id} was not found");
                     }
 
                     model.Code = codenew?.Trim();
@@ -879,7 +879,7 @@ namespace Administration.Controllers
                     model = (lafStatusModel)lafStatusBO.Instance.FindByPrimaryKey(id);
                     if (model == null)
                     {
-                        throw new Exception($"Không tìm thấy lafZone có ID = {id}");
+                        throw new Exception($"lafZone with ID = {id} was not found");
                     }
 
                     model.Code = codenew?.Trim();
@@ -1005,7 +1005,7 @@ namespace Administration.Controllers
                     model = (lafQualityTypeModel)lafQualityTypeBO.Instance.FindByPrimaryKey(id);
                     if (model == null)
                     {
-                        throw new Exception($"Không tìm thấy lafZone có ID = {id}");
+                        throw new Exception($"lafZone with ID = {id} was not found");
                     }
 
                     model.Code = codenew?.Trim();

@@ -628,6 +628,7 @@ namespace Report.Controllers
         public IActionResult TraceReportView(DateTime fromDate, DateTime toDate, int roomClass, int department, int status, int byAlphabetical, int byRoom, int byVip, int pseudoRoom, int reserved, int checkedIn, int dueout, int individual, int blockcode, int vipOnly)
         {
             XtraReport report = new OneSPMSh.Report.TraceReport();
+            ReportPrintBranding.Apply(report, _configuration, HttpContext.RequestServices);
 
             DataTable dataTable = _iReportService.TraceReportView(fromDate, toDate, roomClass, department, status, byAlphabetical, byRoom, byVip, pseudoRoom, reserved, checkedIn, dueout, individual, blockcode, vipOnly);
 
@@ -1605,7 +1606,7 @@ namespace Report.Controllers
                 if (string.IsNullOrWhiteSpace(roomType))
                     roomType = JoinCsvCodes(
                         CachedLookup("rpt:roomType", () => PropertyUtils.ConvertToList<RoomTypeModel>(RoomTypeBO.Instance.FindAll()))
-                            .Where(r => r != null && r.InActive == 0 && !string.IsNullOrWhiteSpace(r.Code))
+                            .Where(r => r != null && !r.InActive && !string.IsNullOrWhiteSpace(r.Code))
                             .Select(r => r.Code), 8000);
                 if (string.IsNullOrWhiteSpace(market))
                     market = JoinCsvCodes(
@@ -2239,7 +2240,7 @@ namespace Report.Controllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new { message = "Lỗi khi load dữ liệu log: " + ex.Message });
+                return BadRequest(new { message = "Error loading log data: " + ex.Message });
             }
         }
         [HttpGet]
@@ -2270,7 +2271,7 @@ namespace Report.Controllers
             }
             catch (Exception ex)
             {
-                return Json(new Dictionary<string, object> { ["error"] = "Lỗi khi lấy dữ liệu Transfer AR: " + ex.Message });
+                return Json(new Dictionary<string, object> { ["error"] = "Error retrieving Transfer AR data: " + ex.Message });
             }
         }
 
@@ -4900,7 +4901,7 @@ namespace Report.Controllers
                 var safeTitle = System.Net.WebUtility.HtmlEncode(title ?? reportName);
                 var safeName = System.Net.WebUtility.HtmlEncode(reportName);
                 return Content(
-                    $"<div class=\"p-3\">Báo cáo <b>{safeTitle}</b> chưa có màn hình (thiếu Views/Report/{safeName}.cshtml).</div>",
+                $"<div class=\"p-3\">The view for report <b>{safeTitle}</b> is unavailable (Views/Report/{safeName}.cshtml is missing).</div>",
                     "text/html");
             }
             return PartialView(reportName, title);

@@ -459,7 +459,7 @@ function focusElement($el) {
                 const businessDateISO = window.dateTimeSystem.split('T')[0];
                 this.setISO(businessDateISO);
             } catch (err) {
-                console.error('Không thể lấy Business Date:', err);
+                console.error('Unable to retrieve the business date:', err);
             }
         }
 
@@ -610,7 +610,7 @@ function waitForBusinessDate(name = 'fromDate', timeoutMs = 8000) {
             }
             if (Date.now() - start > timeoutMs) {
                 clearInterval(interval);
-                reject(new Error(`Timeout chờ business date cho ${name}`));
+                reject(new Error(`Timed out waiting for the business date for ${name}`));
             }
         }, 100);
     });
@@ -888,6 +888,18 @@ window.showAccessDenied = function () {
 
 window.PMSH_SERVER_CONNECTION_MSG =
     "Unable to connect server. Please check connection or server";
+
+window.logoutPms = function () {
+    $.ajax({
+        url: '/User/Logout', type: 'POST',
+        success: function () {
+            ['Loginname', 'userID', 'PermissionNames', 'PermissionDataCodes', 'shiftID', 'shiftName'].forEach(function (key) { localStorage.removeItem(key); });
+            localStorage.setItem('crashierLogin', 'NotYet');
+            window.location.href = '/User/Index';
+        },
+        error: function () { showToast('Error', 'Unable to log out. Please try again.', false); }
+    });
+};
 
 $(document).ajaxError(function (_event, jqxhr) {
     if (!jqxhr) return;

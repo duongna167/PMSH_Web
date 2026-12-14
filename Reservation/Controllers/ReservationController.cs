@@ -3288,7 +3288,10 @@ namespace Reservation.Controllers
         {
             try
             {
-                List<RegistrationCardModel> result = RegistrationCardBO.GetRegistrationCard();
+                // The web supports Vietnamese (0) and English (1) registration cards only.
+                List<RegistrationCardModel> result = RegistrationCardBO.GetRegistrationCard()
+                    .Where(template => template.Status == 0 || template.Status == 1)
+                    .ToList();
                 return Json(result);
             }
             catch (Exception ex)
@@ -3344,7 +3347,7 @@ namespace Reservation.Controllers
                 model.UpdateDate = model.CreateDate = DateTime.Now;
                 ReservationAccompanyBO.Instance.Insert(model);
                 pt.CommitTransaction();
-                return Json(new { code = 0, msg = "Profile was attacheđ successfully" });
+                return Json(new { code = 0, msg = "Profile was attached successfully" });
 
             }
             catch (Exception ex)
@@ -3599,6 +3602,7 @@ namespace Reservation.Controllers
 
                 TextUtils.FillValues(activityLog, oldData, reservation);
                 ActivityLogBO.Instance.Insert(activityLog);
+                ReservationUtil.IF_GI(reservation, reservation.ID, pt);
 
                 #region chuyển deposit vào billing (giống check-in đoàn và WinForms)
                 try
@@ -3657,14 +3661,16 @@ namespace Reservation.Controllers
                 string url = "";
                 // Dữ liệu như WinForm: spRegistrationCardPrint @Type = 0; bố cục theo mẫu V_/E_sample_registration_card
                 DataTable dtRC = TextUtils.getTable("spRegistrationCardPrint",
-                    new SqlParameter("@ReservationID", id), new SqlParameter("@Type", 0));
+                    new SqlParameter("@ReservationID", SqlDbType.Int) { Value = id },
+                    new SqlParameter("@Type", SqlDbType.Int) { Value = 0 });
                 DataRow rcRow = dtRC.Rows.Count > 0 ? dtRC.Rows[0] : null;
                 if (rcRow == null)
                 {
                     return Json(new { code = 1, msg = "Can not find reservation" });
                 }
-                string logoPath = Path.Combine(_environment.WebRootPath, "images", "customerlogo.png");
-                XtraReport report = new WebApp.Templates.RegistrationCard.RegistrationCardReport(rcRow, tplStatus == 1, logoPath);
+                var branding = PrintBranding.Load(_configuration);
+                string logoPath = PrintBranding.LogoPath(_environment.WebRootPath);
+                XtraReport report = new WebApp.Templates.RegistrationCard.RegistrationCardReport(rcRow, tplStatus == 1, logoPath, branding);
 
                 report.CreateDocument();
 
@@ -4477,6 +4483,7 @@ namespace Reservation.Controllers
                 report.Parameters["ArrDate"].Value = reservation.ArrivalDate.ToString("dd/MM/yyyy");
                 report.Parameters["DepDate"].Value = reservation.DepartureDate.ToString("dd/MM/yyyy");
                 report.Parameters["CurrencyID"].Value = reservation.CurrencyId;
+                ReportPrintBranding.Apply(report, _configuration, HttpContext.RequestServices);
                 report.CreateDocument();
 
                 using (MemoryStream msPdf = new MemoryStream())
@@ -5846,6 +5853,11 @@ namespace Reservation.Controllers
                     activityLogModel.Description = "";
                     ActivityLogBO.Instance.Insert(activityLogModel);
                     #endregion
+                    try
+                    {
+                        ReservationUtil.IF_RICO(reservation.ID, reservation.ProfileIndividualId, reservation.RoomNo ?? "");
+                    }
+                    catch { }
                 }
                 #endregion
 
@@ -5890,6 +5902,11 @@ namespace Reservation.Controllers
                     activityLogModel.Description = "";
                     ActivityLogBO.Instance.Insert(activityLogModel);
                     #endregion
+                    try
+                    {
+                        ReservationUtil.IF_RICI(reservation.ID, reservation.ProfileIndividualId, reservation.RoomNo ?? "");
+                    }
+                    catch { }
                 }
                 #endregion
 
@@ -8013,6 +8030,11 @@ namespace Reservation.Controllers
                         rsv.Status = 2;
                         ReservationBO.Instance.Update(rsv);
                         CheckOutReleaseRoom(rsv, userID, userName);
+                        try
+                        {
+                            ReservationUtil.IF_GO(rsv.ID, rsv.ProfileIndividualId, rsv.RoomNo ?? "", rsv.MainGuest);
+                        }
+                        catch { }
 
                         #region thêm log activity log
                         ActivityLogModel activityLog = new ActivityLogModel();
@@ -8148,6 +8170,11 @@ namespace Reservation.Controllers
                 rsv.Status = 2;
                 ReservationBO.Instance.Update(rsv);
                 CheckOutReleaseRoom(rsv, userID, userName);
+                try
+                {
+                    ReservationUtil.IF_GO(rsv.ID, rsv.ProfileIndividualId, rsv.RoomNo ?? "", rsv.MainGuest);
+                }
+                catch { }
 
                 #region thêm log activity log
                 ActivityLogModel activityLog = new ActivityLogModel();
@@ -8482,7 +8509,7 @@ namespace Reservation.Controllers
                 // Kiểm tra ID hợp lệ
                 if (id <= 0)
                 {
-                    return Json(new { error = "ID không hợp lệ." });
+                    return Json(new { error = "Invalid ID." });
                 }
 
                 // Đường dẫn tệp gốc
@@ -8491,18 +8518,19 @@ namespace Reservation.Controllers
                 // Kiểm tra sự tồn tại của tệp gốc
                 if (!System.IO.File.Exists(filePath))
                 {
-                    return Json(new { error = $"Tệp gốc không tồn tại tại: {filePath}" });
+                    return Json(new { error = $"The source file does not exist at: {filePath}" });
                 }
 
                 // Lấy thông tin reservation
                 ReservationModel reservationModel = (ReservationModel)ReservationBO.Instance.FindByPrimaryKey(id);
                 if (reservationModel == null)
                 {
-                    return Json(new { error = "Không tìm thấy reservation với ID đã cung cấp." });
+                    return Json(new { error = "No reservation was found with the supplied ID." });
                 }
                 ProfileModel profile = (ProfileModel)ProfileBO.Instance.FindByPrimaryKey(reservationModel.ProfileIndividualId);
+                var printBranding = PrintBranding.Load(_configuration);
                 // Tạo thư mục tạm nếu chưa tồn tại
-                string tempFolder = Path.Combine(_environment.WebRootPath, "templates");
+                string tempFolder = Path.Combine(Path.GetTempPath(), "PMSH-confirmations");
                 if (!Directory.Exists(tempFolder))
                 {
                     Directory.CreateDirectory(tempFolder);
@@ -8519,7 +8547,7 @@ namespace Reservation.Controllers
                 }
                 catch (IOException ex)
                 {
-                    return Json(new { error = $"Lỗi khi sao chép tệp: {ex.Message}" });
+                    return Json(new { error = $"Error copying the file: {ex.Message}" });
                 }
 
                 // Hạn thanh toán: Due Date sớm nhất của Deposit Request còn chưa trả đủ; không có thì để trống
@@ -8556,10 +8584,13 @@ namespace Reservation.Controllers
                         RemoveWordTableColumn(tempFilePath, "«Export.RateNet»");
                     }
                     ReplacePlaceholdersInWordDocument(tempFilePath, replacements);
+                    Reservation.Commons.Helpers.ConfirmationLetterBranding.Apply(tempFilePath,
+                        printBranding, PrintBranding.LogoPath(_environment.WebRootPath));
                 }
                 catch (Exception ex)
                 {
-                    return Json(new { error = $"Lỗi khi thay thế văn bản: {ex.Message}" });
+                    try { System.IO.File.Delete(tempFilePath); } catch (IOException) { }
+                    return Json(new { error = $"Error replacing text: {ex.Message}" });
                 }
 
                 // Đọc tệp đã chỉnh sửa vào luồng
@@ -8570,7 +8601,7 @@ namespace Reservation.Controllers
                 }
                 catch (Exception ex)
                 {
-                    return Json(new { error = $"Lỗi khi đọc tệp tạm: {ex.Message}" });
+                    return Json(new { error = $"Error reading the temporary file: {ex.Message}" });
                 }
                 finally
                 {
@@ -8584,7 +8615,7 @@ namespace Reservation.Controllers
                     }
                     catch (Exception ex)
                     {
-                        Console.WriteLine($"Lỗi khi xóa tệp tạm: {ex.Message}");
+                        Console.WriteLine($"Error deleting the temporary file: {ex.Message}");
                     }
                 }
                 // Trả về tệp dưới dạng tải xuống
@@ -8592,7 +8623,7 @@ namespace Reservation.Controllers
             }
             catch (Exception ex)
             {
-                return Json(new { error = $"Lỗi xử lý: {ex.Message}" });
+                return Json(new { error = $"Processing error: {ex.Message}" });
             }
         }
 
@@ -8672,7 +8703,7 @@ namespace Reservation.Controllers
             }
             catch (Exception ex)
             {
-                throw new Exception($"Lỗi khi thay thế văn bản trong tài liệu: {ex.Message}");
+                throw new Exception($"Error replacing text in the document: {ex.Message}");
             }
         }
         #endregion

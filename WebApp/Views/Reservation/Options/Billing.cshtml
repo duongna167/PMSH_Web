@@ -226,7 +226,6 @@
     </div>
 </div>
 
-<img id="logoSource" src="/images/logo-parner.png" hidden>
 
 @await Html.PartialAsync("Billing/PostingNew")
 @await Html.PartialAsync("Billing/Payment")
@@ -1267,10 +1266,24 @@
                     " Million" +
                     (n % 1000000 !== 0 ? " " + convert(n % 1000000) : "")
                 );
+            if (n < 1000000000000)
+                return convert(Math.floor(n / 1000000000)) + " Billion" +
+                    (n % 1000000000 !== 0 ? " " + convert(n % 1000000000) : "");
+            if (n < 1000000000000000)
+                return convert(Math.floor(n / 1000000000000)) + " Trillion" +
+                    (n % 1000000000000 !== 0 ? " " + convert(n % 1000000000000) : "");
             return n;
         }
 
-        return convert(amount) + " Dong Only";
+        const value = Number(amount);
+        if (!Number.isFinite(value)) return "";
+        // Match the two-decimal numeric amount, including credits and fractional dong.
+        const parts = Math.abs(value).toLocaleString('en-US', {
+            useGrouping: false, maximumFractionDigits: 2
+        }).split('.');
+        const fraction = parts[1] ? " Point " + parts[1].split('').map(digit => words[Number(digit)]).join(' ') : "";
+        const sign = value < 0 && Number(parts.join('.')) !== 0 ? "Minus " : "";
+        return sign + convert(Number(parts[0])) + fraction + " Dong Only";
     }
 
     function arrayBufferToBase64(buffer) {
@@ -1293,7 +1306,7 @@
             doc.addFileToVFS(`${fontName}-${fontStyle}.ttf`, fontBase64);
             doc.addFont(`${fontName}-${fontStyle}.ttf`, fontName, fontStyle);
         } catch (e) {
-            console.error("Lỗi đăng ký font:", e);
+            console.error("Font registration error:", e);
         }
     }
 
@@ -1306,6 +1319,7 @@
     async function PrintAndPreview(style) {
         const { jsPDF } = window.jspdf;
         const doc = new jsPDF("p", "mm", "a4");
+        const pageHeight = doc.internal.pageSize.height;
 
         // 1. Khởi tạo Font
         await setupFonts(doc);
@@ -1315,6 +1329,20 @@
         const grid = $("#gridContainerBilling").dxDataGrid("instance");
         let rows = (style === 2) ? grid.getSelectedRowsData() : grid.option("dataSource");
         if (!rows || rows.length === 0) return showToast("Warning", "Please select the data from the table to print.", true);
+
+        let branding;
+        try {
+            const response = await fetch('/PrintBranding/Current', { cache: 'no-store', headers: { 'Accept': 'application/json' } });
+            if (!response.ok) {
+                const details = await response.json().catch(() => null);
+                throw new Error(details && details.message || (response.status === 401
+                    ? 'Your session has expired. Please sign in again.'
+                    : 'Unable to load the print property. Please check the Property configuration.'));
+            }
+            branding = await response.json();
+        } catch (error) {
+            return showToast('Error', error.message, false);
+        }
 
         // 3. TÍNH TOÁN TỔNG CỘNG TRỰC TIẾP TỪ DỮ LIỆU BẢNG
         const totalBalance = rows.reduce((sum, r) => sum + parseFloat(r.amount || 0), 0);
@@ -1326,26 +1354,42 @@
 
         doc.setFontSize(9);
         doc.setFont("Roboto", "italic");
-        doc.text(`Printed on: ${dateStr} ${timeStr}`, 190, 15, { align: "right" });
-        doc.text(`Page 1 of 1`, 190, 20, { align: "right" });
+        doc.text(`Printed on: ${dateStr} ${timeStr}`, 190, 8, { align: "right" });
 
-        // Logo ( thẻ <img id="logoSource"> ẩn)
-        const img = document.getElementById("logoSource");
-        if (img) doc.addImage(img, "PNG", 20, 10, 25, 25);
+        if (branding.logoDataUrl) {
+            const image = doc.getImageProperties(branding.logoDataUrl);
+            const scale = Math.min(25 / image.width, 25 / image.height);
+            doc.addImage(branding.logoDataUrl, 'PNG', 20, 14, image.width * scale, image.height * scale);
+        }
+        let headerY = 17;
+        const headerText = (value, size, bold) => {
+            if (!value) return;
+            doc.setFontSize(size);
+            doc.setFont('Roboto', bold ? 'bold' : 'normal');
+            const lines = doc.splitTextToSize(value, 135);
+            doc.text(lines, 55, headerY);
+            headerY += lines.length * size * 0.42 + 1;
+        };
+        headerText(branding.name, 11, true);
+        headerText(branding.address ? 'Address: ' + branding.address : '', 8);
+        headerText([branding.telephone ? 'Telephone: ' + branding.telephone : '', branding.fax ? 'Fax: ' + branding.fax : ''].filter(Boolean).join('    '), 8);
+        headerText(branding.website ? 'Website: ' + branding.website : '', 8);
+        headerText(branding.email ? 'Email: ' + branding.email : '', 8);
+        const headerOffset = Math.max(0, headerY + 6 - 45);
 
         doc.setFontSize(14);
         doc.setFont("Roboto", "bold");
-        doc.text("BILLING INFORMATION", 105, 45, { align: "center" });
+        doc.text("BILLING INFORMATION", 105, 45 + headerOffset, { align: "center" });
 
         doc.setFontSize(10);
         doc.setFont("Roboto", "normal");
-        doc.text(`Guest: ${lastname || ''}`, 20, 60);
-        doc.text(`Arrival Date: ${arivalDate ? arivalDate.split(' ')[0] : ''}`, 20, 65);
-        doc.text(`Departure Date: ${departureDate ? departureDate.split(' ')[0] : ''}`, 20, 70);
+        doc.text(`Guest: ${lastname || ''}`, 20, 60 + headerOffset);
+        doc.text(`Arrival Date: ${arivalDate ? arivalDate.split(' ')[0] : ''}`, 20, 65 + headerOffset);
+        doc.text(`Departure Date: ${departureDate ? departureDate.split(' ')[0] : ''}`, 20, 70 + headerOffset);
 
-        doc.text(`Folio No: ${folioNoID || ''}`, 140, 60);
-        doc.text(`Confirmation No: ${confirmationNo || ''}`, 140, 65);
-        doc.text(`Room No: ${roomNo || ''}`, 140, 70);
+        doc.text(`Folio No: ${folioNoID || ''}`, 140, 60 + headerOffset);
+        doc.text(`Confirmation No: ${confirmationNo || ''}`, 140, 65 + headerOffset);
+        doc.text(`Room No: ${roomNo || ''}`, 140, 70 + headerOffset);
 
         // --- 5. VẼ BẢNG DỮ LIỆU ---
         const tableData = rows.map((r, i) => {
@@ -1368,13 +1412,13 @@
                 i + 1,
                 dateVal,
                 r.description,
-                parseFloat(r.amount || 0).toLocaleString("vi-VN", { minimumFractionDigits: 0 })
+                parseFloat(r.amount || 0).toLocaleString("vi-VN", { minimumFractionDigits: 0, maximumFractionDigits: 2 })
             ];
         });
 
 
         doc.autoTable({
-            startY: 80,
+            startY: 80 + headerOffset,
             head: [["No.", "Date", "Description", "VND"]],
             body: tableData,
             theme: "plain",
@@ -1385,13 +1429,28 @@
 
         // --- 6. VẼ TỔNG TIỀN ---
         let finalY = doc.lastAutoTable.finalY + 10;
+        const wordsText = "In words: " + numberToWords(totalBalance);
+        doc.setFont("Roboto", "italic");
+        doc.setFontSize(9);
+        const wordsLines = doc.splitTextToSize(wordsText, 170);
+        if (finalY + 55 + (wordsLines.length - 1) * 4 > pageHeight - 30) {
+            doc.addPage();
+            finalY = 25;
+        }
 
         const drawLine = (label, value, isBold = false) => {
             if (isBold) doc.setFont("Roboto", "bold");
             else doc.setFont("Roboto", "normal");
 
-            doc.text(label, 140, finalY);
-            doc.text(parseFloat(value || 0).toLocaleString("vi-VN"), 190, finalY, { align: "right" });
+            const amountText = parseFloat(value || 0).toLocaleString("vi-VN", { maximumFractionDigits: 2 });
+            const labelRight = 190 - doc.getTextWidth(amountText) - 6;
+            if (labelRight - doc.getTextWidth(label) < 20) {
+                doc.text(label, 20, finalY);
+                finalY += 6;
+            } else {
+                doc.text(label, labelRight, finalY, { align: "right" });
+            }
+            doc.text(amountText, 190, finalY, { align: "right" });
             finalY += 6;
         };
 
@@ -1402,9 +1461,8 @@
         finalY += 2;
         doc.setFont("Roboto", "italic");
         doc.setFontSize(9);
-        if (typeof numberToWords === "function") {
-            doc.text("In words: " + numberToWords(totalBalance), 20, finalY);
-        }
+        doc.text(wordsLines, 20, finalY);
+        finalY += (wordsLines.length - 1) * 4;
 
         // --- 7. CHỮ KÝ ---
         finalY += 20;
@@ -1418,10 +1476,16 @@
         doc.text("ones", 155, finalY, { align: "center" });
 
         // Chân trang
-        const pageHeight = doc.internal.pageSize.height;
         doc.setFont("Roboto", "bold");
         doc.setFontSize(14);
-        doc.text("Thank you for your stay at The Arena Complex", 105, pageHeight - 15, { align: "center" });
+        doc.setFontSize(10);
+        doc.text(doc.splitTextToSize('Thank you for your stay at ' + branding.name, 170), 105, pageHeight - 15, { align: "center" });
+        const pageCount = doc.internal.getNumberOfPages();
+        for (let page = 1; page <= pageCount; page++) {
+            doc.setPage(page);
+            doc.setFontSize(8);
+            doc.text(`Page ${page} of ${pageCount}`, 190, 12, { align: 'right' });
+        }
 
         window.open(doc.output("bloburl"), "_blank");
     }

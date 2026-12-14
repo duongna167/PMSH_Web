@@ -12,6 +12,9 @@ using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using User.Services.Interfaces;
+using User.Services;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
 
 namespace User.Controllers
 {
@@ -27,19 +30,22 @@ namespace User.Controllers
         private readonly ILogger<UserController> _logger;
         private readonly IMemoryCache _cache;
         private readonly IUserService _iUserService;
+        private readonly SingleDeviceLoginRegistry _loginRegistry;
 
         public UserController(ILogger<UserController> logger,
-             IMemoryCache cache, IConfiguration configuration, IUserService UserService)
+             IMemoryCache cache, IConfiguration configuration, IUserService UserService, SingleDeviceLoginRegistry loginRegistry)
         {
             _cache = cache;
             _logger = logger;
             _configuration = configuration;
             _iUserService = UserService;
+            _loginRegistry = loginRegistry;
         }
 
         [AllowAnonymous]
         public IActionResult Index()
         {
+            SingleDeviceLoginRegistry.GetDevice(HttpContext);
             return View();
         }
 
@@ -61,8 +67,9 @@ namespace User.Controllers
 
         [AllowAnonymous]
         [HttpPost]
-        public IActionResult Login()
+        public async Task<IActionResult> Login()
         {
+            bool acquired = false;
             try
             {
                 string loginName = Request.Form["LoginName"].ToString();
@@ -93,6 +100,20 @@ namespace User.Controllers
                     return Json(new { code = 5, msg = "Your password has expired and this user account has been locked. Please contact the system administrator to restore access." });
                 }
 
+                var device = SingleDeviceLoginRegistry.GetDevice(HttpContext);
+                var machine = await SingleDeviceLoginRegistry.MachineNameAsync(HttpContext);
+                if (!_loginRegistry.TryAcquire(user.ID, device, machine, out var leaseToken, out var occupiedMachine))
+                    return Json(new { code = 9, msg = $"This account is already logged in on {occupiedMachine}. Please log out on that device before signing in here.", machine = occupiedMachine });
+                acquired = true;
+                var previousUser = HttpContext.Session.GetInt32(SingleDeviceLoginRegistry.LeaseUserKey);
+                if (previousUser.HasValue && previousUser.Value != user.ID)
+                {
+                    _loginRegistry.Release(previousUser.Value, HttpContext.Session.GetString(SingleDeviceLoginRegistry.LeaseTokenKey));
+                    HttpContext.Session.Clear();
+                }
+                HttpContext.Session.SetInt32(SingleDeviceLoginRegistry.LeaseUserKey, user.ID);
+                HttpContext.Session.SetString(SingleDeviceLoginRegistry.LeaseTokenKey, leaseToken);
+
                 if (!user.PasswordStatus)
                 {
                     SetPending(user, "first");
@@ -101,7 +122,10 @@ namespace User.Controllers
 
                 var payload = BuildLoginPayload(user, loginName);
                 if (payload.Error != null)
+                {
+                    ReleaseLogin();
                     return payload.Error;
+                }
 
                 var remaining = RemainingDays(user.PassExpireDate, today);
                 if (HasExpireDate(user.PassExpireDate) && remaining >= 0 && remaining <= 5)
@@ -140,6 +164,7 @@ namespace User.Controllers
             }
             catch (Exception ex)
             {
+                if (acquired) ReleaseLogin();
                 return Json(new { code = 1, msg = ex.Message });
             }
         }
@@ -156,6 +181,8 @@ namespace User.Controllers
 
                 if (pendingId == null || pendingId == 0)
                     return Json(new { code = -1, msg = "Your session has expired. Please sign in again." });
+                if (!_loginRegistry.ValidateAndTouch(pendingId.Value, Request.Cookies[SingleDeviceLoginRegistry.DeviceCookie], HttpContext.Session.GetString(SingleDeviceLoginRegistry.LeaseTokenKey)))
+                    return Json(new { code = -1, msg = "Your login session has expired. Please sign in again." });
 
                 string currentPassword = Request.Form["CurrentPassword"].ToString();
                 string newPassword = Request.Form["NewPassword"].ToString();
@@ -182,7 +209,10 @@ namespace User.Controllers
 
                 var payload = BuildLoginPayload(user, string.IsNullOrEmpty(loginName) ? user.LoginName : loginName);
                 if (payload.Error != null)
+                {
+                    ReleaseLogin();
                     return payload.Error;
+                }
 
                 ClearPending();
                 SignIn(user, payload.LoginName, payload.Codes);
@@ -208,6 +238,7 @@ namespace User.Controllers
         [HttpPost]
         public IActionResult CancelChangePassword()
         {
+            ReleaseLogin();
             ClearPending();
             HttpContext.Session.Remove("UserID");
             HttpContext.Session.Remove("LoginName");
@@ -215,6 +246,22 @@ namespace User.Controllers
             HttpContext.Session.Remove("UserGroupID");
             HttpContext.Session.Remove("PermissionCodes");
             return Json(new { code = 0 });
+        }
+
+        [AllowAnonymous]
+        [HttpPost]
+        public async Task<IActionResult> Logout()
+        {
+            ReleaseLogin();
+            await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+            return Json(new { code = 0 });
+        }
+
+        private void ReleaseLogin()
+        {
+            var userId = HttpContext.Session.GetInt32(SingleDeviceLoginRegistry.LeaseUserKey);
+            if (userId.HasValue) _loginRegistry.Release(userId.Value, HttpContext.Session.GetString(SingleDeviceLoginRegistry.LeaseTokenKey));
+            HttpContext.Session.Clear();
         }
 
         private IActionResult HandleFailedPassword(UsersModel? user, string loginName, string typedPassword)

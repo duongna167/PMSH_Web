@@ -145,7 +145,7 @@
                     $("#loadingSpinner").hide();
                 },
                 error: function (xhr) {
-                    var msg = xhr.status === 403 ? "Bạn không có quyền xem báo cáo này." : "Không thể tải báo cáo.";
+                    var msg = xhr.status === 403 ? "You do not have permission to view this report." : "Unable to load the report.";
                     if (window.showToast) showToast("Error", msg, false);
                     else alert(msg);
                     bindGrid([]);
@@ -205,17 +205,17 @@
                 });
         });
 
-        $(document).off("click", "#btnExportPdf").on("click", "#btnExportPdf", function () {
+        $(document).off("click", "#btnExportPdf").on("click", "#btnExportPdf", async function () {
             const grid = $("#gridContainer").dxDataGrid("instance");
             if (!grid) return;
             const { jsPDF } = window.jspdf;
-            const doc = new jsPDF({ orientation: "landscape", unit: "pt", format: "A4" });
+            const doc = await PMSHPrint.createPdf({ orientation: "landscape", unit: "pt", format: "A4" });
             grid.getDataSource().load().then(function (data) {
                 const columns = grid.getVisibleColumns().filter(c => c.dataField);
                 doc.setFontSize(12);
-                doc.text(localStorage.getItem("CompanyName") || "", doc.internal.pageSize.getWidth() / 2, 36, { align: "center" });
-                doc.text(reportTitle, doc.internal.pageSize.getWidth() / 2, 54, { align: "center" });
-                doc.autoTable({
+                // Hotel identity is drawn by PMSHPrint.
+                doc.text(reportTitle, doc.internal.pageSize.getWidth() / 2, doc.pmshHeaderBottom + 14, { align: "center" });
+                PMSHPrint.autoTable(doc, {
                     startY: 70,
                     head: [columns.map(col => col.caption)],
                     body: data.map(row => columns.map(col => row[col.dataField] ?? "")),

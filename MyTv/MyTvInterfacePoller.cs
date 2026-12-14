@@ -1,4 +1,6 @@
 using System.Data;
+using System.Text.Encodings.Web;
+using System.Text.Json;
 using BaseBusiness.util;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -11,13 +13,19 @@ namespace MyTv
     {
         private static readonly HashSet<string> PostKeys = new(StringComparer.OrdinalIgnoreCase)
         {
-            "GI", "RR", "GC", "RICO"
+            "GI", "RR", "GC", "RICO", "GO", "RICI"
+        };
+
+        private static readonly HashSet<string> OccupancyChangeKeys = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "GO", "RICI", "RR"
         };
 
         private readonly IMyTvIptvService _iptv;
         private readonly ILogger<MyTvInterfacePoller> _logger;
         private readonly MyTvOptions _options;
         private readonly SemaphoreSlim _tick = new(1, 1);
+        private readonly MyTvRetryQueue _retries;
 
         public MyTvInterfacePoller(
             IMyTvIptvService iptv,
@@ -27,6 +35,7 @@ namespace MyTv
             _iptv = iptv;
             _logger = logger;
             _options = options.Value;
+            _retries = new MyTvRetryQueue(RetryFilePath(), FileLog);
         }
 
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -69,19 +78,21 @@ namespace MyTv
             if (!_options.Enabled)
                 return;
 
+            var token = _options.Token ?? "";
+            var hotelId = (_options.HotelId ?? "").Trim();
+            if (string.IsNullOrWhiteSpace(token) || string.IsNullOrWhiteSpace(hotelId))
+            {
+                FileLog("skip POST: Token or hotel-id empty (MyTv appsettings, not ConfigSystem)");
+                return;
+            }
+
+            await ProcessRetriesAsync(hotelId, stoppingToken);
+
             var cursorRow = TextUtils.Select(
                 "SELECT TOP 1 KeyValue FROM ConfigSystem WITH (NOLOCK) WHERE KeyName = 'IF_IPTV'");
             if (cursorRow.Rows.Count == 0)
             {
                 FileLog("IF_IPTV missing in ConfigSystem; skip (no INSERT)");
-                return;
-            }
-
-            var token = _options.Token ?? "";
-            var hotelId = ResolveHotelId();
-            if (string.IsNullOrWhiteSpace(token) || string.IsNullOrWhiteSpace(hotelId))
-            {
-                FileLog("skip POST: Token or HotelID empty");
                 return;
             }
 
@@ -112,7 +123,8 @@ namespace MyTv
                 var id = Convert.ToString(dt.Rows[i]["ID"]) ?? "";
                 var key = (Convert.ToString(dt.Rows[i]["KeyValue"]) ?? "").Trim();
                 var description = Convert.ToString(dt.Rows[i]["Description"]) ?? "";
-                var room = ParseRoomNo(description);
+                var room = ParsePipeTag(description, "RN");
+                var oldRoom = ParsePipeTag(description, "RO");
 
                 try
                 {
@@ -130,74 +142,167 @@ namespace MyTv
                         continue;
                     }
 
-                    if (postedRooms.Contains(room))
+                    if (!OccupancyChangeKeys.Contains(key) && postedRooms.Contains(room))
                     {
                         FileLog("InterfaceID=" + id + " ma=" + key + " room=" + room + " skip duplicate room this tick");
                         AdvanceCursor(id);
                         continue;
                     }
 
-                    var guests = HydrateGuests(room);
-                    if (guests.Count == 0)
+                    await SyncRoomAsync(id, key, room, hotelId, 1, stoppingToken);
+                    postedRooms.Add(room);
+
+                    if (key.Equals("RR", StringComparison.OrdinalIgnoreCase)
+                        && !string.IsNullOrWhiteSpace(oldRoom)
+                        && !oldRoom.Equals(room, StringComparison.OrdinalIgnoreCase))
                     {
-                        FileLog("InterfaceID=" + id + " ma=" + key + " room=" + room + " skip empty guests");
-                        AdvanceCursor(id);
-                        continue;
+                        await SyncRoomAsync(id, key, oldRoom, hotelId, 1, stoppingToken);
+                        postedRooms.Add(oldRoom);
                     }
 
-                    var request = new MyTvCheckinRequest { Room = room, Guests = guests };
-                    var (httpStatus, myTvCode, error) = await _iptv.UpdateCheckinInfoAsync(request, hotelId, stoppingToken);
-                    postedRooms.Add(room);
-                    FileLog("InterfaceID=" + id + " ma=" + key + " room=" + room +
-                            " guests=" + guests.Count + " HTTP=" + httpStatus + " MyTvCode=" + myTvCode +
-                            (string.IsNullOrEmpty(error) ? "" : " err=" + error));
                     AdvanceCursor(id);
+                }
+                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+                {
+                    throw;
                 }
                 catch (Exception ex)
                 {
                     FileLog("InterfaceID=" + id + " ma=" + key + " room=" + room + " err=" + ex.Message);
-                    AdvanceCursor(id);
+                    _logger.LogError(ex, "MyTV could not finish interface event {InterfaceId} ({Key}, room {Room})", id, key, room);
+                    // Replay this event if the cursor update or a retry queue write failed.
+                    return;
                 }
             }
         }
 
-        private string ResolveHotelId()
+        private async Task ProcessRetriesAsync(string hotelId, CancellationToken stoppingToken)
         {
-            if (!string.IsNullOrWhiteSpace(_options.HotelId))
-                return _options.HotelId.Trim();
+            var due = _retries.DueNow(DateTime.UtcNow);
+            var max = MaxAttempts();
 
+            foreach (var item in due)
+            {
+                if (stoppingToken.IsCancellationRequested)
+                    break;
+
+                var attempt = item.Attempts + 1;
+                if (attempt > max)
+                {
+                    FileLog("InterfaceID=" + item.LastInterfaceId + " ma=" + item.Key + " room=" + item.Room
+                        + " retry drop attempts=" + item.Attempts + "/" + max);
+                    _retries.Remove(item.Room);
+                    continue;
+                }
+
+                await SyncRoomAsync(item.LastInterfaceId, item.Key, item.Room, hotelId, attempt, stoppingToken);
+            }
+        }
+
+        private async Task SyncRoomAsync(
+            string interfaceId,
+            string key,
+            string room,
+            string hotelId,
+            int attempt,
+            CancellationToken cancellationToken)
+        {
+            var prefix = "InterfaceID=" + interfaceId + " ma=" + key + " room=" + room;
+            var max = MaxAttempts();
+            var attemptPrefix = attempt > 1 ? prefix + " retry attempt=" + attempt + "/" + max : prefix;
+            var outcome = await TrySyncRoomAsync(room, hotelId, attemptPrefix, cancellationToken);
+            if (outcome == PostOutcome.Success)
+            {
+                _retries.Remove(room);
+                return;
+            }
+
+            if (outcome == PostOutcome.Business)
+            {
+                FileLog(attemptPrefix + " drop business");
+                if (attempt > 1)
+                    _retries.Remove(room);
+                return;
+            }
+
+            if (attempt >= max)
+            {
+                _retries.Remove(room);
+                FileLog(prefix + " retry drop attempt=" + attempt + "/" + max);
+                return;
+            }
+
+            var queued = _retries.Enqueue(room, key, interfaceId, attempt, BackoffSeconds());
+            FileLog(prefix + " retry attempt=" + queued.Attempts + "/" + max
+                + " due=" + queued.NextUtc.ToString("yyyy-MM-dd HH:mm:ss") + "Z");
+        }
+
+        private async Task<PostOutcome> TrySyncRoomAsync(
+            string room,
+            string hotelId,
+            string prefix,
+            CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            List<MyTvGuestDto> guests;
             try
             {
-                var dt = TextUtils.Select(
-                    "SELECT TOP 1 KeyValue FROM ConfigSystem WITH (NOLOCK) WHERE KeyName = 'HotelID'");
-                if (dt.Rows.Count > 0)
-                    return Convert.ToString(dt.Rows[0]["KeyValue"])?.Trim() ?? "";
+                guests = HydrateGuests(room);
             }
             catch (Exception ex)
             {
-                FileLog("HotelID ConfigSystem error: " + ex.Message);
+                FileLog(prefix + " Reservation read error: " + ex.Message);
+                return PostOutcome.Transient;
             }
 
-            return "";
+            var request = new MyTvCheckinRequest { Room = room, Guests = guests };
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                FileLogTo(SendLogPath(), prefix + " " + OneLine(MyTvIptvService.SerializeRequest(request)));
+                var (httpStatus, myTvCode, _, resBody) =
+                    await _iptv.UpdateCheckinInfoAsync(request, hotelId, cancellationToken);
+                FileLogTo(ResLogPath(), prefix + " HTTP=" + httpStatus + " MyTvCode=" + myTvCode + " " + OneLine(PrettyUtf8Json(resBody)));
+
+                if (httpStatus >= 200 && httpStatus <= 299)
+                {
+                    if (MyTvIptvService.ParseMyTvCode(resBody) is null)
+                    {
+                        FileLog(prefix + " invalid MyTV response: missing or malformed result code");
+                        return PostOutcome.Transient;
+                    }
+
+                    return myTvCode == 1 ? PostOutcome.Success : PostOutcome.Business;
+                }
+
+                if (httpStatus is 0 or 408 or 429 || httpStatus >= 500)
+                    return PostOutcome.Transient;
+
+                return PostOutcome.Business;
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                FileLog(prefix + " err=" + ex.Message);
+                return PostOutcome.Transient;
+            }
         }
+
+        private int MaxAttempts() => _options.RetryMaxAttempts > 0 ? _options.RetryMaxAttempts : 3;
+        private int BackoffSeconds() => _options.RetryBackoffSeconds > 0 ? _options.RetryBackoffSeconds : 30;
 
         internal static List<MyTvGuestDto> HydrateGuests(string roomNo)
         {
             var guests = new List<MyTvGuestDto>();
             var safeRoom = (roomNo ?? "").Replace("'", "''");
-            DataTable dt;
-            try
-            {
-                dt = TextUtils.Select(
-                    "SELECT Title, LastName, FirstName, ArrivalDate, DepartureDate, MainGuest " +
-                    "FROM Reservation WITH (NOLOCK) " +
-                    "WHERE Status IN (1, 6) AND RoomNo = '" + safeRoom + "' " +
-                    "ORDER BY CASE WHEN MainGuest = 1 THEN 0 ELSE 1 END, ID");
-            }
-            catch
-            {
-                return guests;
-            }
+            var dt = TextUtils.Select(
+                "SELECT Title, LastName, FirstName, ArrivalDate, DepartureDate, MainGuest " +
+                "FROM Reservation " +
+                "WHERE Status IN (1, 6) AND RoomNo = '" + safeRoom + "' " +
+                "ORDER BY CASE WHEN MainGuest = 1 THEN 0 ELSE 1 END, ID");
 
             for (var i = 0; i < dt.Rows.Count; i++)
             {
@@ -219,15 +324,17 @@ namespace MyTv
             return guests;
         }
 
-        internal static string ParseRoomNo(string description)
+        internal static string ParseRoomNo(string description) => ParsePipeTag(description, "RN");
+
+        internal static string ParsePipeTag(string description, string tag)
         {
-            if (string.IsNullOrEmpty(description))
+            if (string.IsNullOrEmpty(description) || string.IsNullOrEmpty(tag))
                 return "";
 
             foreach (var part in description.Split('|'))
             {
-                if (part.Length > 2 && part.StartsWith("RN", StringComparison.OrdinalIgnoreCase))
-                    return part.Substring(2).Trim();
+                if (part.Length > tag.Length && part.StartsWith(tag, StringComparison.OrdinalIgnoreCase))
+                    return part.Substring(tag.Length).Trim();
             }
 
             return "";
@@ -253,10 +360,61 @@ namespace MyTv
                 "UPDATE ConfigSystem SET KeyValue = '" + safe + "' WHERE KeyName = 'IF_IPTV'");
         }
 
+        private static readonly JsonSerializerOptions Utf8Json = new()
+        {
+            Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+        };
+
+        private static string PrettyUtf8Json(string? json)
+        {
+            if (string.IsNullOrWhiteSpace(json))
+                return json ?? "";
+            try
+            {
+                using var doc = JsonDocument.Parse(json);
+                return JsonSerializer.Serialize(doc.RootElement, Utf8Json);
+            }
+            catch
+            {
+                return json;
+            }
+        }
+
+        private static string OneLine(string? text)
+        {
+            if (string.IsNullOrEmpty(text))
+                return "";
+            return text.Replace("\r", " ").Replace("\n", " ").Trim();
+        }
+
+        private string SendLogPath() => SiblingLog(_options.LogPath, "log_send.log");
+        private string ResLogPath() => SiblingLog(_options.LogPath, "log_res.log");
+        private string RetryFilePath() => SiblingLog(_options.LogPath, "mytv_retry.json");
+
+        private static string SiblingLog(string logPath, string fileName)
+        {
+            if (string.IsNullOrWhiteSpace(logPath))
+                return Path.Combine("logs", fileName);
+            var dir = Path.GetDirectoryName(logPath);
+            return string.IsNullOrEmpty(dir) ? fileName : Path.Combine(dir, fileName);
+        }
+
         private void FileLog(string line)
         {
-            MyTvFileLog.Write(_options.LogPath, line);
+            FileLogTo(_options.LogPath, line);
+        }
+
+        private void FileLogTo(string path, string line)
+        {
+            MyTvFileLog.Write(path, line);
             _logger.LogInformation("MyTV {Line}", line);
+        }
+
+        private enum PostOutcome
+        {
+            Success,
+            Transient,
+            Business
         }
     }
 }

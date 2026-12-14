@@ -133,14 +133,14 @@
                         }),
                         success: function (result) {
                             if (typeof result === "string" || !result || !Array.isArray(result.rows)) {
-                                alert(typeof result === "string" ? result : "Không thể tải báo cáo.");
+                                alert(typeof result === "string" ? result : "Unable to load the report.");
                                 d.reject();
                                 return;
                             }
                             d.resolve(result.rows, { totalCount: result.total || 0 });
                         },
                         error: function () {
-                            alert("Không thể tải báo cáo.");
+                            alert("Unable to load the report.");
                             d.reject();
                         },
                         complete: function () { $("#loadingSpinner").hide(); }
@@ -202,11 +202,11 @@
             });
         });
     });
-    $(document).off("click", "#btnExportPdf").on("click", "#btnExportPdf", function () {
+    $(document).off("click", "#btnExportPdf").on("click", "#btnExportPdf", async function () {
         const grid = $("#gridContainer").dxDataGrid("instance");
         if (!grid) return;
         const { jsPDF } = window.jspdf;
-        const doc = new jsPDF({ orientation: "landscape", unit: "pt", format: "A4" });
+        const doc = await PMSHPrint.createPdf({ orientation: "landscape", unit: "pt", format: "A4" });
         const selectedReport = '@ViewBag.ReportTitle';
         const companyName = localStorage.getItem("CompanyName") || "";
         grid.getDataSource().load().then(data => {
@@ -214,9 +214,9 @@
             const head = [columns.map(col => col.caption)];
             const body = data.map(row => columns.map(col => row[col.dataField] ?? ""));
             doc.setFontSize(12);
-            doc.text(companyName, doc.internal.pageSize.getWidth() / 2, 36, { align: "center" });
-            doc.text(selectedReport, doc.internal.pageSize.getWidth() / 2, 54, { align: "center" });
-            doc.autoTable({ startY: 70, head: head, body: body, styles: { fontSize: 8, cellPadding: 3 } });
+            // Hotel identity is drawn by PMSHPrint.
+            doc.text(selectedReport, doc.internal.pageSize.getWidth() / 2, doc.pmshHeaderBottom + 14, { align: "center" });
+            PMSHPrint.autoTable(doc, { startY: 70, head: head, body: body, styles: { fontSize: 8, cellPadding: 3 } });
             doc.save(selectedReport + ".pdf");
         });
     });

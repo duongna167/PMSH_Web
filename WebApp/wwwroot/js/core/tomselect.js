@@ -162,7 +162,7 @@ function initTomSelect(selectors, options = {}, apiUrl = null) {
                 }
 
             } catch (e) {
-                console.error('Lỗi TomSelect:', e);
+                console.error('TomSelect error:', e);
             }
         });
     });

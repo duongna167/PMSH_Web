@@ -296,7 +296,7 @@
                     $("#loadingSpinner").hide();
                 },
                 error: function (xhr) {
-                    alert(xhr.status === 403 ? "Bạn không có quyền xem báo cáo này." : "Không thể tải báo cáo.");
+                    alert(xhr.status === 403 ? "You do not have permission to view this report." : "Unable to load the report.");
                     $("#loadingSpinner").hide();
                 }
             });
@@ -337,7 +337,7 @@
 
         $(document).off("click", "#btnExportExcel").on("click", "#btnExportExcel", function () {
             const grid = $("#gridContainer").dxDataGrid("instance");
-            if (!grid) { alert("Vui lòng View báo cáo trước khi xuất Excel."); return; }
+            if (!grid) { alert("Please view the report before exporting to Excel."); return; }
             const selectedReport = '@Html.Raw(ViewBag.ReportTitle)';
             const workbook = new ExcelJS.Workbook();
             const companyName = localStorage.getItem("CompanyName") || "";
@@ -363,11 +363,11 @@
             });
         });
 
-        $(document).off("click", "#btnExportPdf").on("click", "#btnExportPdf", function () {
+        $(document).off("click", "#btnExportPdf").on("click", "#btnExportPdf", async function () {
             const grid = $("#gridContainer").dxDataGrid("instance");
-            if (!grid) { alert("Vui lòng View báo cáo trước khi xuất PDF."); return; }
+            if (!grid) { alert("Please view the report before exporting to PDF."); return; }
             const { jsPDF } = window.jspdf;
-            const doc = new jsPDF({ orientation: "landscape", unit: "pt", format: "A4" });
+            const doc = await PMSHPrint.createPdf({ orientation: "landscape", unit: "pt", format: "A4" });
             const selectedReport = '@Html.Raw(ViewBag.ReportTitle)';
             const companyName = localStorage.getItem("CompanyName") || "";
             grid.getDataSource().load().then(function (data) {
@@ -376,10 +376,10 @@
                 const body = data.map(row => columns.map(col => row[col.dataField]));
                 doc.setFontSize(14);
                 doc.setFont("Helvetica", "bold");
-                doc.text(companyName, doc.internal.pageSize.getWidth() / 2, 40, { align: "center" });
+                // Hotel identity is drawn by PMSHPrint.
                 doc.setFontSize(12);
-                doc.text(selectedReport, doc.internal.pageSize.getWidth() / 2, 60, { align: "center" });
-                doc.autoTable({
+                doc.text(selectedReport, doc.internal.pageSize.getWidth() / 2, doc.pmshHeaderBottom + 20, { align: "center" });
+                PMSHPrint.autoTable(doc, {
                     startY: 80,
                     head: head,
                     body: body,

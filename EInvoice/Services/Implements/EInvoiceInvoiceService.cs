@@ -32,7 +32,7 @@ namespace EInvoice.Services.Implements
 
             PmsSourceConfig source = EInvoiceRuntimeService.LoadSource(request.PropertyID);
             if (string.IsNullOrWhiteSpace(source.InvoiceSearchSP))
-                throw new ProviderBuildException($"Property {source.Code} chưa cấu hình Invoice Search SP.");
+                throw new ProviderBuildException($"Invoice Search SP is not configured for Property {source.Code}.");
 
             if (!DateTime.TryParseExact(request.FromDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime from)
                 || !DateTime.TryParseExact(request.ToDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime to))
@@ -139,15 +139,15 @@ namespace EInvoice.Services.Implements
 
         public async Task<OpResult> ExecuteBatchAsync(InvoiceBatchRequest request, RuntimeUser user, CancellationToken ct = default)
         {
-            if (request.PropertyID <= 0) return OpResult.Fail("Vui lòng chọn Property.");
+            if (request.PropertyID <= 0) return OpResult.Fail("Please select a Property.");
 
             string action = (request.ActionCode ?? "").Trim().ToUpperInvariant();
             if (action.Length == 0) return OpResult.Fail("ActionCode is required.");
-            if (!AllowedActions.Contains(action)) return OpResult.Fail($"ActionCode '{action}' không được hỗ trợ.");
+            if (!AllowedActions.Contains(action)) return OpResult.Fail($"ActionCode '{action}' is not supported.");
 
             List<int> ids = request.FolioVatIds?.Where(x => x > 0).Distinct().ToList() ?? [];
-            if (ids.Count == 0) return OpResult.Fail("Vui lòng chọn ít nhất một hóa đơn.");
-            if (!request.ConfirmSend) return OpResult.Fail("Bạn chưa xác nhận thực hiện nghiệp vụ.");
+            if (ids.Count == 0) return OpResult.Fail("Please select at least one invoice.");
+            if (!request.ConfirmSend) return OpResult.Fail("Please confirm the operation before proceeding.");
 
             var results = new List<object>();
             var notes = new List<(int Id, bool Success, string Message)>();
@@ -163,11 +163,11 @@ namespace EInvoice.Services.Implements
                     {
                         // Upload lỗi thì tuyệt đối không Publish
                         ProviderExecutionResult up = await _runtime.ExecuteActionAsync(request.PropertyID, id, "UPLOAD_INVOICE", user, ct);
-                        if (!up.Success) throw new StepFailed("UPLOAD_INVOICE", "Upload thất bại: " + up.Message);
+                        if (!up.Success) throw new StepFailed("UPLOAD_INVOICE", "Upload failed: " + up.Message);
                         completed = "UPLOAD_INVOICE";
 
                         ProviderExecutionResult pub = await _runtime.ExecuteActionAsync(request.PropertyID, id, "PUBLISH_INVOICE", user, ct);
-                        if (!pub.Success) throw new StepFailed("PUBLISH_INVOICE", "Upload thành công nhưng Publish thất bại: " + pub.Message);
+                        if (!pub.Success) throw new StepFailed("PUBLISH_INVOICE", "Upload succeeded but publishing failed: " + pub.Message);
 
                         completed = "PUBLISH_INVOICE";
                         message = string.Join("; ", new[] { up.Message, pub.Message }.Where(m => !string.IsNullOrWhiteSpace(m)));
@@ -203,7 +203,7 @@ namespace EInvoice.Services.Implements
                 catch (Exception ex)
                 {
                     failed++;
-                    string msg = "Không thể thực hiện nghiệp vụ: " + ex.Message;
+                    string msg = "Unable to perform the operation: " + ex.Message;
                     results.Add(new { folioVATID = id, success = false, completedStep = completed, failedStep = action, message = msg });
                     notes.Add((id, false, msg));
                 }
@@ -231,19 +231,19 @@ namespace EInvoice.Services.Implements
                 "UPLOAD_INVOICE" => "Upload",
                 "PUBLISH_INVOICE" => "Publish",
                 "UPLOAD_AND_PUBLISH" => "Upload & Publish",
-                _ => "Thực hiện"
+                _ => "Process"
             };
 
-            string summary = failed == 0 ? $"{name} thành công {ok} hóa đơn PMS."
-                : ok > 0 ? $"{name}: thành công {ok}, thất bại {failed} hóa đơn PMS."
-                : $"{name} thất bại {failed} hóa đơn PMS.";
+            string summary = failed == 0 ? $"{name} succeeded for {ok} PMS invoices."
+                : ok > 0 ? $"{name}: {ok} PMS invoices succeeded, {failed} failed."
+                : $"{name} failed for {failed} PMS invoices.";
 
             IEnumerable<string> details = items.Select(i =>
             {
                 string m = string.IsNullOrWhiteSpace(i.Message)
-                    ? (i.Success ? $"{name} thành công." : "Nhà cung cấp không trả nội dung lỗi.")
+                    ? (i.Success ? $"{name} succeeded." : "The provider did not return error details.")
                     : i.Message.Trim().TrimEnd('.');
-                return i.Success ? $"{m} (FolioVATID: {i.Id})." : $"{name} thất bại hóa đơn PMS (FolioVATID: {i.Id}). Lỗi: {m}.";
+                return i.Success ? $"{m} (FolioVATID: {i.Id})." : $"{name} failed for PMS invoice (FolioVATID: {i.Id}). Error: {m}.";
             });
             return summary + " " + string.Join(" ", details);
         }

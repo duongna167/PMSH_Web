@@ -1,4 +1,5 @@
 using DevExpress.Drawing;
+using BaseBusiness.util;
 using DevExpress.XtraPrinting;
 using DevExpress.XtraReports.UI;
 using System;
@@ -20,7 +21,7 @@ namespace WebApp.Templates.RegistrationCard
         private readonly DetailBand _band = new DetailBand();
         private readonly bool _en;
 
-        public RegistrationCardReport(DataRow row, bool english, string logoPath)
+        public RegistrationCardReport(DataRow row, bool english, string logoPath, PrintBranding branding = null)
         {
             _en = english;
             PageWidth = 827; PageHeight = 1169;
@@ -41,7 +42,9 @@ namespace WebApp.Templates.RegistrationCard
                 return v == 0 ? "" : v.ToString("#,##0.##", CultureInfo.GetCultureInfo("vi-VN"));
             }
 
-            // ===== Logo + tiêu đề =====
+            // The report header grows independently so contact details cannot overlap guest fields.
+            var header = new ReportHeaderBand { HeightF = 110 };
+            Bands.Add(header);
             if (!string.IsNullOrEmpty(logoPath) && System.IO.File.Exists(logoPath))
             {
                 var pic = new XRPictureBox
@@ -51,11 +54,24 @@ namespace WebApp.Templates.RegistrationCard
                     LocationF = new PointF(0, 0),
                     SizeF = new SizeF(150 * S, 128 * S)
                 };
-                _band.Controls.Add(pic);
+                header.Controls.Add(pic);
             }
-            Text(160, 40, 729, 80, T("PHIẾU ĐĂNG KÝ TẠM TRÚ", "GUEST REGISTRATION FORM"), 20, true, TextAlignment.MiddleCenter, BorderSide.None, "Times New Roman");
+            if (branding != null)
+            {
+                var contacts = new XRTable { LocationF = new PointF(160 * S, 0), SizeF = new SizeF(729 * S, 103) };
+                var nameRow = new XRTableRow { HeightF = 25 };
+                nameRow.Cells.Add(new XRTableCell { Text = branding.Name, Font = new DXFont("Arial", 11, DXFontStyle.Bold), Multiline = true, CanGrow = true });
+                var contactRow = new XRTableRow { HeightF = 78 };
+                contactRow.Cells.Add(new XRTableCell {
+                    Text = string.Join("\r\n", branding.ContactLines()), Font = new DXFont("Arial", 9),
+                    Multiline = true, WordWrap = true, CanGrow = true
+                });
+                contacts.Rows.AddRange(new[] { nameRow, contactRow });
+                header.Controls.Add(contacts);
+            }
+            Text(0, 0, 889, 50, T("PHIẾU ĐĂNG KÝ TẠM TRÚ", "GUEST REGISTRATION FORM"), 20, true, TextAlignment.MiddleCenter, BorderSide.None, "Times New Roman");
 
-            const float y0 = 148;   // đỉnh bảng (mẫu: 309 - 161)
+            const float y0 = 60;
             float Y(float shotY) => y0 + (shotY - 309);
 
             // Khung ngoài đậm

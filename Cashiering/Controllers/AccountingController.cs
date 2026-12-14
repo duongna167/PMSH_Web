@@ -917,7 +917,7 @@ namespace Cashiering.Controllers
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Failed to load AR Aging Levels.");
-                return StatusCode(500, new { success = false, message = "Không thể tải cấu hình mốc tuổi nợ. Vui lòng thử lại." });
+                return StatusCode(500, new { success = false, message = "Unable to load aging level settings. Please try again." });
             }
         }
         [HttpPost]

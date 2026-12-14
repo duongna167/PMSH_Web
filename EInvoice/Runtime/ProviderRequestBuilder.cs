@@ -50,12 +50,12 @@ namespace EInvoice.Runtime
         {
             if (providerId <= 0)
             {
-                throw new ProviderBuildException("ProviderID không hợp lệ khi build document.");
+                throw new ProviderBuildException("Invalid ProviderID for building the document.");
             }
 
             if (string.IsNullOrWhiteSpace(documentCode))
             {
-                throw new ProviderBuildException("DocumentCode không được để trống.");
+                throw new ProviderBuildException("DocumentCode must not be empty.");
             }
 
             if (context == null)
@@ -67,7 +67,7 @@ namespace EInvoice.Runtime
 
             if (fields.Count == 0)
             {
-                throw new ProviderBuildException($"Không tìm thấy Document Definition " + $"'{documentCode}' " + $"cho ProviderID {providerId}.");
+                throw new ProviderBuildException($"Document Definition was not found " + $"'{documentCode}' " + $"for ProviderID {providerId}.");
             }
 
             string documentType = fields[0].DocumentType?.Trim().ToUpperInvariant() ?? string.Empty;
@@ -76,7 +76,7 @@ namespace EInvoice.Runtime
             {
                 "XML" => BuildXml(fields, context),
 
-                _ => throw new ProviderBuildException($"DocumentType " + $"'{documentType}' " + "chưa được hỗ trợ.")
+                _ => throw new ProviderBuildException($"DocumentType " + $"'{documentType}' " + "is not supported yet.")
             };
         }
 
@@ -171,7 +171,7 @@ namespace EInvoice.Runtime
 
             if (string.IsNullOrWhiteSpace(connectionString))
             {
-                throw new ProviderBuildException("Không tìm thấy DefaultConnection " + "để load Provider Document.");
+                throw new ProviderBuildException("DefaultConnection was not found " + "for loading the provider document.");
             }
 
             return new SqlConnection(connectionString);
@@ -197,7 +197,7 @@ namespace EInvoice.Runtime
             if (string.IsNullOrWhiteSpace(rootName))
             {
                 throw new ProviderBuildException(
-                    "XML RootName chưa được cấu hình.");
+                    "XML RootName is not configured.");
             }
 
             XElement root =
@@ -359,8 +359,8 @@ namespace EInvoice.Runtime
                             throw new ProviderBuildException(
                                 $"Document field "
                                 + $"'{field.TargetPath}' "
-                                + "là Required nhưng "
-                                + "không lấy được giá trị từ "
+                                + "is required but "
+                                + "could not obtain a value from "
                                 + $"{field.SourceType}:"
                                 + $"{field.SourceValue}.");
                         }
@@ -442,16 +442,16 @@ namespace EInvoice.Runtime
                 collectionName))
             {
                 throw new ProviderBuildException(
-                    "CollectionName chưa được cấu hình.");
+                    "CollectionName is not configured.");
             }
 
             if (string.IsNullOrWhiteSpace(
                 itemPath))
             {
                 throw new ProviderBuildException(
-                    $"ItemPath của collection "
+                    $"ItemPath for collection "
                     + $"'{collectionName}' "
-                    + "chưa được cấu hình.");
+                    + "is not configured.");
             }
 
 
@@ -468,7 +468,7 @@ namespace EInvoice.Runtime
             if (collectionObject == null)
             {
                 throw new ProviderBuildException(
-                    $"Không tìm thấy collection "
+                    $"Collection was not found "
                     + $"'{collectionName}'.");
             }
 
@@ -478,7 +478,7 @@ namespace EInvoice.Runtime
                 throw new ProviderBuildException(
                     $"Collection "
                     + $"'{collectionName}' "
-                    + "không phải IEnumerable.");
+                    + "is not IEnumerable.");
             }
 
 
@@ -523,8 +523,8 @@ namespace EInvoice.Runtime
                             throw new ProviderBuildException(
                                 $"Collection field "
                                 + $"'{field.TargetPath}' "
-                                + "là Required nhưng "
-                                + "không lấy được "
+                                + "is required but "
+                                + "could not be retrieved: "
                                 + $"{collectionName}:"
                                 + $"{field.SourceValue}.");
                         }
@@ -572,25 +572,25 @@ namespace EInvoice.Runtime
 
         //        if (string.IsNullOrWhiteSpace(collectionName))
         //        {
-        //            throw new ProviderBuildException("CollectionName chưa được cấu hình.");
+        //            throw new ProviderBuildException("CollectionName is not configured.");
         //        }
 
         //        if (string.IsNullOrWhiteSpace(itemPath))
         //        {
-        //            throw new ProviderBuildException($"ItemPath của collection " + $"'{collectionName}' " + "chưa được cấu hình.");
+        //            throw new ProviderBuildException($"ItemPath for collection " + $"'{collectionName}' " + "is not configured.");
         //        }
 
         //        object? collectionObject = GetCollection(context, collectionName);
 
         //        if (collectionObject == null)
         //        {
-        //            throw new ProviderBuildException($"Không tìm thấy collection " + $"'{collectionName}'.");
+        //            throw new ProviderBuildException($"Collection was not found " + $"'{collectionName}'.");
         //        }
 
         //        if (collectionObject
         //            is not System.Collections.IEnumerable enumerable)
         //        {
-        //            throw new ProviderBuildException($"Collection " + $"'{collectionName}' " + "không phải IEnumerable.");
+        //            throw new ProviderBuildException($"Collection " + $"'{collectionName}' " + "is not IEnumerable.");
         //        }
 
         //        foreach (object? item in enumerable)
@@ -615,7 +615,7 @@ namespace EInvoice.Runtime
         //                {
         //                    if (field.IsRequired)
         //                    {
-        //                        throw new ProviderBuildException($"Collection field " + $"'{field.TargetPath}' " + $"là Required nhưng " + $"không lấy được " + $"{collectionName}:" + $"{field.SourceValue}.");
+        //                        throw new ProviderBuildException($"Collection field " + $"'{field.TargetPath}' " + $"is required but " + $"could not be retrieved: " + $"{collectionName}:" + $"{field.SourceValue}.");
         //                    }
 
         //                    if (field.OmitWhenNull)
@@ -648,7 +648,7 @@ namespace EInvoice.Runtime
 
             if (parts.Length == 0)
             {
-                throw new ProviderBuildException("Collection ItemPath không hợp lệ.");
+                throw new ProviderBuildException("Invalid Collection ItemPath.");
             }
 
             XElement current = root;
@@ -696,7 +696,7 @@ namespace EInvoice.Runtime
 
                 "STATIC" => sourceValue,
 
-                _ => throw new ProviderBuildException($"Document SourceType " + $"'{sourceType}' " + "không được hỗ trợ.")
+                _ => throw new ProviderBuildException($"Document SourceType " + $"'{sourceType}' " + "is not supported.")
             };
         }
 
@@ -718,7 +718,7 @@ namespace EInvoice.Runtime
 
             if (property == null)
             {
-                throw new ProviderBuildException($"Không tìm thấy Source " + $"'{propertyName}' " + $"trong " + $"{source.GetType().Name}.");
+                throw new ProviderBuildException($"Source was not found " + $"'{propertyName}' " + $"trong " + $"{source.GetType().Name}.");
             }
 
             return property.GetValue(source);
@@ -821,7 +821,7 @@ namespace EInvoice.Runtime
                     throw new ProviderBuildException(
                         $"Document DataType "
                         + $"'{dataType}' "
-                        + "không được hỗ trợ."
+                        + "is not supported."
                     );
             }
         }
@@ -830,7 +830,7 @@ namespace EInvoice.Runtime
         {
             if (string.IsNullOrWhiteSpace(targetPath))
             {
-                throw new ProviderBuildException("XML TargetPath đang trống.");
+                throw new ProviderBuildException("XML TargetPath is empty.");
             }
 
             string[] nodes = targetPath.Split('.', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
@@ -888,7 +888,7 @@ namespace EInvoice.Runtime
 
             if (operation.Inactive)
             {
-                throw new ProviderBuildException($"Operation '{operation.OperationCode}' đang Inactive.");
+                throw new ProviderBuildException($"Operation '{operation.OperationCode}' is inactive.");
             }
             string baseUrl = GetRequiredConfigString(context, "BASE_URL");
 
@@ -956,14 +956,14 @@ namespace EInvoice.Runtime
 
             if (string.IsNullOrWhiteSpace(location))
             {
-                result.SkippedMappings.Add($"Mapping ID {mapping.ID}: MappingLocation trống.");
+                result.SkippedMappings.Add($"Mapping ID {mapping.ID}: MappingLocation is empty.");
 
                 return;
             }
 
             if (string.IsNullOrWhiteSpace(targetPath))
             {
-                throw new ProviderBuildException($"Mapping ID {mapping.ID} chưa có TargetPath.");
+                throw new ProviderBuildException($"Mapping ID {mapping.ID} has no TargetPath.");
             }
 
 
@@ -1002,7 +1002,7 @@ namespace EInvoice.Runtime
     context,
     providerId))
             {
-                result.SkippedMappings.Add($"{location}:{targetPath} - Condition không thỏa mãn.");
+                result.SkippedMappings.Add($"{location}:{targetPath} - Condition is not satisfied.");
 
                 return;
             }
@@ -1060,12 +1060,12 @@ namespace EInvoice.Runtime
             {
                 if (mapping.IsRequired)
                 {
-                    throw new ProviderBuildException($"Mapping '{targetPath}' là Required " + $"nhưng không lấy được giá trị từ " + $"{mapping.SourceType}:{mapping.SourceValue}.");
+                    throw new ProviderBuildException($"Mapping '{targetPath}' là Required " + $"but no value could be obtained from " + $"{mapping.SourceType}:{mapping.SourceValue}.");
                 }
 
                 if (mapping.OmitWhenNull)
                 {
-                    result.SkippedMappings.Add($"{location}:{targetPath} - Giá trị null.");
+                    result.SkippedMappings.Add($"{location}:{targetPath} - Value is null.");
 
                     return;
                 }
@@ -1124,7 +1124,7 @@ namespace EInvoice.Runtime
                     break;
 
 
-                default: throw new ProviderBuildException($"MappingLocation '{location}' " + "không được hỗ trợ.");
+                default: throw new ProviderBuildException($"MappingLocation '{location}' " + "is not supported.");
             }
 
 
@@ -1217,7 +1217,7 @@ namespace EInvoice.Runtime
                 _ =>
                     throw new ProviderBuildException(
                         $"SourceType '{sourceType}' "
-                        + "không được hỗ trợ."
+                        + "is not supported."
                     )
             };
         }
@@ -1345,7 +1345,7 @@ namespace EInvoice.Runtime
 
                     "UNIX_MILLISECONDS" => ConvertToUnixMilliseconds(value),
 
-                    _ => throw new ProviderBuildException($"DataType '{dataType}' không được hỗ trợ.")
+                    _ => throw new ProviderBuildException($"DataType '{dataType}' is not supported.")
                 };
             }
             catch (ProviderBuildException)
@@ -1354,7 +1354,7 @@ namespace EInvoice.Runtime
             }
             catch (Exception ex)
             {
-                throw new ProviderBuildException($"Không thể convert giá trị '{value}' " + $"sang DataType '{dataType}'.", ex);
+                throw new ProviderBuildException($"Unable to convert value '{value}' " + $"to DataType '{dataType}'.", ex);
             }
         }
 
@@ -1375,25 +1375,25 @@ namespace EInvoice.Runtime
 
                 if (!int.TryParse(digitsText, out int digits))
                 {
-                    throw new ProviderBuildException($"FormatString '{formatString}' " + "không hợp lệ cho DECIMAL.");
+                    throw new ProviderBuildException($"FormatString '{formatString}' " + "is invalid for DECIMAL.");
                 }
 
                 if (digits < 0 || digits > 28)
                 {
-                    throw new ProviderBuildException($"Số chữ số round '{digits}' " + "không hợp lệ.");
+                    throw new ProviderBuildException($"The rounding digit count '{digits}' " + "is invalid.");
                 }
 
                 return Math.Round(decimalValue, digits, MidpointRounding.AwayFromZero);
             }
 
-            throw new ProviderBuildException($"FormatString '{formatString}' " + "không được hỗ trợ cho DECIMAL.");
+            throw new ProviderBuildException($"FormatString '{formatString}' " + "is not supported for DECIMAL.");
         }
 
         private static long ConvertToUnixMilliseconds(object value)
         {
             if (value == null || value == DBNull.Value)
             {
-                throw new ProviderBuildException("Không thể chuyển null sang UNIX_MILLISECONDS.");
+                throw new ProviderBuildException("Unable to convert null to UNIX_MILLISECONDS.");
             }
 
             DateTime dateTime;
@@ -1410,7 +1410,7 @@ namespace EInvoice.Runtime
             {
                 if (!DateTime.TryParse(Convert.ToString(value, CultureInfo.InvariantCulture), CultureInfo.InvariantCulture, DateTimeStyles.AllowWhiteSpaces | DateTimeStyles.AssumeLocal, out dateTime))
                 {
-                    throw new ProviderBuildException($"Giá trị '{value}' không phải DateTime hợp lệ.");
+                    throw new ProviderBuildException($"Value '{value}' is not a valid DateTime.");
                 }
             }
 
@@ -1435,7 +1435,7 @@ namespace EInvoice.Runtime
             if (value == null ||
                 value == DBNull.Value)
             {
-                throw new ProviderBuildException("Không thể chuyển giá trị null sang BOOLEAN.");
+                throw new ProviderBuildException("Unable to convert null to BOOLEAN.");
             }
 
             if (value is bool booleanValue)
@@ -1487,7 +1487,7 @@ namespace EInvoice.Runtime
                 "ON" => true,
                 "OFF" => false,
 
-                _ => throw new ProviderBuildException($"Giá trị '{value}' không thể chuyển sang BOOLEAN.")
+                _ => throw new ProviderBuildException($"Value '{value}' cannot be converted to BOOLEAN.")
             };
         }
 
@@ -1614,7 +1614,7 @@ namespace EInvoice.Runtime
 
             if (string.IsNullOrWhiteSpace(mapping.ConditionSourceType) || string.IsNullOrWhiteSpace(mapping.ConditionOperator))
             {
-                throw new ProviderBuildException($"Condition của Mapping ID {mapping.ID} " + "chưa được cấu hình đầy đủ.");
+                throw new ProviderBuildException($"The condition for Mapping ID {mapping.ID} " + "is not fully configured.");
             }
 
             object? actualValue =
@@ -1653,7 +1653,7 @@ namespace EInvoice.Runtime
 
                 "ISNOTNULL" => !IsNullOrEmpty(actualValue),
 
-                _ => throw new ProviderBuildException($"ConditionOperator '{operation}' " + "không được hỗ trợ.")
+                _ => throw new ProviderBuildException($"ConditionOperator '{operation}' " + "is not supported.")
             };
         }
 
@@ -1666,12 +1666,12 @@ namespace EInvoice.Runtime
         {
             if (!decimal.TryParse(ToText(actualValue), NumberStyles.Any, CultureInfo.InvariantCulture, out decimal actual))
             {
-                throw new ProviderBuildException($"Giá trị '{actualValue}' không phải số.");
+                throw new ProviderBuildException($"Value '{actualValue}' is not a number.");
             }
 
             if (!decimal.TryParse(expectedValue, NumberStyles.Any, CultureInfo.InvariantCulture, out decimal expected))
             {
-                throw new ProviderBuildException($"Expected Value '{expectedValue}' không phải số.");
+                throw new ProviderBuildException($"Expected Value '{expectedValue}' is not a number.");
             }
 
             return actual.CompareTo(expected);
@@ -1686,7 +1686,7 @@ namespace EInvoice.Runtime
 
             if (string.IsNullOrWhiteSpace(key))
             {
-                throw new ProviderBuildException("Mapping TargetPath không được để trống.");
+                throw new ProviderBuildException("Mapping TargetPath must not be empty.");
             }
 
             dictionary[key] = Convert.ToString(value, CultureInfo.InvariantCulture) ?? string.Empty;
@@ -1750,12 +1750,12 @@ namespace EInvoice.Runtime
             {
                 if (mapping.IsRequired)
                 {
-                    throw new ProviderBuildException($"Mapping '{targetPath}' là Required " + $"nhưng không lấy được collection từ " + $"{mapping.SourceType}:" + $"{mapping.SourceValue}.");
+                    throw new ProviderBuildException($"Mapping '{targetPath}' là Required " + $"but no collection could be obtained from " + $"{mapping.SourceType}:" + $"{mapping.SourceValue}.");
                 }
 
                 if (mapping.OmitWhenNull)
                 {
-                    result.SkippedMappings.Add($"BODY:{targetPath} - Collection rỗng.");
+                    result.SkippedMappings.Add($"BODY:{targetPath} - Collection is empty.");
 
                     return;
                 }
@@ -1779,7 +1779,7 @@ namespace EInvoice.Runtime
                 {
                     if (mapping.IsRequired)
                     {
-                        throw new ProviderBuildException($"Mapping '{targetPath}' là Required " + "nhưng có một phần tử collection " + $"không lấy được giá trị từ " + $"{mapping.SourceType}:" + $"{mapping.SourceValue}.");
+                        throw new ProviderBuildException($"Mapping '{targetPath}' là Required " + "but a collection item " + $"could not obtain a value from " + $"{mapping.SourceType}:" + $"{mapping.SourceValue}.");
                     }
 
                     convertedValues.Add(null);
@@ -1931,12 +1931,12 @@ namespace EInvoice.Runtime
 
             if (collectionSource == null)
             {
-                throw new ProviderBuildException($"Không tìm thấy collection '{collectionName}'.");
+                throw new ProviderBuildException($"Collection '{collectionName}' was not found.");
             }
 
             if (collectionSource is not IEnumerable enumerable || collectionSource is string)
             {
-                throw new ProviderBuildException($"Collection '{collectionName}' không phải IEnumerable.");
+                throw new ProviderBuildException($"Collection '{collectionName}' is not IEnumerable.");
             }
 
             /*
@@ -2069,7 +2069,7 @@ namespace EInvoice.Runtime
 
             if (string.IsNullOrWhiteSpace(path))
             {
-                throw new ProviderBuildException("TargetPath array không hợp lệ.");
+                throw new ProviderBuildException("Invalid TargetPath array.");
             }
 
             const string arrayMarker = "[]";
@@ -2078,7 +2078,7 @@ namespace EInvoice.Runtime
 
             if (arrayMarkerIndex < 0)
             {
-                throw new ProviderBuildException($"TargetPath '{path}' không chứa [].");
+                throw new ProviderBuildException($"TargetPath '{path}' does not contain [].");
             }
 
             /*
@@ -2215,14 +2215,14 @@ namespace EInvoice.Runtime
 
             if (ContainsArrayPath(path))
             {
-                throw new ProviderBuildException($"TargetPath '{path}' chứa []. " + "Hãy sử dụng SetJsonArrayPath().");
+                throw new ProviderBuildException($"TargetPath '{path}' contains []. " + "Please use SetJsonArrayPath().");
             }
 
             string[] parts = path.Split('.', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
             if (parts.Length == 0)
             {
-                throw new ProviderBuildException("TargetPath của BODY không hợp lệ.");
+                throw new ProviderBuildException("Invalid BODY TargetPath.");
             }
 
             JsonObject current = root;
@@ -2339,7 +2339,7 @@ namespace EInvoice.Runtime
 
             if (string.IsNullOrWhiteSpace(configKey))
             {
-                throw new ProviderBuildException("Config key không hợp lệ.");
+                throw new ProviderBuildException("Invalid configuration key.");
             }
 
             object? value = GetDictionaryValue(context.Config, configKey);
@@ -2348,7 +2348,7 @@ namespace EInvoice.Runtime
 
             if (string.IsNullOrWhiteSpace(text))
             {
-                throw new ProviderBuildException($"Không tìm thấy cấu hình bắt buộc '{configKey}'.");
+                throw new ProviderBuildException($"Required configuration '{configKey}' was not found.");
             }
 
             return text;
@@ -2589,7 +2589,7 @@ namespace EInvoice.Runtime
 
             if (dotIndex <= 0)
             {
-                throw new ProviderBuildException($"CUSTOM path không hợp lệ: {sourcePath}");
+                throw new ProviderBuildException($"Invalid CUSTOM path: {sourcePath}");
             }
 
             string sourceType = sourcePath[..dotIndex].Trim().ToUpperInvariant();
@@ -2612,7 +2612,7 @@ namespace EInvoice.Runtime
 
                 "RESPONSE" => GetValueByPath(context.PreviousResponse, path),
 
-                _ => throw new ProviderBuildException($"CUSTOM source '{sourceType}' không được hỗ trợ.")
+                _ => throw new ProviderBuildException($"CUSTOM source '{sourceType}' is not supported.")
             };
         }
 
@@ -2683,7 +2683,7 @@ namespace EInvoice.Runtime
 
                 "md5" => ComputeMd5(value),
 
-                _ => throw new ProviderBuildException($"CUSTOM filter '{filterName}' không được hỗ trợ.")
+                _ => throw new ProviderBuildException($"CUSTOM filter '{filterName}' is not supported.")
             };
         }
 
@@ -2704,7 +2704,7 @@ namespace EInvoice.Runtime
                 return parsed.ToString(format, CultureInfo.InvariantCulture);
             }
 
-            throw new ProviderBuildException($"Giá trị '{value}' không phải ngày hợp lệ.");
+            throw new ProviderBuildException($"Value '{value}' is not a valid date.");
         }
 
         private int? ConvertToInteger(object? value)
@@ -2714,7 +2714,7 @@ namespace EInvoice.Runtime
                 return null;
             }
 
-            return int.TryParse(Convert.ToString(value), out int result) ? result : throw new ProviderBuildException($"Không thể chuyển '{value}' thành Integer.");
+            return int.TryParse(Convert.ToString(value), out int result) ? result : throw new ProviderBuildException($"Unable to convert '{value}' to Integer.");
         }
 
         private decimal? ConvertToDecimal(object? value)
@@ -2724,7 +2724,7 @@ namespace EInvoice.Runtime
                 return null;
             }
 
-            return decimal.TryParse(Convert.ToString(value), NumberStyles.Any, CultureInfo.InvariantCulture, out decimal result) ? result : throw new ProviderBuildException($"Không thể chuyển '{value}' thành Decimal.");
+            return decimal.TryParse(Convert.ToString(value), NumberStyles.Any, CultureInfo.InvariantCulture, out decimal result) ? result : throw new ProviderBuildException($"Unable to convert '{value}' to Decimal.");
         }
 
         private string ComputeMd5(object? value)

@@ -287,6 +287,9 @@ builder.Services.Configure<RequestLocalizationOptions>(options =>
     options.SupportedCultures = supportedCultures;
     options.SupportedUICultures = supportedCultures;
 });
+builder.Services.AddSingleton<PmsCardReaderBroker>();
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<User.Services.SingleDeviceLoginRegistry>();
 var app = builder.Build();
 app.UseRequestLocalization();  // Ph?i ??t tr??c UseEndpoints
 app.UseDevExpressControls();
@@ -316,11 +319,18 @@ app.MapHub<TagScanHub>("/tagScanHub");
 app.UseHttpsRedirection();
 app.UseResponseCompression(); // ??t sau UseStaticFiles v� tr??c UseRouting
 app.UseRouting();
+app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(30) });
 // Đặt trước UseSession để việc hỏi trạng thái định kỳ không kéo dài phiên đăng nhập
 app.Use(WebApp.Infrastructure.NightAuditLock.StatusEndpoint);
 app.UseSession();
 app.UseAuthentication();
+app.Use(WebApp.Infrastructure.SingleDeviceLoginGuard.Enforce);
 app.UseAuthorization();
+app.Map("/pms-card-reader/ws", async context =>
+{
+    if (!app.Configuration.GetValue<bool>("PmsCardReader:Enabled")) { context.Response.StatusCode = 503; return; }
+    await context.RequestServices.GetRequiredService<PmsCardReaderBroker>().HandleAsync(context);
+});
 // Đang chạy Night Audit thì chặn thao tác của mọi người khác
 app.Use(WebApp.Infrastructure.NightAuditLock.Enforce);
 
@@ -329,6 +339,7 @@ app.Use(WebApp.Infrastructure.NightAuditLock.Enforce);
 // requests cannot bypass the restriction.
 var propertyAdminPaths = new HashSet<PathString>
 {
+    new("/PrintBranding/UploadLogo"),
     new("/Administration/GetPropertyType"),
     new("/Administration/PropertyType"),
     new("/Administration/PropertyTypeSave"),

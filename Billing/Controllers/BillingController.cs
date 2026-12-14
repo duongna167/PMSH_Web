@@ -2,6 +2,7 @@ using BaseBusiness.BO;
 using BaseBusiness.Model;
 using BaseBusiness.util;
 using Billing.Dto;
+using Billing.Services.Implements;
 using Billing.Services.Interfaces;
 using DevExpress.Office.Utils;
 using DevExpress.Web;
@@ -95,6 +96,7 @@ namespace Billing.Controllers
                 report.Parameters["balance_amount"].Value = "";
 
                 report.DataSource = dataBilling;
+                ReportPrintBranding.Apply(report, _configuration, HttpContext.RequestServices);
                 report.CreateDocument();
 
                 using (MemoryStream msPdf = new MemoryStream())
@@ -790,7 +792,9 @@ namespace Billing.Controllers
         {
             try
             {
-                List<TransactionsModel> list = TransactionsBO.GetPaymentFO();
+                List<TransactionsModel> list = new();
+                if (_configuration.GetValue<bool>("SmcPayment:Enabled"))
+                    list.Add(new TransactionsModel { ID = -1, Code = "SMC", Description = "Card payment" });
                 return Json(list);
             }
             catch (Exception ex)
@@ -802,6 +806,8 @@ namespace Billing.Controllers
         [HttpPost]
         public ActionResult PostPayment()
         {
+            if (Request.Form["paymentMethod"] != "SMC")
+                return Json(new { code = 1, msg = "Only card payments are supported." });
             int reservationID;
             try
             {
@@ -824,6 +830,18 @@ namespace Billing.Controllers
             ProcessTransactions pt = new ProcessTransactions();
             try
             {
+                bool smcPayment = Request.Form["paymentMethod"] == "SMC";
+                SmcPaymentService? smcService = smcPayment ? new SmcPaymentService(_configuration) : null;
+                Guid smcRequest = Guid.Empty;
+                string smcCard = "";
+                if (smcPayment)
+                {
+                    if (HttpContext.Session.GetInt32("UserID") is not > 0)
+                        return Unauthorized();
+                    smcCard = SmcPaymentService.Card(Request.Form["smcCardNo"]);
+                    if (!Guid.TryParse(Request.Form["paymentRequestId"], out smcRequest) || smcRequest == Guid.Empty)
+                        return Json(new { code = 1, msg = "Invalid payment request. Please reopen Payment." });
+                }
                 pt.OpenConnection();
                 pt.BeginTransaction();
 
@@ -831,10 +849,37 @@ namespace Billing.Controllers
                 int transID = int.Parse(Request.Form["transID"].ToString());
                 int folioID = int.Parse(Request.Form["folioNoID"].ToString());
 
-                if (transID == 0)
+                if (smcPayment)
+                {
+                    SmcPaymentService.LockRequest(pt.Connection, pt.Transaction, smcRequest);
+                    using var duplicate = new SqlCommand("SELECT FolioID,ReservationID,Amount,Reference,UserID FROM dbo.FolioDetail WHERE Reference LIKE @prefix", pt.Connection, pt.Transaction);
+                    duplicate.Parameters.AddWithValue("@prefix", "SMC:" + smcRequest.ToString("N") + ":%");
+                    using (var reader = duplicate.ExecuteReader())
+                    {
+                        if (reader.Read())
+                        {
+                            if (Convert.ToInt32(reader["FolioID"]) != folioID || Convert.ToInt32(reader["ReservationID"]) != reservationID ||
+                                Convert.ToInt32(reader["UserID"]) != HttpContext.Session.GetInt32("UserID") ||
+                                !Convert.ToString(reader["Reference"])!.StartsWith($"SMC:{smcRequest:N}:{smcCard}:", StringComparison.Ordinal))
+                                throw new InvalidOperationException("This request ID has already been used for another payment.");
+                            if (Request.Form["settleFolio"] != "1" && -Convert.ToDecimal(reader["Amount"]) != decimal.Parse(Request.Form["amount"].ToString(), System.Globalization.CultureInfo.InvariantCulture))
+                                throw new InvalidOperationException("This payment was completed with a different amount. Reopen Payment to create a new request.");
+                            reader.Close();
+                            pt.CommitTransaction();
+                            return Json(new { code = 0, msg = "This payment was already completed. The card has not been charged again." });
+                        }
+                    }
+                    using var code = new SqlCommand("SELECT t.ID FROM dbo.Transactions t JOIN dbo.TransactionGroup g ON g.ID=t.TransactionGroupID WHERE t.Code=@code AND t.IsActive=1 AND g.Code='PAY'", pt.Connection, pt.Transaction);
+                    code.Parameters.AddWithValue("@code", smcService!.PaymentCode);
+                    var configuredId = code.ExecuteScalar();
+                    if (configuredId == null) throw new InvalidOperationException("The card payment code has not been configured.");
+                    transID = Convert.ToInt32(configuredId);
+                }
+
+                if (transID <= 0)
                 {
                     pt.RollBack();
-                    return Json(new { code = 0, msg = "Could not find payment code" });
+                    return Json(new { code = 1, msg = "Could not find payment code" });
                 }
                 List<FolioModel> folio = PropertyUtils.ConvertToList<FolioModel>(FolioBO.Instance.FindByAttribute("ReservationID", reservationID)).Where(x => x.ID == int.Parse(Request.Form["folioNoID"].ToString())).ToList();
                 if (folio.Count < 1)
@@ -854,6 +899,7 @@ namespace Billing.Controllers
                     if (!int.TryParse(Request.Form["shiftID"].ToString(), out shiftID) || shiftID <= 0)
                     {
                         int.TryParse(Request.Form["userID"].ToString(), out int shiftUserID);
+                        if (smcPayment) shiftUserID = HttpContext.Session.GetInt32("UserID")!.Value;
                         DataTable openShift = TextUtils.Select(
                             $"SELECT TOP 1 ID, UserName FROM Shift WITH (NOLOCK) WHERE UserID = {shiftUserID} AND Status = 0 ORDER BY ID DESC");
                         shiftID = openShift.Rows.Count > 0 ? Convert.ToInt32(openShift.Rows[0]["ID"]) : 0;
@@ -870,7 +916,22 @@ namespace Billing.Controllers
                 else
                 {
                     shiftID = int.Parse(Request.Form["shiftID"].ToString());
-                    amount = decimal.Parse(Request.Form["amount"].ToString());
+                    amount = smcPayment
+                        ? decimal.Parse(Request.Form["amount"].ToString(), System.Globalization.CultureInfo.InvariantCulture)
+                        : decimal.Parse(Request.Form["amount"].ToString());
+                }
+
+                int smcFolioId = 0;
+                if (smcPayment)
+                {
+                    if (shiftID <= 0) throw new InvalidOperationException("Please sign in to a cashier shift before making a payment.");
+                    using var shift = new SqlCommand("SELECT COUNT(*) FROM dbo.Shift WITH(UPDLOCK,HOLDLOCK) WHERE ID=@id AND UserID=@user AND Status=0", pt.Connection, pt.Transaction);
+                    shift.Parameters.AddWithValue("@id", shiftID);
+                    shift.Parameters.AddWithValue("@user", HttpContext.Session.GetInt32("UserID")!.Value);
+                    if (Convert.ToInt32(shift.ExecuteScalar()) != 1) throw new InvalidOperationException("The cashier shift is invalid or has been closed.");
+                    var card = smcService!.Lookup(pt.Connection, pt.Transaction, smcCard);
+                    smcFolioId = smcService.Debit(pt.Connection, pt.Transaction, card, amount, folioID, reservationID,
+                        HttpContext.Session.GetString("LoginName") ?? "PMS", smcRequest);
                 }
 
                 TransactionsModel trans = (TransactionsModel)TransactionsBO.Instance.FindByPrimaryKey(transID);
@@ -879,7 +940,7 @@ namespace Billing.Controllers
 
                 #region insert vào folio detail
                 FolioDetailModel folioDetail = new FolioDetailModel();
-                folioDetail.UserID = int.Parse(Request.Form["userID"].ToString());
+                folioDetail.UserID = smcPayment ? HttpContext.Session.GetInt32("UserID")!.Value : int.Parse(Request.Form["userID"].ToString());
                 folioDetail.ShiftID = shiftID;
                 folioDetail.UserName = HttpContext.Session.GetString("LoginName") ?? throw new InvalidOperationException("Please sign in again.");
                 folioDetail.CashierNo = shiftName;
@@ -899,6 +960,12 @@ namespace Billing.Controllers
                 folioDetail.TransactionCode = trans.Code;
 
                 folioDetail.Reference = Request.Form["reference"].ToString();
+                if (smcPayment)
+                {
+                    folioDetail.Reference = $"SMC:{smcRequest:N}:{smcCard}:{smcFolioId}";
+                    folioDetail.Supplement = "SMC card " + smcCard + "; SMC Folio " + smcFolioId;
+                    folioDetail.ReceiptNo = smcFolioId.ToString();
+                }
 
                 folioDetail.ArticleCode = "";
 
@@ -914,11 +981,12 @@ namespace Billing.Controllers
                 folioDetail.CurrencyID = folioDetail.CurrencyMaster = "VND";
                 folioDetail.AmountMaster = 0 - amount;
                 folioDetail.Description = trans.Description;
+                if (smcPayment) folioDetail.Description = "Internal card payment";
                 folioDetail.AmountBeforeTax = folioDetail.AmountMasterBeforeTax = 0 - amount;
                 folioDetail.AmountGross = folioDetail.AmountMasterGross = 0 - amount;
                 folioDetail.RoomType = "";
                 folioDetail.RoomTypeID = 0;
-                folioDetail.UserInsertID = folioDetail.UserUpdateID = int.Parse(Request.Form["userID"].ToString());
+                folioDetail.UserInsertID = folioDetail.UserUpdateID = folioDetail.UserID;
                 folioDetail.CreateDate = folioDetail.UpdateDate = DateTime.Now;
                 folioDetail.RoomID = 0;
                 folioDetail.Property = folioDetail.CheckNo = folioDetail.OriginARNo = "";
@@ -935,14 +1003,16 @@ namespace Billing.Controllers
                 if (!CasheringUtils.UpdateBalance(reservationID, folio[0].ID, pt, ref balanceError))
                     throw new Exception(balanceError);
                 #endregion
+                using var balanceCommand = new SqlCommand("SELECT BalanceVND FROM dbo.Folio WHERE ID=@id", pt.Connection, pt.Transaction);
+                balanceCommand.Parameters.AddWithValue("@id", folio[0].ID);
+                decimal folioBalance = Convert.ToDecimal(balanceCommand.ExecuteScalar());
                 pt.CommitTransaction();
-                decimal folioBalance = ((FolioModel)FolioBO.Instance.FindByPrimaryKey(folio[0].ID)).BalanceVND;
                 return Json(new { code = 0, msg = "Payment was posted successfully", balanceVND = folioBalance });
 
             }
             catch (Exception ex)
             {
-                pt.RollBack();
+                try { pt.RollBack(); } catch (InvalidOperationException) { } catch (NullReferenceException) { }
                 return Json(new { code = 1, msg = ex.Message });
             }
             finally

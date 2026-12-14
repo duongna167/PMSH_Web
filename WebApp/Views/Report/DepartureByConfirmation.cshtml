@@ -143,7 +143,7 @@
             url: "/Report/DepartureByConfirmationData", type: "GET",
             data: { fromDate: $("#fromDate").val(), toDate: $("#toDate").val() },
             success: function (result) {
-                if (!Array.isArray(result)) { alert((result && result.error) ? result.error : "Không thể tải báo cáo."); $("#loadingSpinner").hide(); return; }
+                if (!Array.isArray(result)) { alert((result && result.error) ? result.error : "Unable to load the report."); $("#loadingSpinner").hide(); return; }
                 pmshBindDxReportGrid("#gridContainer", {
                     dataSource: result.map(mapConfRow),
                     height: Math.max(360, window.innerHeight - 360),
@@ -213,7 +213,7 @@
                 });
                 $("#loadingSpinner").hide();
             },
-            error: function () { alert("Không thể tải báo cáo."); $("#loadingSpinner").hide(); }
+            error: function () { alert("Unable to load the report."); $("#loadingSpinner").hide(); }
         });
     });
     $("#btnExportExcel").on("click", function () {
@@ -223,14 +223,14 @@
         DevExpress.excelExporter.exportDataGrid({ component: grid, worksheet: ws, autoFilterEnabled: true })
             .then(function () { workbook.xlsx.writeBuffer().then(function (b) { saveAs(new Blob([b], { type: "application/octet-stream" }), title + ".xlsx"); }); });
     });
-    $("#btnExportPdf").on("click", function () {
+    $("#btnExportPdf").on("click", async function () {
         const grid = $("#gridContainer").dxDataGrid("instance"); if (!grid) return;
-        const { jsPDF } = window.jspdf; const doc = new jsPDF({ orientation: "landscape", unit: "pt", format: "a3" });
+        const { jsPDF } = window.jspdf; const doc = await PMSHPrint.createPdf({ orientation: "landscape", unit: "pt", format: "a3" });
         const title = '@ViewBag.ReportTitle';
         grid.getDataSource().load().then(function (data) {
             const cols = grid.getVisibleColumns().filter(c => c.dataField);
-            doc.text(title, 40, 40);
-            doc.autoTable({ startY: 56, head: [cols.map(c => c.caption)], body: data.map(r => cols.map(c => r[c.dataField] ?? "")), styles: { fontSize: 6 } });
+            doc.text(title, 40, doc.pmshHeaderBottom + 10);
+            PMSHPrint.autoTable(doc, { startY: 56, head: [cols.map(c => c.caption)], body: data.map(r => cols.map(c => r[c.dataField] ?? "")), styles: { fontSize: 6 } });
             doc.save(title + ".pdf");
         });
     });

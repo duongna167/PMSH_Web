@@ -1,290 +1,281 @@
 <style>
-    /* RSV087: Popup Payment — label nằm cùng dòng với ô nhập */
-    #modalPaymentBilling .container-fluid .row > [class*="col-"] { display: flex; align-items: center; gap: 8px; }
-    #modalPaymentBilling .container-fluid .row > [class*="col-"] > label { flex: 0 0 105px; margin: 0; white-space: nowrap; }
-    #modalPaymentBilling .container-fluid .row > [class*="col-"] > :not(label) { flex: 1 1 auto; min-width: 0; }
-    #modalPaymentBilling .container-fluid .row.g-3 { --bs-gutter-y: .5rem; }
-    #modalPaymentBilling .container-fluid .row.mb-3 { margin-bottom: .5rem !important; }
+    #modalPaymentBilling .modal-dialog { max-width: 500px; }
+    #modalPaymentBilling .modal-content { min-height: 302px; }
+    #modalPaymentBilling .modal-body { padding: 12px; }
+    #modalPaymentBilling .payment-field { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+    /* Match the balance panel's 12px padding and 1px border. */
+    #modalPaymentBilling .payment-card-field { padding-inline: 13px; }
+    #modalPaymentBilling .payment-field > label { flex: 0 0 140px; margin: 0; font-size: 12px; font-weight: 600; }
+    #modalPaymentBilling .card-input-row { display: flex; align-items: center; flex: 1; min-width: 0; gap: 8px; }
+    #modalPaymentBilling #smcPaymentCard { flex: 1; min-width: 0; height: 28px; font-size: 12px; }
+    #modalPaymentBilling .reader-status { display: flex; align-items: center; gap: 6px; flex: 0 0 96px; font-size: 11px; color: #475467; }
+    #modalPaymentBilling .reader-dot { width: 9px; height: 9px; border-radius: 50%; flex: 0 0 9px; background: #dc2626; }
+    #modalPaymentBilling .reader-status[data-state="connected"] .reader-dot { background: #16a34a; }
+    #modalPaymentBilling .reader-status[data-state="unstable"] .reader-dot { background: #eab308; }
+    #modalPaymentBilling .payment-balances { padding: 12px; border: 1px solid #dcdfe3; border-radius: 4px; background: #f8f9fa; }
+    #modalPaymentBilling .payment-money { display: flex; align-items: stretch; flex: 1; min-width: 0; }
+    #modalPaymentBilling .payment-money input { min-width: 0; flex: 1; height: 28px; font-size: 12px; text-align: right; border-radius: 4px 0 0 4px; }
+    #modalPaymentBilling .payment-currency { display: flex; align-items: center; padding: 0 12px; border: 1px solid #ced4da; border-left: 0; border-radius: 0 4px 4px 0; background: #f8f9fa; color: #475467; }
+    #modalPaymentBilling .payment-actions { display: flex; gap: 8px; margin-bottom: 8px; }
+    #modalPaymentBilling #smcPaymentMessage { margin: 0 0 8px; font-size: 11px; line-height: 16px; color: #39564d; }
+    #modalPaymentBilling #smcPaymentMessage:empty { display: none; }
+    #modalPaymentBilling .text-danger { color: #b42318 !important; }
 </style>
-<div class="modal fade" id="modalPaymentBilling" tabindex="-1" aria-labelledby="transactionModalLabel" aria-hidden="true">
+<div class="modal fade" id="modalPaymentBilling" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1" aria-labelledby="transactionModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-md modal-dialog-centered">
         <div class="modal-content" style="border: 1px solid #bcbcbc">
             <div class="modal-header bg-light py-2">
                 <h5 class="modal-title fw-bold" id="transactionModalLabel">Payment</h5>
             </div>
-
             <div class="modal-body">
-                <div class="py-2 d-flex gap-2">
+                <div class="payment-actions">
                     <button type="button" id="btnPaymentBillingPost" class="mui-button mui-button-search" onclick="PostingPayment();">Post</button>
-                    <button type="button" class="mui-button mui-button-clear" data-bs-dismiss="modal">Close</button>
+                    <button type="button" id="btnPaymentBillingClose" class="mui-button mui-button-clear" data-bs-dismiss="modal">Close</button>
                 </div>
-
-                <div class="container-fluid px-0">
-                    <div class="row g-3 mb-3">
-                        <div class="col-md-12">
-                            <label for="paymentCodePaymentBilling" class="form-label fw-semibold">Payment Code</label>
-                            <select id="paymentCodePaymentBilling"></select>
-                        </div>
-                        
-                    </div>
-
-                    <div class="row g-3 mb-3">
-                        <div class="col-md-6">
-                            <label for="amountPaymentBilling" class="form-label fw-semibold">Amount</label>
-                            <input type="text" class="form-control" id="amountPaymentBilling" style="text-align:right">
-                        </div>
-                        <div class="col-md-6">
-                            <label for="currencyPaymentBilling" class="form-label fw-semibold">Currency</label>
-                            <input type="text" class="form-control bg-light" id="currencyPaymentBilling" value="VND" readonly>
+                <div class="payment-field payment-card-field">
+                    <label for="smcPaymentCard">Card Number</label>
+                    <div class="card-input-row">
+                        <input id="smcPaymentCard" class="form-control" inputmode="numeric" maxlength="21" autocomplete="off" />
+                        <div id="smcReaderStatus" class="reader-status" data-state="disconnected" role="status" aria-live="polite">
+                            <span class="reader-dot" aria-hidden="true"></span>
+                            <span id="smcReaderStatusText">Disconnected</span>
                         </div>
                     </div>
-
-                    <div class="row g-3 mb-3">
-                        <div class="col-md-6">
-                            <label for="supplementPaymentBilling" class="form-label fw-semibold">Supplement</label>
-                            <input type="text" class="form-control" id="supplementPaymentBilling">
-                        </div>
-                        <div class="col-md-6">
-                            <label for="referencePaymentBilling" class="form-label fw-semibold">Reference</label>
-                            <input type="text" class="form-control" id="referencePaymentBilling">
-                        </div>
+                </div>
+                <div id="smcPaymentMessage" class="small" role="status" aria-live="polite"></div>
+                <div class="payment-balances">
+                <div class="payment-field">
+                    <label for="smcPaymentBalance">Card Balance</label>
+                    <div class="payment-money">
+                        <input id="smcPaymentBalance" class="form-control bg-light" value="—" readonly />
+                        <span class="payment-currency">VND</span>
                     </div>
-
-                    <div class="bg-light p-3 rounded border mb-3">
-                        <div class="row g-3">
-                            <div class="col-12">
-                                <label for="creditCardNoPaymentBilling" class="form-label fw-semibold">Credit Card No</label>
-                                <input type="text" class="form-control" id="creditCardNoPaymentBilling">
-                            </div>
-                            <div class="col-md-6">
-                                <label for="expDatePaymentBilling" class="form-label fw-semibold">Exp Date</label>
-                                <div data-date-input data-format="DD/MM/YYYY" data-name="expDatePaymentBilling">
-                                    <input type="text" class="date-ui form-control form-control-sm">
-                                </div>
-                            </div>
-                            <div class="col-md-6">
-                                <label for="transDatePaymentBilling" class="form-label fw-semibold">Trans. Date</label>
-                                <div data-date-input data-format="DD/MM/YYYY" data-name="transDatePaymentBilling">
-                                    <input type="text" class="date-ui form-control form-control-sm">
-                                </div>
-                            </div>
-                        </div>
+                </div>
+                <div class="payment-field">
+                    <label for="amountPaymentBilling">Payment Amount</label>
+                    <div class="payment-money">
+                        <input id="amountPaymentBilling" class="form-control" inputmode="decimal" autocomplete="off" />
+                        <span class="payment-currency">VND</span>
                     </div>
+                </div>
+                <div class="payment-field balance-after mb-0">
+                    <label for="smcPaymentAfter">Balance After Payment</label>
+                    <div class="payment-money">
+                        <input id="smcPaymentAfter" class="form-control bg-light" value="—" readonly />
+                        <span class="payment-currency">VND</span>
+                    </div>
+                </div>
                 </div>
             </div>
         </div>
     </div>
 </div>
 
-
-
 <script>
-    function getPaymentFO() {
+    var smcPaymentState = { requestId: null, card: '', balance: null, sequence: 0, timer: null };
+    var smcReaderState = { socket: null, timer: null, stableTimer: null, stopped: true, connected: false, hadConnection: false, lastDrop: 0 };
+    var paymentBillingSubmitInFlight = false;
+    var paymentBillingSettlement = null;
 
-        $.ajax({
-            url: '/Billing/GetPaymentFO',
-            type: 'get',
-            dataType: 'json',
-
-            crossDomain: false,
-            headers: { "X-CSRF-TOKEN-HEADERNAME": jQuery("input[name='__RequestVerificationToken']").val() },
-            success: function (result) {
-                // TomSelect: danh sách rộng đúng bằng ô nhập, cuộn trong popup và gõ tìm được
-                const select = document.getElementById('paymentCodePaymentBilling');
-                if (select.tomselect) select.tomselect.destroy();
-                $(select).empty();
-                var html = `<option value="" selected></option>`;
-                if(result.length > 0){
-                    for(var i = 0; i< result.length;i++){
-                        html += `<option value='${result[i].id}'>${result[i].code} - ${result[i].description}</option>`;
-                    }
-                }
-                $(select).append(html);
-                initTomSelect('#paymentCodePaymentBilling', { placeholder: 'Select payment code', maxOptions: null });
-            },
-            error: function (xhr, statusText, err) {
-                if (xhr.status == 401) {
-                    sessionTimeout();
-                } else {
-                }
-            }
-
-        });
+    function showSmcReaderStatus(state, text) {
+        $('#smcReaderStatus').attr('data-state', state);
+        $('#smcReaderStatusText').text(text);
     }
-    $('#amountPaymentBilling').on('input', function () {
-        let input = this;
-        let rawValue = input.value.replace(/\D/g, ''); // chỉ lấy số
-
-        if (rawValue === '') {
-            input.value = '';
+    function setSmcReaderConnected(connected) {
+        if (!connected) {
+            clearTimeout(smcReaderState.stableTimer); smcReaderState.stableTimer = null;
+            if (smcReaderState.connected) smcReaderState.lastDrop = Date.now();
+            smcReaderState.connected = false;
+            showSmcReaderStatus('disconnected', 'Disconnected');
             return;
         }
-
-        input.value = formatVND(rawValue);
-    });
-
+        const recovering = !smcReaderState.connected && smcReaderState.hadConnection;
+        smcReaderState.connected = true;
+        smcReaderState.hadConnection = true;
+        if (recovering) {
+            showSmcReaderStatus('unstable', 'Unstable');
+            smcReaderState.stableTimer = setTimeout(function () {
+                smcReaderState.stableTimer = null;
+                if (!smcReaderState.stopped && smcReaderState.connected) showSmcReaderStatus('connected', 'Connected');
+            }, 10000);
+        } else if (!smcReaderState.stableTimer) showSmcReaderStatus('connected', 'Connected');
+    }
+    function stopSmcReader() {
+        smcReaderState.stopped = true;
+        clearTimeout(smcReaderState.timer); clearTimeout(smcReaderState.stableTimer);
+        smcReaderState.stableTimer = null;
+        const socket = smcReaderState.socket; smcReaderState.socket = null;
+        smcReaderState.connected = false;
+        if (socket) socket.close();
+        showSmcReaderStatus('disconnected', 'Disconnected');
+    }
+    function startSmcReader() {
+        stopSmcReader(); smcReaderState.stopped = false;
+        function connect() {
+            if (smcReaderState.stopped) return;
+            let station = new URLSearchParams(window.location.search).get('cardStation') || '';
+            try {
+                station = station || localStorage.getItem('oneS.pmsCardReader.stationId') || '';
+                if (station && /^[a-z0-9][a-z0-9._-]{0,63}$/i.test(station)) localStorage.setItem('oneS.pmsCardReader.stationId', station.toLowerCase());
+            } catch (_) { }
+            showSmcReaderStatus('unstable', smcReaderState.hadConnection ? 'Reconnecting...' : 'Connecting...');
+            const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+            const socket = new WebSocket(protocol + '//' + window.location.host + '/Billing/PaymentCardReader?station=' + encodeURIComponent(station));
+            smcReaderState.socket = socket;
+            socket.onmessage = function (event) {
+                if (socket !== smcReaderState.socket) return;
+                let data; try { data = JSON.parse(event.data); } catch (_) { return; }
+                if (data.type === 'status' || data.type === 'error') {
+                    setSmcReaderConnected(data.type === 'status' && data.connected === true);
+                } else if (data.type === 'card') {
+                    setSmcReaderConnected(true);
+                    if (!paymentBillingSubmitInFlight && $('#modalPaymentBilling').hasClass('show') && /^[0-9]{1,21}$/.test(data.cardNumber || '')) {
+                        clearTimeout(smcPaymentState.timer);
+                        $('#smcPaymentCard').val(data.cardNumber); lookupSmcPaymentCard();
+                    }
+                }
+            };
+            socket.onerror = function () { if (socket === smcReaderState.socket) setSmcReaderConnected(false); };
+            socket.onclose = function () {
+                if (!smcReaderState.stopped && smcReaderState.socket === socket) {
+                    setSmcReaderConnected(false);
+                    if (smcReaderState.hadConnection && Date.now() - smcReaderState.lastDrop < 10000) showSmcReaderStatus('unstable', 'Reconnecting...');
+                    smcReaderState.timer = setTimeout(connect, 3000);
+                }
+            };
+        }
+        connect();
+    }
+    function newSmcRequestId() {
+        if (crypto.randomUUID) return crypto.randomUUID();
+        const bytes = crypto.getRandomValues(new Uint8Array(16));
+        bytes[6] = (bytes[6] & 15) | 64; bytes[8] = (bytes[8] & 63) | 128;
+        const hex = Array.from(bytes, n => n.toString(16).padStart(2, '0')).join('');
+        return hex.slice(0,8)+'-'+hex.slice(8,12)+'-'+hex.slice(12,16)+'-'+hex.slice(16,20)+'-'+hex.slice(20);
+    }
+    function paymentAmountValue() {
+        return Number(String($('#amountPaymentBilling').val() || '').replace(/\./g, '').replace(',', '.'));
+    }
     function formatVND(value) {
         if (value === null || value === undefined || value === '') return '';
         return Number(value).toLocaleString('vi-VN');
     }
-
-    var paymentBillingSubmitInFlight = false;
-
+    function renderSmcPayment() {
+        const amount = paymentAmountValue();
+        $('#smcPaymentBalance').val(smcPaymentState.balance === null ? '—' : formatVND(smcPaymentState.balance));
+        $('#smcPaymentAfter').val(smcPaymentState.balance === null || !Number.isFinite(amount) ? '—' : formatVND(smcPaymentState.balance - amount));
+        const insufficient = smcPaymentState.balance !== null && amount > smcPaymentState.balance;
+        $('#smcPaymentAfter, #smcPaymentMessage').toggleClass('text-danger', insufficient);
+        if (smcPaymentState.balance !== null)
+            $('#smcPaymentMessage').text(insufficient ? 'Insufficient card balance. Payment cannot be completed.' : 'Card loaded. Click Post to complete the payment.');
+    }
+    async function lookupSmcPaymentCard() {
+        const sequence = ++smcPaymentState.sequence;
+        const card = $('#smcPaymentCard').val().trim();
+        smcPaymentState.card = ''; smcPaymentState.balance = null; renderSmcPayment();
+        $('#smcPaymentMessage').text('');
+        if (!card) return;
+        $('#smcPaymentMessage').text('Reading card details...');
+        try {
+            const result = await $.getJSON('/Billing/SmcCardBalance', { cardNo: card });
+            if (sequence !== smcPaymentState.sequence || card !== $('#smcPaymentCard').val().trim()) return;
+            if (result.code !== 0) throw new Error(result.msg || 'Unable to read card details.');
+            smcPaymentState.card = result.cardNo; smcPaymentState.balance = Number(result.balance); renderSmcPayment();
+        } catch (error) {
+            if (sequence === smcPaymentState.sequence) $('#smcPaymentMessage').toggleClass('text-danger', true).text(error.message || 'Unable to load card details. Please try again.');
+        }
+    }
+    $(document).off('input.smcPayment', '#smcPaymentCard').on('input.smcPayment', '#smcPaymentCard', function () {
+        clearTimeout(smcPaymentState.timer); ++smcPaymentState.sequence;
+        smcPaymentState.card = ''; smcPaymentState.balance = null; renderSmcPayment();
+        $('#smcPaymentMessage').text('');
+        smcPaymentState.timer = setTimeout(lookupSmcPaymentCard, 400);
+    });
+    $(document).off('keydown.smcPayment', '#smcPaymentCard').on('keydown.smcPayment', '#smcPaymentCard', function (event) {
+        if (event.key === 'Enter') { event.preventDefault(); clearTimeout(smcPaymentState.timer); lookupSmcPaymentCard(); }
+    });
+    $(document).off('input.smcPayment', '#amountPaymentBilling').on('input.smcPayment', '#amountPaymentBilling', function () {
+        const parts = this.value.replace(/[^0-9,]/g, '').split(',');
+        this.value = (parts[0] ? formatVND(parts[0]) : '') + (parts.length > 1 ? ',' + parts[1].slice(0, 2) : '');
+        renderSmcPayment();
+    });
     function resetPaymentBillingSubmitState() {
         paymentBillingSubmitInFlight = false;
-        $("#btnPaymentBillingPost").prop("disabled", false);
+        $('#btnPaymentBillingPost, #btnPaymentBillingClose, #smcPaymentCard, #amountPaymentBilling').prop('disabled', false);
     }
-
-    // Chế độ Settlement (WinForms: frmCshPayment(true, folioID)): thanh toán đúng số dư của một folio
-    var paymentBillingSettlement = null; // { folio, paid, resolve }
-
     function setPaymentBillingSettlementMode(folio) {
         const label = folio ? (folio.folioNo < 0 ? 'M' + (-folio.folioNo) : folio.folioNo) : '';
         $('#transactionModalLabel').text(folio ? 'Payment [Folio ' + label + ' - ' + folio.accountName + ']' : 'Payment');
         $('#amountPaymentBilling').prop('readonly', !!folio).toggleClass('bg-light', !!folio);
     }
-
-    /** Trả về Promise<boolean>: true nếu đã thanh toán, false nếu người dùng đóng popup. */
     function openModalPaymentSettlement(folio) {
         return new Promise(function (resolve) {
             paymentBillingSettlement = { folio: folio, paid: false, resolve: resolve };
-            getPaymentFO();
-            clearPaymentBilling();
-            resetPaymentBillingSubmitState();
-            setPaymentBillingSettlementMode(folio);
-            $('#amountPaymentBilling').val(Number(folio.balanceVND).toLocaleString('vi-VN'));
-            preparePaymentBillingDates();
+            clearPaymentBilling(); resetPaymentBillingSubmitState(); setPaymentBillingSettlementMode(folio);
+            $('#amountPaymentBilling').val(formatVND(folio.balanceVND)); renderSmcPayment();
             $('#modalPaymentBilling').modal('show');
         });
     }
-
-    // Màn Billing được nạp sau khi trang đã khởi tạo ô ngày, nên phải khởi tạo ở đây;
-    // Exp Date / Trans. Date mặc định là ngày nghiệp vụ như WinForms
-    function preparePaymentBillingDates() {
-        window.initDateInputs('#modalPaymentBilling');
-        if (window.dateTimeSystem) {
-            UI.setHiddenDate('expDatePaymentBilling', window.dateTimeSystem);
-            UI.setHiddenDate('transDatePaymentBilling', window.dateTimeSystem);
-        }
+    function openModalPaymentBilling() {
+        paymentBillingSettlement = null;
+        clearPaymentBilling(); resetPaymentBillingSubmitState(); setPaymentBillingSettlementMode(null);
+        localStorage.setItem('currentFromID', 'modalPaymentBilling');
+        const cashierLogin = ensureCashierShift();
+        $('#amountPaymentBilling').val(formatVND(totalAmountBilling)); renderSmcPayment();
+        if (cashierLogin !== 'NotYet') $('#modalPaymentBilling').modal('show');
     }
-
-    function openModalPaymentBilling(){
-         preparePaymentBillingDates();
-         paymentBillingSettlement = null;
-         setPaymentBillingSettlementMode(null);
-         localStorage.setItem("currentFromID", "modalPaymentBilling");
-         const crashierLogin = ensureCashierShift();
-         getPaymentFO();
-         clearPaymentBilling();
-        resetPaymentBillingSubmitState();
-        $('#amountPaymentBilling').val(totalAmountBilling.toLocaleString('vi-VN'));
-        if (crashierLogin == "NotYet") {
-            return;
-        } else {
-        
-            $('#modalPaymentBilling').modal('show');
-        }
+    function closeModalPaymentBilling() { $('#modalPaymentBilling').modal('hide'); }
+    function clearPaymentBilling() {
+        stopSmcReader(); clearTimeout(smcPaymentState.timer); ++smcPaymentState.sequence;
+        smcReaderState.hadConnection = false; smcReaderState.lastDrop = 0;
+        smcPaymentState.requestId = newSmcRequestId(); smcPaymentState.card = ''; smcPaymentState.balance = null;
+        $('#smcPaymentCard').val(''); $('#smcPaymentMessage').text(''); renderSmcPayment();
     }
-    
-    function closeModalPaymentBilling(){
-        $('#modalPaymentBilling').modal('hide');
-
-    }
-    function clearPaymentBilling(){
-        $('#supplementPaymentBilling').val('');
-        $('#referencePaymentBilling').val('');
-        $('#creditCardNoPaymentBilling').val('');
-
-    }
-
     function PostingPayment() {
-        if (paymentBillingSubmitInFlight) {
-            return;
-        }
-
-        const transIdSel = $('#paymentCodePaymentBilling').val();
-        if (!transIdSel || transIdSel === '0') {
-            showToast('Warning', 'Please select payment code.', false);
-            return;
-        }
-
-        const amtStr = $('#amountPaymentBilling').val();
-        const amountNum = parseFloat(String(amtStr || '').replace(/\./g, '').replace(/,/g, ''));
+        if (paymentBillingSubmitInFlight) return;
+        const amount = paymentAmountValue();
         const settlement = paymentBillingSettlement;
-        // Settlement: số tiền do server lấy từ số dư folio (có thể âm khi phải hoàn lại)
-        if (!settlement && (isNaN(amountNum) || amountNum <= 0)) {
-            showToast('Warning', 'Please enter a valid amount.', false);
-            return;
+        if (!Number.isFinite(amount) || amount <= 0) { showToast('Warning', 'Please enter a valid payment amount.', false); return; }
+        if (!smcPaymentState.card || smcPaymentState.card !== $('#smcPaymentCard').val().trim() || smcPaymentState.balance === null) {
+            showToast('Warning', 'Scan or enter a card number and wait for the card details.', false); return;
         }
-
+        if (amount > smcPaymentState.balance) { showToast('Error', 'Insufficient card balance. Payment cannot be completed.', false); return; }
         paymentBillingSubmitInFlight = true;
-        $("#btnPaymentBillingPost").prop("disabled", true);
-
-        let userName;
-        let userID;
-        try {
-            userName = JSON.parse(localStorage.getItem("Loginname"));
-            userID = JSON.parse(localStorage.getItem("userID"));
-        } catch (e) {
-            resetPaymentBillingSubmitState();
-            showToast('Warning', 'Session invalid. Please sign in again.', false);
-            return;
-        }
-
-        const shiftID = localStorage.getItem("shiftID");
-        const shiftName = localStorage.getItem("shiftName");
-        var formData = new FormData();
+        $('#btnPaymentBillingPost, #btnPaymentBillingClose, #smcPaymentCard, #amountPaymentBilling').prop('disabled', true);
+        const formData = new FormData();
         formData.append('rsvID', settlement ? settlement.folio.reservationId : idReservation);
-        formData.append('transID', transIdSel);
-        formData.append('amount', settlement ? 0 : amountNum);
-        if (settlement) formData.append('settleFolio', '1');
-        formData.append('supplement', $('#supplementPaymentBilling').val());
-        formData.append('creditCardNo', $('#referencePaymentBilling').val());
-        formData.append('transDate', $('#transDatePaymentBilling').val());
-        formData.append('reference', $('#creditCardNoPaymentBilling').val());
-        formData.append('userName', userName);
-        formData.append('userID', userID);
         formData.append('folioNoID', settlement ? settlement.folio.id : folioNoID);
-        formData.append('shiftID', shiftID || '');
-        formData.append('shiftName', shiftName || '');
-
+        formData.append('transID', '-1');
+        formData.append('paymentMethod', 'SMC');
+        formData.append('smcCardNo', smcPaymentState.card);
+        formData.append('paymentRequestId', smcPaymentState.requestId);
+        formData.append('amount', settlement ? 0 : amount);
+        if (settlement) formData.append('settleFolio', '1');
+        formData.append('shiftID', localStorage.getItem('shiftID') || '');
+        formData.append('shiftName', localStorage.getItem('shiftName') || '');
         $.ajax({
-            url: '/Billing/PostPayment',
-            type: 'POST',
-            processData: false,
-            contentType: false,
-            data: formData,
+            url: '/Billing/PostPayment', type: 'POST', processData: false, contentType: false, data: formData,
             success: function (data) {
                 if (data.code == 0 && settlement) {
-                    settlement.paid = true;
-                    closeModalPaymentBilling();
-                    showToast('Success', data.msg, true);
+                    settlement.paid = true; closeModalPaymentBilling(); showToast('Success', data.msg, true);
                 } else if (data.code == 0) {
-                    clearPaymentBilling();
-                    closeModalPaymentBilling();
-                    searchFolioDetail(0);
-                    showToast('Success', data.msg, true);
-                   GetBalanceVND(idReservation);
-                } else {
-                    showToast('Error', data.msg, false);
-                }
+                    clearPaymentBilling(); closeModalPaymentBilling(); searchFolioDetail(0);
+                    showToast('Success', data.msg, true); GetBalanceVND(idReservation);
+                } else showToast('Error', data.msg, false);
             },
-            error: function (xhr, statusText, err) { },
-            complete: function () {
-                resetPaymentBillingSubmitState();
-            }
+            error: function () { showToast('Error', 'No payment result received. Click Post again in this window to retry the same request.', false); },
+            complete: resetPaymentBillingSubmitState
         });
     }
-
-    $(document).on("hidden.bs.modal", "#modalPaymentBilling", function () {
+    $(document).off('shown.bs.modal.smcPayment', '#modalPaymentBilling').on('shown.bs.modal.smcPayment', '#modalPaymentBilling', function () {
+        $('#smcPaymentCard').trigger('focus'); renderSmcPayment(); startSmcReader();
+    });
+    $(document).off('hidden.bs.modal.smcPayment', '#modalPaymentBilling').on('hidden.bs.modal.smcPayment', '#modalPaymentBilling', function () {
+        stopSmcReader(); clearTimeout(smcPaymentState.timer); ++smcPaymentState.sequence;
         resetPaymentBillingSubmitState();
         const settlement = paymentBillingSettlement;
         if (settlement) {
-            paymentBillingSettlement = null;
-            setPaymentBillingSettlementMode(null);
-            settlement.resolve(settlement.paid);
+            paymentBillingSettlement = null; setPaymentBillingSettlementMode(null); settlement.resolve(settlement.paid);
         }
     });
-
-
 </script>
