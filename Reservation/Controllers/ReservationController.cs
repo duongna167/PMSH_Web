@@ -8736,52 +8736,75 @@ namespace Reservation.Controllers
                     return Json(new { code = 1, msg = " Room " + roomNew[0].RoomNo + " is " + inHouse + " Conf.No " + dtBusy.Rows[0]["ConfirmationNo"] + ". Please choose another room or use Share." });
                 }
                 #endregion
-                RoomMoveModel roomMoveModel = new RoomMoveModel();
-                roomMoveModel.ReservationID = rsv.ID;
-                roomMoveModel.FromRoomID = roomCurrent.ID;
-                roomMoveModel.FromStatus = roomCurrent.HKStatusID;
-                roomMoveModel.ToRoomID = roomNew[0].ID;
-                roomMoveModel.ToStatus = roomNew[0].HKStatusID;
-                roomMoveModel.MoveDate = DateTime.Parse(Request.Form["moveDate"].ToString());
-                roomMoveModel.Reason = reason.Description;
-                roomMoveModel.CreateDate = roomMoveModel.UpdateDate = DateTime.Now;
-                roomMoveModel.UserInsertID = roomMoveModel.UserUpdateID = int.Parse(Request.Form["userID"].ToString());
-                RoomMoveBO.Instance.Insert(roomMoveModel);
+                if (rsv.Status != 1 && rsv.Status != 6)
+                    return Json(new { code = 1, msg = "Please select a checked-in reservation." });
 
-
-                string roomOldNo = roomCurrent.RoomNo;
-                string roomNewNo = roomNew[0].RoomNo;
-                rsv.RoomId = roomNew[0].ID;
-                rsv.RoomNo = roomNewNo;
-                ReservationBO.Instance.Update(rsv);
-                pt.CommitTransaction();
-
-                try
+                // Limit legacy share groups to guests in the same confirmation and current room.
+                var group = new List<ReservationModel> { rsv };
+                if (rsv.ShareRoom > 0)
                 {
-                    ReservationUtil.IF_RR(rsv.ID, roomNewNo, roomOldNo, rsv.ProfileIndividualId, rsv.MainGuest);
+                    var members = pt.FindByExpression("Reservation", new Expression("ShareRoom", rsv.ShareRoom, "="));
+                    foreach (ReservationModel member in members)
+                    {
+                        if (member.ID != rsv.ID && member.ConfirmationNo == rsv.ConfirmationNo
+                            && member.RoomId == roomCurrent.ID
+                            && (member.Status == 0 || member.Status == 5 || member.Status == 1 || member.Status == 6))
+                            group.Add(member);
+                    }
                 }
-                catch
+                int moveUserID = int.Parse(Request.Form["userID"].ToString());
+                DateTime movedAt = DateTime.Now;
+                foreach (var member in group)
                 {
-                }
-
-                #region Nhật ký chuyển phòng (Activity Log)
-                try
-                {
-                    ActivityLogBO.Instance.Insert(new ActivityLogModel
+                    pt.Insert(new RoomMoveModel
+                    {
+                        ReservationID = member.ID,
+                        FromRoomID = roomCurrent.ID,
+                        FromStatus = roomCurrent.HKStatusID,
+                        ToRoomID = roomNew[0].ID,
+                        ToStatus = roomNew[0].HKStatusID,
+                        MoveDate = moveFrom,
+                        Reason = reason.Description,
+                        CreateDate = movedAt,
+                        UpdateDate = movedAt,
+                        UserInsertID = moveUserID,
+                        UserUpdateID = moveUserID
+                    });
+                    member.RoomId = roomNew[0].ID;
+                    member.RoomNo = roomNew[0].RoomNo;
+                    member.UserUpdateId = moveUserID;
+                    member.UpdateDate = movedAt;
+                    pt.Update(member);
+                    pt.UpdateCommand("UPDATE ReservationRate SET RoomID = " + roomNew[0].ID
+                        + ", RoomNo = N'" + roomNew[0].RoomNo.Replace("'", "''")
+                        + "', UserUpdateID = " + moveUserID
+                        + ", UpdateDate = GETDATE() WHERE ReservationID = " + member.ID
+                        + " AND RateDate >= '" + moveFrom.ToString("yyyyMMdd") + "'");
+                    pt.Insert(new ActivityLogModel
                     {
                         TableName = "Reservation",
-                        ObjectID = rsv.ID,
-                        UserID = int.TryParse(Request.Form["userID"].ToString(), out var logUid) ? logUid : 0,
+                        ObjectID = member.ID,
+                        UserID = moveUserID,
                         UserName = Request.Form["userName"].ToString(),
-                        ChangeDate = DateTime.Now,
+                        ChangeDate = movedAt,
                         Change = "Room Move",
                         OldValue = roomCurrent.RoomNo,
                         NewValue = roomNew[0].RoomNo,
-                        Description = "Room Move: " + roomCurrent.RoomNo + " -> " + roomNew[0].RoomNo + "; Reason: " + reason.Description
+                        Description = "Room Move: " + roomCurrent.RoomNo + " -> " + roomNew[0].RoomNo
+                            + "; Reason: " + reason.Description
                     });
                 }
-                catch { }
-                #endregion
+                pt.CommitTransaction();
+                foreach (var member in group)
+                {
+                    try
+                    {
+                        ReservationUtil.IF_RR(member.ID, roomNew[0].RoomNo, roomCurrent.RoomNo,
+                            member.ProfileIndividualId, member.MainGuest);
+                    }
+                    catch { }
+                }
+
                 return Json(new { code = 0, msg = "Room Move was successfully" });
             }
             catch (Exception ex)
