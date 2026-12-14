@@ -655,7 +655,9 @@ namespace Billing.Controllers
         {
             try
             {
-                var result = FolioDetailBO.GetFolioDetailMasterEdit(invoiceNoPosting);
+                var result = FolioDetailBO.Instance.FindByAttribute("InvoiceNo", invoiceNoPosting).Cast<FolioDetailModel>()
+                    .FirstOrDefault(x => x.RowState == 1 && !x.Status);
+                if (result == null) return Json(new { code = 1, msg = "Could not find an active posting." });
                 return Json(result);
             }
             catch (Exception ex)
@@ -672,94 +674,98 @@ namespace Billing.Controllers
             {
                 pt.OpenConnection();
                 pt.BeginTransaction();
-                List<FolioDetailModel> trans = PropertyUtils.ConvertToList<FolioDetailModel>(FolioDetailBO.Instance.FindByAttribute("TransactionNo", Request.Form["transactionNo"].ToString()));
-                if (trans.Count < 1)
-                {
-                    pt.RollBack();
-                    return Json(new { code = 1, msg = "Could not find!" });
-                }
-                string transCode = "";
-                for (int i = 0; i < trans.Count; i++)
-                {
-                    if (trans[i].IsSplit == true && trans[i].RowState != trans[i].PostType)
-                    {
-                        transCode = trans[i].TransactionCode;
-                        break;
-                    }
-                }
-                List<GenerateTransactionModel> generateTransaction = PropertyUtils.ConvertToList<GenerateTransactionModel>(GenerateTransactionBO.Instance.FindByAttribute("TransactionCode", transCode));
-                decimal priceVat = 0;
-                decimal priceSvc = 0;
-                if (generateTransaction.Count > 0)
-                {
+                var trans = pt.FindByAttribute("FolioDetail", "TransactionNo",
+                    Request.Form["transactionNo"].ToString()).Cast<FolioDetailModel>().ToList();
+                var masters = trans.Where(x => x.RowState == 1 && !x.Status).ToList();
+                if (masters.Count != 1)
+                    throw new InvalidOperationException("Please select one active posting to edit.");
+                var master = masters[0];
+                var details = trans.Where(x => x.RowState == 2 && !x.Status
+                    && x.InvoiceNo == master.InvoiceNo && x.FolioID == master.FolioID).ToList();
 
-                    // Kiểm tra xem generate transaction có Tax không
-                    for (int i = 0; i < generateTransaction.Count; i++)
+                decimal amount = decimal.Parse(Request.Form["amount"].ToString(), CultureInfo.InvariantCulture);
+                int quantity = int.Parse(Request.Form["quantity"].ToString(), CultureInfo.InvariantCulture);
+                if (quantity <= 0 || amount < 0)
+                    throw new InvalidOperationException("Please enter a valid amount and quantity.");
+                DateTime transactionDate = DateTime.Parse(Request.Form["transactionDate"].ToString(),
+                    CultureInfo.InvariantCulture);
+                int.TryParse(Request.Form["userID"].ToString(), out int userID);
+
+                // A metadata-only edit must preserve the original monetary breakdown exactly.
+                if (amount != master.Amount)
+                {
+                    decimal exchangeRate = master.Amount != 0 ? master.AmountMaster / master.Amount
+                        : TextUtils.ExchangeCurrency(transactionDate, master.CurrencyID, master.CurrencyMaster, 1);
+                    if (details.Count > 0)
                     {
-                        if (string.Equals(generateTransaction[i].GroupCode, "Tax", StringComparison.OrdinalIgnoreCase) && string.Equals(generateTransaction[i].SubgroupCode, "Tax", StringComparison.OrdinalIgnoreCase))
+                        var configs = pt.FindByAttribute("GenerateTransaction", "TransactionCode",
+                            master.TransactionCode).Cast<GenerateTransactionModel>().ToList();
+                        if (configs.Count != details.Count)
+                            throw new InvalidOperationException("Posting breakdown differs from its generate configuration. Cannot recalculate safely.");
+                        var remaining = new List<FolioDetailModel>(details);
+                        var ordered = new List<FolioDetailModel>();
+                        foreach (var config in configs)
                         {
-                            priceVat = decimal.Parse(Request.Form["amount"].ToString()) * (generateTransaction[i].Percentage / 100) / (1 + (generateTransaction[i].Percentage / 100));
-                            break;
+                            var detail = remaining.FirstOrDefault(x => x.TransactionCode == config.TransactionCodeDetail);
+                            if (detail == null)
+                                throw new InvalidOperationException("Cannot match the posting detail to its generate configuration.");
+                            ordered.Add(detail);
+                            remaining.Remove(detail);
                         }
-                    }
-                    // Kiểm tra xem generate transaction có Svc không
-                    for (int i = 0; i < generateTransaction.Count; i++)
-                    {
-                        if (string.Equals(generateTransaction[i].GroupCode, "Tax", StringComparison.OrdinalIgnoreCase) && string.Equals(generateTransaction[i].SubgroupCode, "SVC", StringComparison.OrdinalIgnoreCase))
+
+                        // Use the same net-to-base and subtotal rules as initial Posting Save.
+                        decimal baseAmount = CasheringUtils.GetAmount(new ArrayList(configs), amount);
+                        decimal subtotal1 = 0, subtotal2 = 0, subtotal3 = 0, total = 0;
+                        for (int i = 0; i < configs.Count; i++)
                         {
-                            priceSvc = (decimal.Parse(Request.Form["amount"].ToString()) - priceVat) * (generateTransaction[i].Percentage / 100) / (1 + (generateTransaction[i].Percentage / 100));
-
-                            break;
+                            var config = configs[i];
+                            decimal basis = config.BaseAmount == 0 ? baseAmount
+                                : config.BaseAmount == 1 ? subtotal1
+                                : config.BaseAmount == 2 ? subtotal2 : subtotal3;
+                            decimal current = CasheringUtils.GetAmountFormat(config.Type == 1
+                                ? config.Amount : basis * config.Percentage / 100);
+                            if (config.Subtotal1)
+                            {
+                                subtotal1 += current;
+                                if (config.Subtotal2) subtotal2 = current;
+                                if (config.Subtotal3) subtotal3 = current;
+                            }
+                            var detail = ordered[i];
+                            detail.Amount = i == configs.Count - 1 ? amount - total : current;
+                            detail.AmountBeforeTax = detail.AmountGross = detail.Amount;
+                            detail.AmountMaster = detail.Amount * exchangeRate;
+                            detail.AmountMasterBeforeTax = detail.AmountMasterGross = detail.AmountMaster;
+                            total += detail.Amount;
                         }
+                        master.AmountBeforeTax = ordered[0].Amount;
+                        master.AmountMasterBeforeTax = ordered[0].AmountMaster;
                     }
-                }
-                foreach (var item in trans)
-                {
-                    FolioDetailModel folio = (FolioDetailModel)FolioDetailBO.Instance.FindByPrimaryKey(item.ID);
-
-                    folio.TransactionDate = DateTime.Parse(Request.Form["transactionDate"]);
-                    if (folio.IsSplit == true)
-                    {
-                        folio.Price = decimal.Parse(Request.Form["price"].ToString());
-                        folio.Quantity = int.Parse(Request.Form["quantity"].ToString());
-                        folio.Amount = folio.AmountMaster = folio.AmountGross = folio.AmountMasterGross = folio.Price * folio.Quantity;
-                        folio.AmountBeforeTax = folio.AmountMasterBeforeTax = folio.Amount - priceVat - priceSvc;
-                        if (folio.RowState == 1)
-                        {
-                            folio.Supplement = Request.Form["supplement"].ToString();
-
-                            folio.Reference = Request.Form["reference"].ToString();
-                        }
-                    }
-
                     else
                     {
-                        if (string.Equals(folio.SubgroupCode, "Tax", StringComparison.OrdinalIgnoreCase))
-                        {
-                            folio.Quantity = int.Parse(Request.Form["quantity"].ToString());
-
-                            folio.Price = priceVat / folio.Quantity;
-                            folio.Amount = folio.AmountMaster = folio.AmountGross = folio.AmountMasterGross = folio.AmountBeforeTax = folio.AmountMasterBeforeTax = priceVat;
-                        }
-                        else if (string.Equals(folio.SubgroupCode, "Svc", StringComparison.OrdinalIgnoreCase))
-                        {
-                            folio.Quantity = int.Parse(Request.Form["quantity"].ToString());
-
-                            folio.Price = priceSvc / folio.Quantity;
-                            folio.Amount = folio.AmountMaster = folio.AmountGross = folio.AmountMasterGross = folio.AmountBeforeTax = folio.AmountMasterBeforeTax = priceSvc;
-                        }
-                        else
-                        {
-                            decimal priceMain = decimal.Parse(Request.Form["amount"].ToString()) - priceVat - priceSvc;
-                            folio.Quantity = int.Parse(Request.Form["quantity"].ToString());
-
-                            folio.Price = priceMain / folio.Quantity;
-                            folio.Amount = folio.AmountMaster = folio.AmountGross = folio.AmountMasterGross = folio.AmountBeforeTax = folio.AmountMasterBeforeTax = priceMain;
-                        }
+                        master.AmountBeforeTax = amount;
+                        master.AmountMasterBeforeTax = amount * exchangeRate;
                     }
-                   
-                        FolioDetailBO.Instance.Update(folio);
+                    master.Amount = master.AmountGross = amount;
+                    master.AmountMaster = master.AmountMasterGross = amount * exchangeRate;
                 }
+
+                foreach (var detail in details)
+                {
+                    detail.Quantity = quantity;
+                    detail.Price = detail.Amount / quantity;
+                    detail.TransactionDate = transactionDate;
+                    detail.UserUpdateID = userID;
+                    detail.UpdateDate = DateTime.Now;
+                    pt.Update(detail);
+                }
+                master.Quantity = quantity;
+                master.Price = master.Amount / quantity;
+                master.TransactionDate = transactionDate;
+                master.Supplement = Request.Form["supplement"].ToString();
+                master.Reference = Request.Form["reference"].ToString();
+                master.UserUpdateID = userID;
+                master.UpdateDate = DateTime.Now;
+                pt.Update(master);
 
                 pt.CommitTransaction();
                 return Json(new { code = 0, msg = "Edit Posting was successfully" });
