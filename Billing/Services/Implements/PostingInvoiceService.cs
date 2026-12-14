@@ -528,27 +528,28 @@ namespace Billing.Services.Implements
             mFD_Group.Price = mFD_Group.Amount;
             pt.Update(mFD_Group);
 
-            CasheringUtils.UpdateBalance(_RsvID, FolioID, pt, ref _Message);
+            if (!CasheringUtils.UpdateBalance(_RsvID, FolioID, pt, ref _Message))
+                throw new InvalidOperationException(_Message);
 
-            // ActionPosting.InsertHistory(
-            //     pt,
-            //     _SysDate,
-            //     _BusinessDate,
-            //     mFD_Group.FolioID,
-            //     mFD_Group.FolioID,
-            //     mFD_Group.InvoiceNo,
-            //     ActionPosting.HistoryType.Gen_Post,
-            //     ActionPosting.GetActionText(
-            //         ActionPosting.HistoryType.Gen_Post,
-            //         mFD_Group.TransactionCode,
-            //         mFD_Group.Description),
-            //     userName,
-            //     mFD_Group.TransactionCode,
-            //     mFD_Group.Description,
-            //     mFD_Group.Amount,
-            //     mFD_Group.Supplement,
-            //     "", "", ""
-            // );
+            // Save one audit entry for the invoice master, in the posting transaction.
+            pt.Insert(new PostingHistoryModel
+            {
+                ActionType = 0,
+                ActionText = $"[POST_GEN] - {mFD_Group.TransactionCode} - {mFD_Group.Description}",
+                ActionDate = _SysDate,
+                TransactionDate = _BusinessDate,
+                ActionUser = mFD_Group.UserName,
+                Action_FolioID = mFD_Group.FolioID,
+                AfterAction_FolioID = mFD_Group.FolioID,
+                InvoiceNo = mFD_Group.InvoiceNo,
+                Amount = mFD_Group.AmountMaster,
+                Code = mFD_Group.TransactionCode,
+                Description = mFD_Group.Description,
+                Supplement = mFD_Group.Supplement ?? string.Empty,
+                ReasonCode = string.Empty, ReasonText = string.Empty, Terminal = string.Empty,
+                Machine = Environment.MachineName,
+                Property = "PMS"
+            });
 
             pt.CommitTransaction();
             pt.CloseConnection();

@@ -566,6 +566,7 @@ namespace NightAudit.Controllers
         {
             try
             {
+                _IsOK = true;
 
                 string DatabaseName = "";
                 string PathDatabaseName = "";
@@ -2452,10 +2453,11 @@ namespace NightAudit.Controllers
                                     #endregion
 
                                     #region 5.Posting to folio
-                                    PostingPackage(true, _SysDate, _BusDate, 0, "", _ConfirmNo, _ToRsvID, _RoomID, _RsvID, _OriginFolioID,
+                                    if (!PostingPackage(true, _SysDate, _BusDate, 0, "", _ConfirmNo, _ToRsvID, _RoomID, _RsvID, _OriginFolioID,
                                                             _ProfileID, _GuestName, _WindownNo, 0, _RC_P, _TransactionCode, _ArticleCode,
                                                             _Amount, _TaxInclude, _Quantity, _CurrencyID, MasterCurrencyID, _Reffrence, _Supplement,
-                                                            ref AmountMasterReturn, ref _err, _Desc, _RoomTypeID, _RoomType, userID, userName);
+                                                            ref AmountMasterReturn, ref _err, _Desc, _RoomTypeID, _RoomType, userID, userName))
+                                        throw new InvalidOperationException($"Room charge posting failed for reservation {_RsvID}: {_err}");
 
                                     IF_XO(_RoomNo, TextUtils.GetBusinessDateTime().ToString(), TextUtils.GetBusinessDateTime().ToString(), "0", _Amount[0].ToString(), MasterCurrencyID.ToString(), _Reffrence[0], _Supplement[0], _RsvID.ToString(), _ProfileID.ToString());
 
@@ -3362,10 +3364,11 @@ namespace NightAudit.Controllers
                                     #endregion
 
                                     #region 3.4.Posting to folio
-                                    PostingPackage(true, _SysDate, _BusDate, 0, "", _ConfirmNo, _ToRsvID, _RoomID, _RsvID, _OriginFolioID,
+                                    if (!PostingPackage(true, _SysDate, _BusDate, 0, "", _ConfirmNo, _ToRsvID, _RoomID, _RsvID, _OriginFolioID,
                                                             _ProfileID, _GuestName, _WindownNo, 0, _PckTransCode, _TransactionCode, _ArticleCode,
                                                             _Amount, _TaxInclude, _Quantity, _CurrencyID, MasterCurrencyID, _Reffrence, _Supplement,
-                                                            ref AmountMasterReturn, ref _err, _Desc, _RoomTypeID, _RoomType, userID, userName);
+                                                            ref AmountMasterReturn, ref _err, _Desc, _RoomTypeID, _RoomType, userID, userName))
+                                        throw new InvalidOperationException($"Package posting failed for reservation {_RsvID}: {_err}");
 
                                     IF_XO(_RoomNo, TextUtils.GetBusinessDateTime().ToString(), TextUtils.GetBusinessDateTime().ToString(), "0", _Amount.ToString(), MasterCurrencyID.ToString(), _Reffrence[0], _Supplement[0], _RsvID.ToString(), _ProfileID.ToString());
 
@@ -3502,10 +3505,11 @@ namespace NightAudit.Controllers
                                 #endregion
 
                                 #region 3.4.Posting to folio
-                                PostingPackage(true, _SysDate, _BusDate, 0, "", _ConfirmNo, _ToRsvID, _RoomID, _RsvID, _OriginFolioID,
+                                if (!PostingPackage(true, _SysDate, _BusDate, 0, "", _ConfirmNo, _ToRsvID, _RoomID, _RsvID, _OriginFolioID,
                                                         _ProfileID, _GuestName, _WindownNo, 0, _PckTransCode, _TransactionCode, _ArticleCode,
                                                         _Amount, _TaxInclude, _Quantity, _CurrencyID, "VND", _Reffrence, _Supplement,
-                                                        ref AmountMasterReturn, ref _err, _Desc, _RoomTypeID, _RoomType, userID, userName);
+                                                        ref AmountMasterReturn, ref _err, _Desc, _RoomTypeID, _RoomType, userID, userName))
+                                    throw new InvalidOperationException($"Package posting failed for reservation {_RsvID}: {_err}");
                                 #endregion
                             }
 
@@ -4583,8 +4587,9 @@ namespace NightAudit.Controllers
                 _BackupData_1(ref _IsOK);
                 if (!_IsOK)
                 {
+                    string error = _Error;
                     _EndNightAudit(ref _IsOK);
-                    return Json(new { code = 1, msg = "Loi preprocess 1" });
+                    return Json(new { code = 1, msg = "Preprocessing backup failed: " + error });
                 }
                 //Xóa dữ liệu chạy night trước nếu có
                 _DeleteFolioDetail(ref _IsOK);
@@ -4693,8 +4698,9 @@ namespace NightAudit.Controllers
                 _PostRoomCharge(ref _IsOK, ref _dtR, int.Parse(userID), userName);
                 if (!_IsOK)
                 {
+                    string error = _Error;
                     _EndNightAudit(ref _IsOK);
-                    return Json(new { code = 1, msg = "Loi posting room charge" });
+                    return Json(new { code = 1, msg = "Room charge posting failed: " + error });
                 }
                 #endregion
 
@@ -4715,8 +4721,9 @@ namespace NightAudit.Controllers
                 _PostPackage(ref _IsOK, _dtR, int.Parse(userID), userName);
                 if (!_IsOK)
                 {
+                    string error = _Error;
                     _EndNightAudit(ref _IsOK);
-                    return Json(new { code = 1, msg = "Loi posting package" });
+                    return Json(new { code = 1, msg = "Package posting failed: " + error });
                 }
 
 
@@ -4744,10 +4751,11 @@ namespace NightAudit.Controllers
                 bool _OK = true;
                 _PostCommission(ref _OK, dt, int.Parse(userID), userName);
 
-                if (!_IsOK)
+                if (!_OK)
                 {
+                    string error = _Error;
                     _EndNightAudit(ref _IsOK);
-                    return Json(new { code = 0, msg = "Loi posting hoa hong" });
+                    return Json(new { code = 1, msg = "Commission posting failed: " + error });
                 }
 
                 #endregion
@@ -5039,9 +5047,13 @@ namespace NightAudit.Controllers
 
                 // B12.2. Update lại trạng thái chạy Night Audit khi đã chạy xong
                 _EndNightAudit(ref _IsOK);
+                if (!_IsOK)
+                    return Json(new { code = 1, msg = "Night Audit completion failed: " + _Error });
 
                 // B12.3. Backup dữ liệu sau khi chạy NightAudit
                 _BackupData_1(ref _IsOK);
+                if (!_IsOK)
+                    return Json(new { code = 1, msg = "Final backup failed: " + _Error });
 
 
                 // B12.4. Save log

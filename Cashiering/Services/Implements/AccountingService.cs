@@ -66,6 +66,17 @@ namespace Cashiering.Services.Implements
                 };
 
                 DataTable myTable = DataTableHelper.getTableData("spARAccountReceivableSearch", param);
+                // Keep AccountTypeID for editing; display the same Type used by AR Opening Balance.
+                var types = PropertyUtils.ConvertToList<ARAccountTypeModel>(ARAccountTypeBO.Instance.FindAll())
+                    .ToDictionary(t => t.ID, t => !string.IsNullOrWhiteSpace(t.Type) ? t.Type : t.Description);
+                if (!myTable.Columns.Contains("AccountTypeName"))
+                    myTable.Columns.Add("AccountTypeName", typeof(string));
+                foreach (DataRow row in myTable.Rows)
+                {
+                    row["AccountTypeName"] = int.TryParse(row["AccountTypeID"]?.ToString(), out var typeId)
+                        && types.TryGetValue(typeId, out var name) && !string.IsNullOrWhiteSpace(name)
+                        ? name : "Unknown account type";
+                }
                 return myTable;
             }
             catch (SqlException ex)

@@ -305,6 +305,27 @@ namespace Billing.Controllers
                     }
                 }
 
+                // Keep the checkout audit in the same transaction as the folio close.
+                foreach (DataRow folioRow in folios.Rows)
+                {
+                    int folioId = Convert.ToInt32(folioRow["ID"]);
+                    pt.Insert(new PostingHistoryModel
+                    {
+                        ActionType = 3,
+                        ActionText = "[EARLY_CHECKOUT] - Early Departure",
+                        ActionDate = DateTime.Now,
+                        TransactionDate = busDateTime,
+                        ActionUser = userName,
+                        Action_FolioID = folioId,
+                        AfterAction_FolioID = folioId,
+                        Amount = 0,
+                        InvoiceNo = "", Code = "", Description = "Early Departure",
+                        Supplement = "", ReasonCode = "", ReasonText = "", Terminal = "",
+                        Machine = Environment.MachineName,
+                        Property = "PMS"
+                    });
+                }
+
                 foreach (DataRow row in leaving.Rows)
                 {
                     bool dueOut = Convert.ToDateTime(row["DepartureDate"]).Date == busDateTime.Date;

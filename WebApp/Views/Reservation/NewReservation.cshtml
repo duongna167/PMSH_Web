@@ -288,6 +288,7 @@
                         More
                         fields
                     </button>
+                    <button type="button" class="mui-button mui-button-new" onclick="scanReservationProfile(this)" id="btnScanReservation">Scan</button>
                     <button class="mui-button mui-button-new" onclick="resetForm()" id="btnClear">Clear</button>
                     <button class="mui-button mui-button-new" onclick="closeForm()">
                         Close
@@ -1000,6 +1001,89 @@
     }
 
     /** Booking đã Check Out: khóa mọi ô nhập / nút chọn (profile, agent, room, rate...) trên form và More Fields. */
+    async function scanReservationProfile(button) {
+        var root = button.closest('.modal-body');
+        if (!root || root.querySelector('.rsv-readonly') || button.disabled) return;
+        var fieldsRoot = root.querySelector('#partial-content');
+        var profileId = $(root).find('#txtID').val();
+        var modal = button.closest('.modal');
+        var cancelled = false;
+        var closeEvent = 'hide.bs.modal.reservationScan';
+        var onClose = function (event) {
+            if (event.target !== modal) return;
+            cancelled = true;
+            ProfileScanner.reset();
+        };
+        var buttons = $(root).find('#btnScanReservation, #btnSaveReservation, #btnOkReservation, #btnClear');
+        var previous = buttons.map(function () { return this.disabled; }).get();
+        buttons.prop('disabled', true);
+        $(button).text('Scanning...');
+        try {
+            if (!window.ProfileScanner) throw new Error('Scanner is not available. Please reload the page.');
+            $(modal).on(closeEvent, onClose);
+            var result = await ProfileScanner.scanDocument();
+            if (cancelled || !button.isConnected || root.querySelector('#partial-content') !== fieldsRoot
+                || $(root).find('#txtID').val() !== profileId) return;
+            var f = result.fields || {};
+            if (!f.fullName && !f.firstName && !f.idNumber && !f.passportNo)
+                throw new Error('No guest information was recognized. Please scan again.');
+            var first = (f.firstName || '').trim();
+            var last = (f.lastName || '').trim();
+            if ((!first || !last) && f.fullName) {
+                var full = f.fullName.trim();
+                var parts = full.split(',').map(function (part) { return part.trim(); });
+                if (parts.length >= 2) { last = parts[0]; first = parts[1]; }
+                else {
+                    var words = full.split(/\s+/);
+                    first = words.pop();
+                    last = words.join(' ');
+                }
+            }
+            if (first && last) {
+                $(root).find('#txtName').val(last + ', ' + first);
+                $(root).find('#txtFirstName').val(first);
+                checkReservationNameInput($(root).find('#txtName'), false);
+            }
+            if (f.documentType === 'idcard') {
+                $(root).find('#txtIdentityCard').val(f.idNumber || f.passportNo || '');
+            } else if (f.passportNo) {
+                $(root).find('#txtPassport').val(f.passportNo);
+            }
+            if (f.address) $(root).find('#txtAddress').val(f.address);
+            if (f.dateOfBirth) UI.setHiddenDate('txtDob', f.dateOfBirth);
+            if (f.nationality) {
+                var select = root.querySelector('#txtNationality');
+                var normalize = function (value) { return String(value || '').trim().toLowerCase(); };
+                var value = normalize(f.nationality);
+                var option = Array.from(select.options).find(function (o) {
+                    return normalize(o.value) === value || normalize(o.text) === value;
+                });
+                if (!option) {
+                    var countries = await $.getJSON('/Profile/GetAllNationality');
+                    var match = countries.find(function (item) {
+                        return [item.code, item.Code, item.name, item.Name].some(function (text) { return normalize(text) === value; });
+                    });
+                    if (match) option = Array.from(select.options).find(function (o) {
+                        return o.value === String(match.id || match.ID) || normalize(o.value) === normalize(match.code || match.Code);
+                    });
+                }
+                if (cancelled || !button.isConnected) return;
+                if (option) {
+                    if (select.tomselect) select.tomselect.setValue(option.value);
+                    else $(select).val(option.value).trigger('change');
+                }
+            }
+            showToast('Success', 'Scan completed. Please review the guest information before saving.', true);
+        } catch (error) {
+            if (!cancelled && button.isConnected)
+                showToast('Error', error.message || 'Cannot connect to the scanner. Please check WebFXScan Server.', false);
+        } finally {
+            $(modal).off(closeEvent, onClose);
+            buttons.each(function (i) { if (this.isConnected) this.disabled = previous[i]; });
+            $(button).text('Scan');
+        }
+    }
+
     function lockCheckedOutReservation() {
         $('#partial-content, #modalMoreFields').addClass('rsv-readonly');
         // Form chính: mọi ô nhập + nút chọn (mũi tên profile / agent / room / rate...)
@@ -1969,6 +2053,22 @@
         );
     }
 
+    function validateReservationPriceResult(result, fields) {
+        const valid = result && typeof result === 'object' && fields.every(field =>
+            typeof result[field] === 'number' && Number.isFinite(result[field]));
+        if (!valid) {
+            showToast('Error', typeof result === 'string' ? result :
+                (result?.message || 'Unable to calculate the reservation amount. Please try again.'), false);
+        }
+        return valid;
+    }
+
+    function reservationPriceError(xhr) {
+        const body = xhr?.responseJSON;
+        showToast('Error', (typeof body === 'string' ? body : body?.message) ||
+            'Unable to calculate the reservation amount. Please try again.', false);
+    }
+
     function calculateNet(fromDate, toDate, rateCodeID, roomTypeID, currencyID, packageID, day, value, transactionCode, discountPercent, discountAmount) {
         const requestData = {
             fromDate,
@@ -1992,6 +2092,7 @@
             headers: { "X-CSRF-TOKEN-HEADERNAME": jQuery("input[name='__RequestVerificationToken']").val() },
             data: requestData,
             success: function (result) {
+                if (!validateReservationPriceResult(result, ['priceAfter', 'priceDiscount', 'priceAfterDiscount'])) return;
                 console.log(result);
                 $('#txtNetAmount').val(formatReservationMoney(parseFloat(result.priceAfter || 0)));
                 $('#txtRateAfterDiscount').val(formatReservationMoney(parseFloat(result.priceDiscount || 0)));
@@ -2011,6 +2112,7 @@
                      $('#txtTotalNet').val(formatReservationMoney(totalNet));
             },
             error: function (xhr, status, error) {
+                reservationPriceError(xhr);
                 console.error('[calculateNet] ERROR', {
                     status,
                     error,
@@ -2042,6 +2144,7 @@
              headers: { "X-CSRF-TOKEN-HEADERNAME": jQuery("input[name='__RequestVerificationToken']").val() },
              data: requestData,
              success: function (result) {
+                 if (!validateReservationPriceResult(result, ['amount', 'amountNet'])) return;
                  console.log(result);
                  $('#txtRateAfterDiscount').val(
                     formatReservationMoney(parseFloat(result.amount || 0))
@@ -2057,6 +2160,7 @@
  
              },
              error: function (xhr, status, error) {
+                 reservationPriceError(xhr);
                  console.error('[calculateNet] ERROR', {
                      status,
                      error,
@@ -2089,6 +2193,7 @@
                 discountAmount: discountAmount
             },
             success: function (result) {
+                 if (!validateReservationPriceResult(result, ['priceAfter', 'priceDiscount', 'priceAfterDiscount'])) return;
                  $('#txtNetAmount').val(formatReservationMoney(parseFloat(result.priceAfter || 0)));
 
                 var valueRateAfter = parseFloat(result.priceDiscount);
@@ -2110,7 +2215,7 @@
 
             },
             error: function (xhr, statusText, err) {
-
+                reservationPriceError(xhr);
             }
         });
     }

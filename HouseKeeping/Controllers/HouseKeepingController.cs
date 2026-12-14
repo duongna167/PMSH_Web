@@ -1328,7 +1328,7 @@ namespace HouseKeeping.Controllers
 
                 if (inputId == "outOfService")
                 {
-                    DataTable dt = _iHouseKeepingService.StatusSummaryOutOfServiceDetail(datebunisess, roomtype, zone);
+                    DataTable dt = _iHouseKeepingService.HouseStatusRoomDetail(datebunisess, roomtype, zone, "oos");
                     result = dt.AsEnumerable().Select(d => new
                     {
                         RoomName = d["Room Name"]?.ToString() ?? "",
@@ -1338,7 +1338,7 @@ namespace HouseKeeping.Controllers
                 }
                 else if (inputId == "outOfOrder")
                 {
-                    DataTable dt = _iHouseKeepingService.StatusSummaryOutOfOrderDetail(datebunisess, roomtype, zone);
+                    DataTable dt = _iHouseKeepingService.HouseStatusRoomDetail(datebunisess, roomtype, zone, "ooo");
                     result = dt.AsEnumerable().Select(d => new
                     {
                         RoomName = d["Room Name"]?.ToString() ?? "",
@@ -1545,7 +1545,7 @@ namespace HouseKeeping.Controllers
                 }
                 else if (inputId == "outoforderVacant")
                 {
-                    DataTable dt = _iHouseKeepingService.StatusHKOutOfOrderVacantDetail(roomtype, zone);
+                    DataTable dt = _iHouseKeepingService.HouseStatusRoomDetail(datebunisess, roomtype, zone, "ooo");
                     result = dt.AsEnumerable().Select(d => new
                     {
                         RoomName = d["Room Name"]?.ToString() ?? "",
@@ -1555,7 +1555,7 @@ namespace HouseKeeping.Controllers
                 }
                 else if (inputId == "outofserviveVacant")
                 {
-                    DataTable dt = _iHouseKeepingService.StatusHKOutOfServiceVacantDetail(roomtype, zone);
+                    DataTable dt = _iHouseKeepingService.HouseStatusRoomDetail(datebunisess, roomtype, zone, "oos-vacant");
                     result = dt.AsEnumerable().Select(d => new
                     {
                         RoomName = d["Room Name"]?.ToString() ?? "",
@@ -1565,7 +1565,7 @@ namespace HouseKeeping.Controllers
                 }
                 else if (inputId == "outofserviveOccupied")
                 {
-                    DataTable dt = _iHouseKeepingService.StatusHKOutOfServiceOCCDetail(roomtype, zone);
+                    DataTable dt = _iHouseKeepingService.HouseStatusRoomDetail(datebunisess, roomtype, zone, "oos-occupied");
                     result = dt.AsEnumerable().Select(d => new
                     {
                         RoomName = d["Room Name"]?.ToString() ?? "",

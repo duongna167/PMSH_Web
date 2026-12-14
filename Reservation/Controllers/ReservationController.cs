@@ -7992,6 +7992,7 @@ namespace Reservation.Controllers
                             item.message = rsv.Status == 2 ? "Already checked out" : "Reservation status is not DUE OUT";
                             continue;
                         }
+                        List<FolioModel> folios = GetCheckoutFolios(rsv);
                         if (rsv.BalanceVND != 0m || rsv.BalanceUSD != 0m)
                         {
                             item.coStatus = "Not OK";
@@ -7999,7 +8000,6 @@ namespace Reservation.Controllers
                             continue;
                         }
 
-                        List<FolioModel> folios = PropertyUtils.ConvertToList<FolioModel>(FolioBO.Instance.FindByAttribute("ReservationID", int.Parse(item.id)));
                         var foliosOk = true;
                         if (folios.Count > 0)
                         {
@@ -8108,6 +8108,27 @@ namespace Reservation.Controllers
             }
         }
 
+        private static List<FolioModel> GetCheckoutFolios(ReservationModel reservation)
+        {
+            var folios = PropertyUtils.ConvertToList<FolioModel>(
+                FolioBO.Instance.FindByAttribute("ReservationID", reservation.ID));
+            // Cached balances can survive a transfer or a room-sharer copy. Validate
+            // the current ledger, including payments, before allowing checkout.
+            var balances = DataTableHelper.ExecuteQuery(
+                "SELECT ID, ISNULL(dbo.getBalanceOfFolio(ID,'VND'),0) AS VND, " +
+                "ISNULL(dbo.getBalanceOfFolio(ID,'USD'),0) AS USD FROM Folio WHERE ReservationID=@id",
+                new[] { new SqlParameter("@id", reservation.ID) });
+            foreach (DataRow row in balances.Rows)
+            {
+                var folio = folios.First(f => f.ID == Convert.ToInt32(row["ID"]));
+                folio.BalanceVND = Convert.ToDecimal(row["VND"]);
+                folio.BalanceUSD = Convert.ToDecimal(row["USD"]);
+            }
+            reservation.BalanceVND = folios.Sum(f => f.BalanceVND);
+            reservation.BalanceUSD = folios.Sum(f => f.BalanceUSD);
+            return folios;
+        }
+
         public ActionResult CheckOut(int userID, string userName, int reservationID)
         {
             ProcessTransactions pt = new ProcessTransactions();
@@ -8124,12 +8145,12 @@ namespace Reservation.Controllers
                 {
                     return Json(new { code = 1, msg = rsv.Status == 2 ? "This booking has already been checked out." : "Reservation status is not DUE OUT." });
                 }
+                List<FolioModel> folios = GetCheckoutFolios(rsv);
                 if (rsv.BalanceVND != 0m || rsv.BalanceUSD != 0m)
                 {
                     return Json(new { code = 1, msg = "Reservation has outstanding balance. Balance must be zero before check out." });
                 }
 
-                List<FolioModel> folios = PropertyUtils.ConvertToList<FolioModel>(FolioBO.Instance.FindByAttribute("ReservationID", rsv.ID));
                 if (folios.Count > 0)
                 {
                     for (int i = 0; i < folios.Count; i++)
@@ -8736,52 +8757,75 @@ namespace Reservation.Controllers
                     return Json(new { code = 1, msg = " Room " + roomNew[0].RoomNo + " is " + inHouse + " Conf.No " + dtBusy.Rows[0]["ConfirmationNo"] + ". Please choose another room or use Share." });
                 }
                 #endregion
-                RoomMoveModel roomMoveModel = new RoomMoveModel();
-                roomMoveModel.ReservationID = rsv.ID;
-                roomMoveModel.FromRoomID = roomCurrent.ID;
-                roomMoveModel.FromStatus = roomCurrent.HKStatusID;
-                roomMoveModel.ToRoomID = roomNew[0].ID;
-                roomMoveModel.ToStatus = roomNew[0].HKStatusID;
-                roomMoveModel.MoveDate = DateTime.Parse(Request.Form["moveDate"].ToString());
-                roomMoveModel.Reason = reason.Description;
-                roomMoveModel.CreateDate = roomMoveModel.UpdateDate = DateTime.Now;
-                roomMoveModel.UserInsertID = roomMoveModel.UserUpdateID = int.Parse(Request.Form["userID"].ToString());
-                RoomMoveBO.Instance.Insert(roomMoveModel);
+                if (rsv.Status != 1 && rsv.Status != 6)
+                    return Json(new { code = 1, msg = "Please select a checked-in reservation." });
 
-
-                string roomOldNo = roomCurrent.RoomNo;
-                string roomNewNo = roomNew[0].RoomNo;
-                rsv.RoomId = roomNew[0].ID;
-                rsv.RoomNo = roomNewNo;
-                ReservationBO.Instance.Update(rsv);
-                pt.CommitTransaction();
-
-                try
+                // Limit legacy share groups to guests in the same confirmation and current room.
+                var group = new List<ReservationModel> { rsv };
+                if (rsv.ShareRoom > 0)
                 {
-                    ReservationUtil.IF_RR(rsv.ID, roomNewNo, roomOldNo, rsv.ProfileIndividualId, rsv.MainGuest);
+                    var members = pt.FindByExpression("Reservation", new Expression("ShareRoom", rsv.ShareRoom, "="));
+                    foreach (ReservationModel member in members)
+                    {
+                        if (member.ID != rsv.ID && member.ConfirmationNo == rsv.ConfirmationNo
+                            && member.RoomId == roomCurrent.ID
+                            && (member.Status == 0 || member.Status == 5 || member.Status == 1 || member.Status == 6))
+                            group.Add(member);
+                    }
                 }
-                catch
+                int moveUserID = int.Parse(Request.Form["userID"].ToString());
+                DateTime movedAt = DateTime.Now;
+                foreach (var member in group)
                 {
-                }
-
-                #region Nhật ký chuyển phòng (Activity Log)
-                try
-                {
-                    ActivityLogBO.Instance.Insert(new ActivityLogModel
+                    pt.Insert(new RoomMoveModel
+                    {
+                        ReservationID = member.ID,
+                        FromRoomID = roomCurrent.ID,
+                        FromStatus = roomCurrent.HKStatusID,
+                        ToRoomID = roomNew[0].ID,
+                        ToStatus = roomNew[0].HKStatusID,
+                        MoveDate = moveFrom,
+                        Reason = reason.Description,
+                        CreateDate = movedAt,
+                        UpdateDate = movedAt,
+                        UserInsertID = moveUserID,
+                        UserUpdateID = moveUserID
+                    });
+                    member.RoomId = roomNew[0].ID;
+                    member.RoomNo = roomNew[0].RoomNo;
+                    member.UserUpdateId = moveUserID;
+                    member.UpdateDate = movedAt;
+                    pt.Update(member);
+                    pt.UpdateCommand("UPDATE ReservationRate SET RoomID = " + roomNew[0].ID
+                        + ", RoomNo = N'" + roomNew[0].RoomNo.Replace("'", "''")
+                        + "', UserUpdateID = " + moveUserID
+                        + ", UpdateDate = GETDATE() WHERE ReservationID = " + member.ID
+                        + " AND RateDate >= '" + moveFrom.ToString("yyyyMMdd") + "'");
+                    pt.Insert(new ActivityLogModel
                     {
                         TableName = "Reservation",
-                        ObjectID = rsv.ID,
-                        UserID = int.TryParse(Request.Form["userID"].ToString(), out var logUid) ? logUid : 0,
+                        ObjectID = member.ID,
+                        UserID = moveUserID,
                         UserName = Request.Form["userName"].ToString(),
-                        ChangeDate = DateTime.Now,
+                        ChangeDate = movedAt,
                         Change = "Room Move",
                         OldValue = roomCurrent.RoomNo,
                         NewValue = roomNew[0].RoomNo,
-                        Description = "Room Move: " + roomCurrent.RoomNo + " -> " + roomNew[0].RoomNo + "; Reason: " + reason.Description
+                        Description = "Room Move: " + roomCurrent.RoomNo + " -> " + roomNew[0].RoomNo
+                            + "; Reason: " + reason.Description
                     });
                 }
-                catch { }
-                #endregion
+                pt.CommitTransaction();
+                foreach (var member in group)
+                {
+                    try
+                    {
+                        ReservationUtil.IF_RR(member.ID, roomNew[0].RoomNo, roomCurrent.RoomNo,
+                            member.ProfileIndividualId, member.MainGuest);
+                    }
+                    catch { }
+                }
+
                 return Json(new { code = 0, msg = "Room Move was successfully" });
             }
             catch (Exception ex)

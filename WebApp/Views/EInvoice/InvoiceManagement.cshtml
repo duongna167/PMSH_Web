@@ -193,7 +193,6 @@
         const notify = (msg, type, ms) => DevExpress.ui.notify(msg, type || "info", ms || 2500);
         const esc = s => $("<div>").text(s == null ? "" : String(s)).html();
         const fmtNum = v => v == null || v === "" ? "" : Number(v).toLocaleString("en-US");
-        const ymd = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
 
         function errMsg(xhr, fallback) {
             return xhr && xhr.responseJSON && (xhr.responseJSON.message || xhr.responseJSON.msg) || fallback;
@@ -440,6 +439,18 @@
             }).dxDataGrid("instance");
         }
 
+        async function initializeInvoiceDates() {
+            await window.businessDateReady;
+            const businessDate = String(window.dateTimeSystem || "").split("T")[0];
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(businessDate)) {
+                notify("Unable to load Business Date. Please select invoice dates.", "error");
+                return;
+            }
+            ["fromDate", "toDate"].forEach(name => {
+                if (!readDate(name)) UI.setHiddenDate(name, businessDate);
+            });
+        }
+
         function clearLogDates() {
             $("#logFromDate, #logToDate").val("");
             $('[data-name="logFromDate"] .date-ui, [data-name="logToDate"] .date-ui').val("");
@@ -448,11 +459,9 @@
         // ---------------------------------------------------------------------------------------
         //  Khởi tạo trang
         // ---------------------------------------------------------------------------------------
-        $(function () {
+        $(async function () {
             window.initDateInputs(document);
-            const today = new Date();
-            UI.setHiddenDate("fromDate", ymd(today));
-            UI.setHiddenDate("toDate", ymd(today));
+            await initializeInvoiceDates();
 
             initGrid([]);
             loadProperties();

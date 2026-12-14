@@ -534,6 +534,9 @@ namespace Profile.Controllers
         [HttpGet]
         public async Task<IActionResult> GetAllProfileTest(string code, string account, string firstName, string keyWord, string city, string type, bool showSaleInCharge, int skip = 0, int take = 15)
         {
+            if (skip < 0 || take < 1 || take > 100)
+                return BadRequest(new { message = "Invalid profile page size or offset." });
+
             try
             {
                 (DataTable myData, int totalCount) = ProfileBO.GetAllProfileTest(code, account, firstName, keyWord, city, type, showSaleInCharge, skip, take);
@@ -578,7 +581,7 @@ namespace Profile.Controllers
             }
             catch (Exception ex)
             {
-                return Json(ex.Message);
+                return StatusCode(500, new { message = ex.Message });
             }
         }
 

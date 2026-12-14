@@ -1,6 +1,6 @@
 ﻿<style>
     #agingLevelsModal .modal-body {
-        padding: 0 12px 0 12px !important;
+        padding: 4px 12px 16px !important;
     }
 </style>
 
@@ -8,7 +8,7 @@
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title w-100 text-center" id="agingLevelsModalLabel">AR Aging Levels</h5>
+                <h5 class="modal-title" id="agingLevelsModalLabel">AR Aging Levels</h5>
             </div>
             <div class="modal-body">
                 <div class="mt-1 mb-2 search-filter">
@@ -18,12 +18,11 @@
                 <form id="agingForm" class="mui-card">
                     <div class="container-fluid">
                         @{
-                            var levels = new[] { "Up to", "31-", "61-", "91-", "121-" };
                             for (int i = 0; i < 5; i++)
                             {
                                 <div class="row align-items-center mb-2">
                                     <div class="col-4 text-end">
-                                        <label class="form-label mb-0" id="agingStartLabel@(i + 1)" for="level@(i + 1)">@levels[i] :</label>
+                                        <label class="form-label mb-0" id="agingStartLabel@(i + 1)" for="level@(i + 1)">@(i == 0 ? "Up to —" : "—")</label>
                                     </div>
                                     <div class="col-5">
                                         <input type="number" id="level@(i + 1)" name="level@(i + 1)"
@@ -102,29 +101,45 @@
             success: function (result) {
                 $("#loadingSpinner").hide();
                 if (result.success) {
+                    showToast('Success', agingServerMessage(result, 'Đã lưu mốc tuổi nợ.'), true);
                     setTimeout(function () { location.reload(); }, 1500);
                 } else {
-                    showToast('Warning', result.message || 'Unable to save aging levels.', false);
+                    showToast('Warning', agingServerMessage(result, 'Không thể lưu mốc tuổi nợ.'), false);
                 }
             },
             error: function (xhr) {
                 $("#loadingSpinner").hide();
                 const response = xhr.responseJSON || {};
-                (response.errors || []).forEach(error => {
+                (Array.isArray(response.errors) ? response.errors : []).forEach(error => {
                     const input = form.elements.namedItem(error.field || error.Field);
                     if (input && input.setCustomValidity) input.setCustomValidity(error.message || error.Message);
                 });
                 form.reportValidity();
-                showToast('Error', response.message || 'Unable to save aging levels. Please try again.', false);
+                showToast('Error', agingServerMessage(xhr, 'Không thể lưu mốc tuổi nợ. Vui lòng thử lại.'), false);
             }
         });
     });
 
+    function agingServerMessage(response, fallback) {
+        let payload = response && response.responseJSON;
+        if (!payload && response && typeof response.responseText === "string") {
+            try { payload = JSON.parse(response.responseText); } catch (_) { }
+        }
+        payload = payload || response;
+        const message = payload && (payload.message || payload.Message);
+        return typeof message === "string" && message.trim() ? message : fallback;
+    }
+
     function updateAgingLabels() {
         const form = document.getElementById("agingForm");
         for (let i = 1; i <= 5; i++) {
+            const current = Number(form.elements.namedItem(`level${i}`).value);
             const previous = i > 1 ? Number(form.elements.namedItem(`level${i - 1}`).value) : 0;
-            const text = i === 1 ? "Up to :" : Number.isInteger(previous) && previous > 0 && previous < 2147483647 ? `${previous + 1}- :` : "From :";
+            const validCurrent = Number.isInteger(current) && current > 0 && current <= 2147483647;
+            const validRange = validCurrent && Number.isInteger(previous) && previous > 0 && previous < current;
+            const text = i === 1
+                ? (validCurrent ? `Up to ${current}` : "Up to —")
+                : (validRange ? `${previous + 1} - ${current}` : "—");
             document.getElementById(`agingStartLabel${i}`).textContent = text;
         }
     }
@@ -134,6 +149,7 @@
         // Hiển thị hiệu ứng loading (nếu có class placeholder)
         $('#agingForm .aging-input').prop('disabled', true).addClass('opacity-50');
 
+        let loaded = false;
         try {
             const response = await $.ajax({
                 url: '/Accounting/GetARAgingLevelsData',
@@ -141,6 +157,7 @@
                 cache: false
             });
 
+            if (!response || !response.success || !Array.isArray(response.data)) throw response || {};
             if (response.success && response.data) {
                 // Duyệt và điền dữ liệu
                 $("#agingForm .aging-input").val("");
@@ -149,15 +166,16 @@
                     if (/^[1-5]$/.test(level)) $("#agingForm #level" + level).val(item.agingValue);
                 });
                 updateAgingLabels();
+                loaded = true;
             }
         } catch (error) {
             console.error("Lỗi nạp dữ liệu Aging Levels:", error);
             if (typeof showToast === "function") {
-                showToast('Error', 'Could not load aging levels data.', false);
+                showToast('Error', agingServerMessage(error, 'Không thể tải cấu hình mốc tuổi nợ. Vui lòng thử lại.'), false);
             }
         } finally {
-            // Gỡ bỏ hiệu ứng loading dù thành công hay thất bại
-            $('#agingForm .aging-input').prop('disabled', false).removeClass('opacity-50');
+            // Enable editing only after the current configuration has loaded.
+            $('#agingForm .aging-input').prop('disabled', !loaded).toggleClass('opacity-50', !loaded);
         }
     }
 </script>

@@ -28,6 +28,7 @@ namespace NightAudit.Services.Implements
 
         public ExportRevenueResult Search(DateTime date, bool summary)
         {
+            if (!summary) return SearchLegacyDetail(date.Date);
             var result = new ExportRevenueResult();
             date = date.Date;
 
@@ -67,7 +68,7 @@ namespace NightAudit.Services.Implements
                 debitTotal = Dec(sum.Rows[0], "AmountUSD") * exchange + Dec(sum.Rows[0], "AmountVND");
 
             // 4) Các transaction cần export (Summary / Detail)
-            DataTable group = DataTableHelper.getTableData(summary ? "spExportQuerySum_New" : "spExportQueryDetail_New",
+            DataTable group = DataTableHelper.getTableData("spExportQuerySum_New",
                 new[] { new SqlParameter("@dtpFromDate", date) });
 
             string prefix = date.ToString("dd/MM/yyyy").Substring(0, 5);
@@ -161,6 +162,80 @@ namespace NightAudit.Services.Implements
 
             // Sắp xếp như lưới desktop: NhomDK tăng dần, DebitUSD giảm dần (OrderBy ổn định giữ thứ tự gốc khi bằng nhau)
             result.Rows = rows.OrderBy(r => r.NhomDK).ThenByDescending(r => r.DebitUSD).ToList();
+            return result;
+        }
+
+        private static ExportRevenueResult SearchLegacyDetail(DateTime date)
+        {
+            var result = new ExportRevenueResult();
+            var data = DataTableHelper.getTableData("spExportQueryDetail_New",
+                new[] { new SqlParameter("@dtpFromDate", date) });
+            foreach (var column in new[] { "Code", "GroupType", "CreditVND", "DebitVND", "CreditUSD", "DebitUSD" })
+                if (!data.Columns.Contains(column))
+                    throw new InvalidOperationException("Detail accounting procedure is missing result column: " + column);
+            if (data.Rows.Count == 0) return result;
+            if (data.Columns.Contains("UnsupportedCurrencyRows") && data.AsEnumerable().Any(row => Dec(row, "UnsupportedCurrencyRows") > 0))
+            {
+                result.Error = "Detail export supports VND and USD only. A selected transaction uses another currency.";
+                return result;
+            }
+
+            string ledgerAccount = ConfigValue("AccountCodeGuestLedger");
+            if (string.IsNullOrWhiteSpace(ledgerAccount))
+            {
+                result.Error = "AccountCodeGuestLedger is not configured.";
+                return result;
+            }
+            string ledgerCustomer = ConfigValue("CustomerCodeGuestLedger");
+            decimal exchange = TextUtils.ExchangeCurrency(date, "USD", "VND", 1);
+            if (exchange <= 0)
+            {
+                result.Error = "Exchange rate USD to VND is not defined for " + date.ToString("dd/MM/yyyy") + ".";
+                return result;
+            }
+            var mapping = new Dictionary<string, DataRow>(StringComparer.OrdinalIgnoreCase);
+            foreach (DataRow row in DataTableHelper.ExecuteQuery("SELECT * FROM InterfaceToAcc ORDER BY TransactionCode").Rows)
+                mapping.TryAdd(Str(row, "TransactionCode"), row);
+            var missing = data.AsEnumerable().Select(row => Str(row, "Code")).Distinct(StringComparer.OrdinalIgnoreCase)
+                .Where(code => !mapping.TryGetValue(code, out var map) || string.IsNullOrWhiteSpace(Str(map, "AccountCode"))).ToList();
+            if (missing.Count > 0)
+            {
+                result.Error = "This Transaction Code : " + string.Join("; ", missing) + "; not in Mapping";
+                return result;
+            }
+
+            string prefix = date.ToString("dd/MM") + " ";
+            foreach (DataRow source in data.Rows)
+            {
+                // The legacy Detail procedure uses Credit for revenue and Debit
+                // for payments. It must not pass through the inverted _New Summary
+                // conversion. Account each selected group against guest ledger,
+                // using that same rounded amount for the opposite side.
+                decimal debit = Math.Round(Dec(source, "DebitVND") + Dec(source, "DebitUSD") * exchange, 0);
+                decimal credit = Math.Round(Dec(source, "CreditVND") + Dec(source, "CreditUSD") * exchange, 0);
+                decimal normalizedDebit = Math.Max(debit, 0) + Math.Max(-credit, 0);
+                decimal normalizedCredit = Math.Max(credit, 0) + Math.Max(-debit, 0);
+                if (normalizedDebit == 0 && normalizedCredit == 0) continue;
+                var map = mapping[Str(source, "Code")];
+                int group = Convert.ToInt32(source["GroupType"]) == 1 ? 1 : 2;
+                var line = new ExportRevenueRow
+                {
+                    AccountCode = Str(map, "AccountCode"), CustomerCode = Str(map, "MaCN_ACC"),
+                    Description = prefix + Str(map, "Description"), NhomDK = group,
+                    DebitVND = normalizedDebit, CreditVND = normalizedCredit,
+                    DebitUSD = Math.Round(normalizedDebit / exchange, 2), CreditUSD = Math.Round(normalizedCredit / exchange, 2),
+                    MaBoPhan = Str(map, "MaBP_ACC"), MaDoanhThu = Str(map, "MaDT_ACC"), MaBPDC = Str(map, "MaBPDC")
+                };
+                result.Rows.Add(line);
+                result.Rows.Add(new ExportRevenueRow
+                {
+                    AccountCode = ledgerAccount, CustomerCode = ledgerCustomer,
+                    Description = prefix + "< Công nợ khách hàng >", NhomDK = group,
+                    DebitVND = line.CreditVND, CreditVND = line.DebitVND,
+                    DebitUSD = line.CreditUSD, CreditUSD = line.DebitUSD
+                });
+            }
+            result.Rows = result.Rows.OrderBy(row => row.NhomDK).ThenByDescending(row => row.DebitUSD).ToList();
             return result;
         }
 
