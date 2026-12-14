@@ -889,6 +889,18 @@ window.showAccessDenied = function () {
 window.PMSH_SERVER_CONNECTION_MSG =
     "Unable to connect server. Please check connection or server";
 
+window.logoutPms = function () {
+    $.ajax({
+        url: '/User/Logout', type: 'POST',
+        success: function () {
+            ['Loginname', 'userID', 'PermissionNames', 'PermissionDataCodes', 'shiftID', 'shiftName'].forEach(function (key) { localStorage.removeItem(key); });
+            localStorage.setItem('crashierLogin', 'NotYet');
+            window.location.href = '/User/Index';
+        },
+        error: function () { showToast('Error', 'Unable to log out. Please try again.', false); }
+    });
+};
+
 $(document).ajaxError(function (_event, jqxhr) {
     if (!jqxhr) return;
     if (jqxhr.status === 401) {

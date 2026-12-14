@@ -3,7 +3,6 @@
 // Mỗi trang đều có đủ phần đầu (tiêu đề, chú thích, thông tin, tiêu đề cột) và phần cuối (chú giải, ghi chú, chữ ký).
 // Mỗi Task Sheet bắt đầu ở một trang mới.
 (function () {
-    var HOTEL_NAME = "THE ARENA COMPLEX";
 
     // key: tên trường trả về từ /HouseKeeping/TaskSheetReport; width: % chiều ngang bảng
     var COLUMNS = [
@@ -92,10 +91,10 @@
         }).join("") + "</tr>";
     }
 
-    function pageHtml(sheet, now) {
+    function pageHtml(sheet, now, branding) {
         var cols = COLUMNS.map(function (c) { return "<col style=\"width:" + c.width + "%\">"; }).join("");
         return "<div class=\"content\">" +
-            "<div class=\"top\"><div>" + esc(HOTEL_NAME) + "</div>" +
+            PMSHPrint.html(branding) + "<div class=\"top\"><div></div>" +
             "<div class=\"printed\">Printed On: " + printedOn(now) + "<div class=\"page-no\"></div></div></div>" +
             "<div class=\"title\">Housekeeping Department<br>Room Attendant Daily Work Sheet</div>" +
             "<div class=\"legend-label\">Legends:</div>" +
@@ -145,13 +144,13 @@
     }
 
     // Đổ dòng vào trang tới khi phần nội dung (kể cả phần cuối) không còn vừa tờ A4 thì sang trang mới
-    function buildPages(doc, sheets) {
+    function buildPages(doc, sheets, branding) {
         var now = new Date();
 
         function newPage(sheet) {
             var page = doc.createElement("div");
             page.className = "page";
-            page.innerHTML = pageHtml(sheet, now);
+            page.innerHTML = pageHtml(sheet, now, branding);
             doc.body.appendChild(page);
             return page;
         }
@@ -186,7 +185,7 @@
         }
     }
 
-    window.printRoomAttendantWorkSheet = function (rows, defaultDate) {
+    window.printRoomAttendantWorkSheet = async function (rows, defaultDate) {
         var printWindow = window.open("", "", "width=1200,height=800");
         if (!printWindow) {
             alert("The print window was blocked. Please allow pop-ups for this site and try again.");
@@ -200,7 +199,10 @@
 
         var sheets = groupBySheet(rows || []);
         if (!sheets.length) sheets = [{ date: defaultDate || "", employeeName: "", rows: [] }];
-        buildPages(doc, sheets);
+        let branding;
+        try { branding = await PMSHPrint.load(); }
+        catch (error) { printWindow.close(); return; }
+        buildPages(doc, sheets, branding);
 
         printWindow.setTimeout(function () {
             printWindow.focus();

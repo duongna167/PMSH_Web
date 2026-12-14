@@ -358,7 +358,7 @@
                 reloadGrid();
             });
 
-            $(document).off("click", "#fhv_btnPrint").on("click", "#fhv_btnPrint", function () {
+            $(document).off("click", "#fhv_btnPrint").on("click", "#fhv_btnPrint", async function () {
                 const grid = $("#fhv_gridContainerRateCode").dxDataGrid("instance");
                 if (!grid) return;
                 const rows = grid.getDataSource().items();
@@ -375,7 +375,10 @@
                 html += "</tbody></table></body></html>";
                 const w = window.open("", "_blank");
                 if (!w) { showToast("Warning", "Popup blocked", false); return; }
-                w.document.write(html); w.document.close(); w.focus(); w.print();
+                w.document.write(html); w.document.close();
+                try { await PMSHPrint.brandWindow(w); }
+                catch (error) { w.close(); return; }
+                w.focus(); w.print();
             });
 
             $(document).off("click", "#fhv_btnExportExcel").on("click", "#fhv_btnExportExcel", function () {

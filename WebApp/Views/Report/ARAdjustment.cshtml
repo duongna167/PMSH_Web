@@ -110,18 +110,18 @@
         DevExpress.excelExporter.exportDataGrid({ component: grid, worksheet: worksheet, autoFilterEnabled: true, topLeftCell: { row: 4, column: 1 } })
             .then(function () { workbook.xlsx.writeBuffer().then(function (buffer) { saveAs(new Blob([buffer], { type: "application/octet-stream" }), selectedReport + ".xlsx"); }); });
     });
-    $(document).off("click", "#btnExportPdf").on("click", "#btnExportPdf", function () {
+    $(document).off("click", "#btnExportPdf").on("click", "#btnExportPdf", async function () {
         const grid = $("#gridContainer").dxDataGrid("instance");
         if (!grid) return;
         const { jsPDF } = window.jspdf;
-        const doc = new jsPDF({ orientation: "landscape", unit: "pt", format: "A4" });
+        const doc = await PMSHPrint.createPdf({ orientation: "landscape", unit: "pt", format: "A4" });
         const selectedReport = '@ViewBag.ReportTitle';
         grid.getDataSource().load().then(data => {
             const columns = grid.getVisibleColumns().filter(c => c.dataField);
             doc.setFontSize(12);
-            doc.text(localStorage.getItem("CompanyName") || "", doc.internal.pageSize.getWidth() / 2, 36, { align: "center" });
-            doc.text(selectedReport, doc.internal.pageSize.getWidth() / 2, 54, { align: "center" });
-            doc.autoTable({ startY: 70, head: [columns.map(col => col.caption)], body: data.map(row => columns.map(col => row[col.dataField] ?? "")), styles: { fontSize: 8, cellPadding: 3 } });
+            // Hotel identity is drawn by PMSHPrint.
+            doc.text(selectedReport, doc.internal.pageSize.getWidth() / 2, doc.pmshHeaderBottom + 14, { align: "center" });
+            PMSHPrint.autoTable(doc, { startY: 70, head: [columns.map(col => col.caption)], body: data.map(row => columns.map(col => row[col.dataField] ?? "")), styles: { fontSize: 8, cellPadding: 3 } });
             doc.save(selectedReport + ".pdf");
         });
     });

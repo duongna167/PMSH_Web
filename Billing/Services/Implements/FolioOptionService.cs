@@ -1180,12 +1180,9 @@ namespace Billing.Services.Implements
         {
             try
             {
-                DataTable dt = TextUtils.Select("SELECT TOP 1 PropertyName FROM Property");
+                DataTable dt = TextUtils.Select("SELECT ID, PropertyName, Address, Telephone, Fax, Website, Email, DatabaseName, DB_NAME() AS CurrentDatabase FROM Property WHERE Inactive = 0");
                 if (dt.Rows.Count > 0)
-                {
-                    string name = dt.Rows[0][0]?.ToString() ?? "";
-                    return CultureInfo.CurrentCulture.TextInfo.ToTitleCase(name.ToLower());
-                }
+                    return PrintBranding.Select(dt, dt.Rows[0]["CurrentDatabase"].ToString() ?? "").Name;
             }
             catch { }
             return "";

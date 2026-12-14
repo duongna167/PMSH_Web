@@ -390,7 +390,7 @@
             data: { shiftID: shiftID },
             crossDomain: false,
             headers: { "X-CSRF-TOKEN-HEADERNAME": jQuery("input[name='__RequestVerificationToken']").val() },
-            success: function (result) {
+            success: async function (result) {
                 if (!result || (!result.resultPayment && !result.resultExchange)) {
                     return;
                 }
@@ -424,9 +424,9 @@
 
                 // Tạo PDF landscape (rộng hơn cho bảng)
                 const { jsPDF } = window.jspdf;
-                const doc = new jsPDF('landscape', 'mm', 'a4'); // Landscape: width ~297mm, height ~210mm
+                const doc = await PMSHPrint.createPdf('landscape', 'mm', 'a4'); // Landscape: width ~297mm, height ~210mm
 
-                let yPosition = 10; // Start Y cho shift info
+                let yPosition = doc.pmshHeaderBottom + 10; // Start Y cho shift info
 
                 // Header chung (tiêu đề)
                 doc.setFontSize(18);
@@ -504,7 +504,7 @@
                 ];
 
                 // AutoTable với styles đẹp và tránh vỡ
-                doc.autoTable({
+                PMSHPrint.autoTable(doc, {
                     columns: tableColumns,
                     body: tableBody,
                     startY: yPosition,
@@ -570,7 +570,7 @@
                         // Header lặp lại trên mỗi trang (tiêu đề nhỏ)
                         doc.setFontSize(10);
                         doc.setTextColor(0, 85, 184);
-                        doc.text('Transaction Shift Detail - Page ' + data.pageNumber, 20, 10);
+                        doc.text('Transaction Shift Detail - Page ' + data.pageNumber, 20, doc.pmshHeaderBottom + 10);
 
                         // Footer: Total Amount (chỉ trang cuối)
                         if (data.pageNumber === doc.internal.getNumberOfPages()) {

@@ -628,6 +628,7 @@ namespace Report.Controllers
         public IActionResult TraceReportView(DateTime fromDate, DateTime toDate, int roomClass, int department, int status, int byAlphabetical, int byRoom, int byVip, int pseudoRoom, int reserved, int checkedIn, int dueout, int individual, int blockcode, int vipOnly)
         {
             XtraReport report = new OneSPMSh.Report.TraceReport();
+            ReportPrintBranding.Apply(report, _configuration, HttpContext.RequestServices);
 
             DataTable dataTable = _iReportService.TraceReportView(fromDate, toDate, roomClass, department, status, byAlphabetical, byRoom, byVip, pseudoRoom, reserved, checkedIn, dueout, individual, blockcode, vipOnly);
 
@@ -1605,7 +1606,7 @@ namespace Report.Controllers
                 if (string.IsNullOrWhiteSpace(roomType))
                     roomType = JoinCsvCodes(
                         CachedLookup("rpt:roomType", () => PropertyUtils.ConvertToList<RoomTypeModel>(RoomTypeBO.Instance.FindAll()))
-                            .Where(r => r != null && r.InActive == 0 && !string.IsNullOrWhiteSpace(r.Code))
+                            .Where(r => r != null && !r.InActive && !string.IsNullOrWhiteSpace(r.Code))
                             .Select(r => r.Code), 8000);
                 if (string.IsNullOrWhiteSpace(market))
                     market = JoinCsvCodes(

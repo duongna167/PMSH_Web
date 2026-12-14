@@ -1098,6 +1098,7 @@ namespace Cashiering.Controllers
 
                 using (var ms = new MemoryStream())
                 {
+                    ReportPrintBranding.Apply(report, _configuration, HttpContext.RequestServices);
                     report.ExportToPdf(ms);
                     ms.Seek(0, SeekOrigin.Begin);
                     // Chuyển dữ liệu PDF thành base64
@@ -1147,6 +1148,7 @@ namespace Cashiering.Controllers
                 }
                 using (var ms = new MemoryStream())
                 {
+                    ReportPrintBranding.Apply(report, _configuration, HttpContext.RequestServices);
                     report.ExportToPdf(ms);
                     ms.Seek(0, SeekOrigin.Begin);
                     // Chuyển dữ liệu PDF thành base64

@@ -3288,7 +3288,10 @@ namespace Reservation.Controllers
         {
             try
             {
-                List<RegistrationCardModel> result = RegistrationCardBO.GetRegistrationCard();
+                // The web supports Vietnamese (0) and English (1) registration cards only.
+                List<RegistrationCardModel> result = RegistrationCardBO.GetRegistrationCard()
+                    .Where(template => template.Status == 0 || template.Status == 1)
+                    .ToList();
                 return Json(result);
             }
             catch (Exception ex)
@@ -3658,14 +3661,16 @@ namespace Reservation.Controllers
                 string url = "";
                 // Dữ liệu như WinForm: spRegistrationCardPrint @Type = 0; bố cục theo mẫu V_/E_sample_registration_card
                 DataTable dtRC = TextUtils.getTable("spRegistrationCardPrint",
-                    new SqlParameter("@ReservationID", id), new SqlParameter("@Type", 0));
+                    new SqlParameter("@ReservationID", SqlDbType.Int) { Value = id },
+                    new SqlParameter("@Type", SqlDbType.Int) { Value = 0 });
                 DataRow rcRow = dtRC.Rows.Count > 0 ? dtRC.Rows[0] : null;
                 if (rcRow == null)
                 {
                     return Json(new { code = 1, msg = "Can not find reservation" });
                 }
-                string logoPath = Path.Combine(_environment.WebRootPath, "images", "customerlogo.png");
-                XtraReport report = new WebApp.Templates.RegistrationCard.RegistrationCardReport(rcRow, tplStatus == 1, logoPath);
+                var branding = PrintBranding.Load(_configuration);
+                string logoPath = PrintBranding.LogoPath(_environment.WebRootPath);
+                XtraReport report = new WebApp.Templates.RegistrationCard.RegistrationCardReport(rcRow, tplStatus == 1, logoPath, branding);
 
                 report.CreateDocument();
 
@@ -4478,6 +4483,7 @@ namespace Reservation.Controllers
                 report.Parameters["ArrDate"].Value = reservation.ArrivalDate.ToString("dd/MM/yyyy");
                 report.Parameters["DepDate"].Value = reservation.DepartureDate.ToString("dd/MM/yyyy");
                 report.Parameters["CurrencyID"].Value = reservation.CurrencyId;
+                ReportPrintBranding.Apply(report, _configuration, HttpContext.RequestServices);
                 report.CreateDocument();
 
                 using (MemoryStream msPdf = new MemoryStream())
@@ -8522,8 +8528,9 @@ namespace Reservation.Controllers
                     return Json(new { error = "Không tìm thấy reservation với ID đã cung cấp." });
                 }
                 ProfileModel profile = (ProfileModel)ProfileBO.Instance.FindByPrimaryKey(reservationModel.ProfileIndividualId);
+                var printBranding = PrintBranding.Load(_configuration);
                 // Tạo thư mục tạm nếu chưa tồn tại
-                string tempFolder = Path.Combine(_environment.WebRootPath, "templates");
+                string tempFolder = Path.Combine(Path.GetTempPath(), "PMSH-confirmations");
                 if (!Directory.Exists(tempFolder))
                 {
                     Directory.CreateDirectory(tempFolder);
@@ -8577,9 +8584,12 @@ namespace Reservation.Controllers
                         RemoveWordTableColumn(tempFilePath, "«Export.RateNet»");
                     }
                     ReplacePlaceholdersInWordDocument(tempFilePath, replacements);
+                    Reservation.Commons.Helpers.ConfirmationLetterBranding.Apply(tempFilePath,
+                        printBranding, PrintBranding.LogoPath(_environment.WebRootPath));
                 }
                 catch (Exception ex)
                 {
+                    try { System.IO.File.Delete(tempFilePath); } catch (IOException) { }
                     return Json(new { error = $"Lỗi khi thay thế văn bản: {ex.Message}" });
                 }
 

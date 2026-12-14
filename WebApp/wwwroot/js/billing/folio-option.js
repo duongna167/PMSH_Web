@@ -291,7 +291,7 @@
             .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     }
 
-    function openFolioPrintWindow(html, autoPrint) {
+    async function openFolioPrintWindow(html, autoPrint) {
         const w = window.open('', '_blank', 'width=900,height=1000');
         if (!w) {
             showToast('Warning', 'Trình duyệt đang chặn cửa sổ in, hãy cho phép popup.', false);
@@ -300,6 +300,11 @@
         w.document.open();
         w.document.write(html);
         w.document.close();
+        try {
+            const branding = await PMSHPrint.load();
+            w.document.querySelectorAll('.foot span:last-child').forEach(node => { node.textContent = branding.name; });
+            await PMSHPrint.brandWindow(w, branding);
+        } catch (error) { w.close(); return; }
         if (autoPrint) {
             // document.write không chắc bắn onload -> đợi render xong rồi in
             setTimeout(function () { try { w.focus(); w.print(); } catch (e) { } }, 400);
