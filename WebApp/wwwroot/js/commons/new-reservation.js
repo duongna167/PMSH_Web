@@ -25,7 +25,7 @@
                     result = JSON.parse(jsonString); // TỰ parse
                     console.log('Parsed result:', result);
                 } catch (e) {
-                    console.error('Lỗi parse JSON từ data-reservation:', e);
+                    console.error('Error parsing JSON from data-reservation:', e);
                 }
             }
         }

@@ -28,7 +28,7 @@ namespace EInvoice.Runtime
         {
             if (string.IsNullOrWhiteSpace(DatabaseIP) || string.IsNullOrWhiteSpace(DatabaseName)
                 || string.IsNullOrWhiteSpace(DatabaseUser) || string.IsNullOrWhiteSpace(DatabasePassword))
-                throw new ProviderBuildException($"Cấu hình database của {Code} chưa đầy đủ.");
+                throw new ProviderBuildException($"Database configuration for {Code} is incomplete.");
 
             return new SqlConnectionStringBuilder
             {
@@ -250,12 +250,12 @@ namespace EInvoice.Runtime
 
             if (connection.State != ConnectionState.Open)
             {
-                throw new ProviderBuildException("Property database connection chưa được mở.");
+                throw new ProviderBuildException("The Property database connection is not open.");
             }
 
             if (folioVatId <= 0)
             {
-                throw new ProviderBuildException("FolioVATID không hợp lệ.");
+                throw new ProviderBuildException("Invalid FolioVATID.");
             }
 
             const string sql = @"
@@ -306,7 +306,7 @@ namespace EInvoice.Runtime
 
             if (!reader.Read())
             {
-                throw new ProviderBuildException($"Không tìm thấy FolioVAT ID {folioVatId}.");
+                throw new ProviderBuildException($"FolioVAT ID {folioVatId} was not found.");
             }
 
             string customerCompany = GetReaderString(reader, "Customer_Company");
@@ -405,12 +405,12 @@ namespace EInvoice.Runtime
 
             if (connection.State != ConnectionState.Open)
             {
-                throw new ProviderBuildException("Property database connection chưa được mở.");
+                throw new ProviderBuildException("The Property database connection is not open.");
             }
 
             if (folioVatId <= 0)
             {
-                throw new ProviderBuildException("FolioVATID không hợp lệ.");
+                throw new ProviderBuildException("Invalid FolioVATID.");
             }
 
             const string sql = @"
@@ -496,7 +496,7 @@ namespace EInvoice.Runtime
 
                 if (!validVatRates.Contains(vatRate))
                 {
-                    throw new ProviderBuildException($"Dòng chi tiết ID " + $"{GetReaderInt(reader, "ID")} " + $"có VATRate không hợp lệ: {vatRate}.");
+                    throw new ProviderBuildException($"Detail row ID " + $"{GetReaderInt(reader, "ID")} " + $"has an invalid VATRate: {vatRate}.");
                 }
 
                 details.Add(new ProviderInvoiceDetailRuntimeModel
@@ -544,7 +544,7 @@ namespace EInvoice.Runtime
 
             if (details.Count == 0)
             {
-                throw new ProviderBuildException($"FolioVAT ID {folioVatId} " + "không có dữ liệu FolioVATDetail.");
+                throw new ProviderBuildException($"FolioVAT ID {folioVatId} " + "has no FolioVATDetail data.");
             }
 
             return details;
@@ -607,12 +607,12 @@ namespace EInvoice.Runtime
         {
             if (invoice == null)
             {
-                throw new ProviderBuildException("Invoice runtime đang null.");
+                throw new ProviderBuildException("Invoice runtime is null.");
             }
 
             if (details == null || details.Count == 0)
             {
-                throw new ProviderBuildException("Invoice không có detail để validate.");
+                throw new ProviderBuildException("The invoice has no details to validate.");
             }
 
             decimal detailAmountBeforeTax = details.Sum(x => x.AmountBeforeTax);
@@ -647,22 +647,22 @@ namespace EInvoice.Runtime
 
             if (IsDifferent(invoice.AmountBeforeTax, detailAmountBeforeTax, tolerance))
             {
-                throw new ProviderBuildException("AmountBeforeTax không khớp. " + $"Header={invoice.AmountBeforeTax}, " + $"Detail={detailAmountBeforeTax}.");
+                throw new ProviderBuildException("AmountBeforeTax does not match. " + $"Header={invoice.AmountBeforeTax}, " + $"Detail={detailAmountBeforeTax}.");
             }
 
             if (IsDifferent(invoice.TaxableAmount, detailTaxableAmount, tolerance))
             {
-                throw new ProviderBuildException("TaxableAmount không khớp. " + $"Header={invoice.TaxableAmount}, " + $"Detail={detailTaxableAmount}.");
+                throw new ProviderBuildException("TaxableAmount does not match. " + $"Header={invoice.TaxableAmount}, " + $"Detail={detailTaxableAmount}.");
             }
 
             if (IsDifferent(invoice.TaxAmount, detailTaxAmount, tolerance))
             {
-                throw new ProviderBuildException("TaxAmount không khớp. " + $"Header={invoice.TaxAmount}, " + $"Detail={detailTaxAmount}.");
+                throw new ProviderBuildException("TaxAmount does not match. " + $"Header={invoice.TaxAmount}, " + $"Detail={detailTaxAmount}.");
             }
 
             if (IsDifferent(invoice.TotalAmount, detailTotalAmount, tolerance))
             {
-                throw new ProviderBuildException("TotalAmount không khớp. " + $"Header={invoice.TotalAmount}, " + $"Detail={detailTotalAmount}.");
+                throw new ProviderBuildException("TotalAmount does not match. " + $"Header={invoice.TotalAmount}, " + $"Detail={detailTotalAmount}.");
             }
 
 
@@ -681,7 +681,7 @@ namespace EInvoice.Runtime
 
             if (IsDifferent(detailTaxableAmount, expectedTaxableAmount, tolerance))
             {
-                throw new ProviderBuildException("TaxableAmount không đúng công thức canonical. " + $"TaxableAmount={detailTaxableAmount}, " + $"AmountBeforeTax={detailAmountBeforeTax}, " + $"ServiceChargeAmount={detailServiceChargeAmount}.");
+                throw new ProviderBuildException("TaxableAmount does not match the canonical formula. " + $"TaxableAmount={detailTaxableAmount}, " + $"AmountBeforeTax={detailAmountBeforeTax}, " + $"ServiceChargeAmount={detailServiceChargeAmount}.");
             }
 
 
@@ -695,7 +695,7 @@ namespace EInvoice.Runtime
 
             if (IsDifferent(detailTotalAmount, expectedTotalAmount, tolerance))
             {
-                throw new ProviderBuildException("TotalAmount không đúng công thức canonical. " + $"Total={detailTotalAmount}, " + $"Taxable={detailTaxableAmount}, " + $"Tax={detailTaxAmount}, " + $"Discount={details.Sum(x => x.DiscountAmount)}.");
+                throw new ProviderBuildException("TotalAmount does not match the canonical formula. " + $"Total={detailTotalAmount}, " + $"Taxable={detailTaxableAmount}, " + $"Tax={detailTaxAmount}, " + $"Discount={details.Sum(x => x.DiscountAmount)}.");
             }
 
 
@@ -709,7 +709,7 @@ namespace EInvoice.Runtime
             {
                 if (detail.LineNumber <= 0)
                 {
-                    throw new ProviderBuildException("Detail có LineNumber không hợp lệ.");
+                    throw new ProviderBuildException("A detail row has an invalid LineNumber.");
                 }
 
                 if (detail.Quantity <= 0m)

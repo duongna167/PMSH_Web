@@ -1306,7 +1306,7 @@
             doc.addFileToVFS(`${fontName}-${fontStyle}.ttf`, fontBase64);
             doc.addFont(`${fontName}-${fontStyle}.ttf`, fontName, fontStyle);
         } catch (e) {
-            console.error("Lỗi đăng ký font:", e);
+            console.error("Font registration error:", e);
         }
     }
 
@@ -1333,7 +1333,12 @@
         let branding;
         try {
             const response = await fetch('/PrintBranding/Current', { cache: 'no-store', headers: { 'Accept': 'application/json' } });
-            if (!response.ok) throw new Error('Không tải được thông tin đơn vị in. Kiểm tra cấu hình Property.');
+            if (!response.ok) {
+                const details = await response.json().catch(() => null);
+                throw new Error(details && details.message || (response.status === 401
+                    ? 'Your session has expired. Please sign in again.'
+                    : 'Unable to load the print property. Please check the Property configuration.'));
+            }
             branding = await response.json();
         } catch (error) {
             return showToast('Error', error.message, false);

@@ -2240,7 +2240,7 @@ namespace Report.Controllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new { message = "Lỗi khi load dữ liệu log: " + ex.Message });
+                return BadRequest(new { message = "Error loading log data: " + ex.Message });
             }
         }
         [HttpGet]
@@ -2271,7 +2271,7 @@ namespace Report.Controllers
             }
             catch (Exception ex)
             {
-                return Json(new Dictionary<string, object> { ["error"] = "Lỗi khi lấy dữ liệu Transfer AR: " + ex.Message });
+                return Json(new Dictionary<string, object> { ["error"] = "Error retrieving Transfer AR data: " + ex.Message });
             }
         }
 
@@ -4901,7 +4901,7 @@ namespace Report.Controllers
                 var safeTitle = System.Net.WebUtility.HtmlEncode(title ?? reportName);
                 var safeName = System.Net.WebUtility.HtmlEncode(reportName);
                 return Content(
-                    $"<div class=\"p-3\">Báo cáo <b>{safeTitle}</b> chưa có màn hình (thiếu Views/Report/{safeName}.cshtml).</div>",
+                $"<div class=\"p-3\">The view for report <b>{safeTitle}</b> is unavailable (Views/Report/{safeName}.cshtml is missing).</div>",
                     "text/html");
             }
             return PartialView(reportName, title);

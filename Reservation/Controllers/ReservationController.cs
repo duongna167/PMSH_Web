@@ -3347,7 +3347,7 @@ namespace Reservation.Controllers
                 model.UpdateDate = model.CreateDate = DateTime.Now;
                 ReservationAccompanyBO.Instance.Insert(model);
                 pt.CommitTransaction();
-                return Json(new { code = 0, msg = "Profile was attacheđ successfully" });
+                return Json(new { code = 0, msg = "Profile was attached successfully" });
 
             }
             catch (Exception ex)
@@ -8509,7 +8509,7 @@ namespace Reservation.Controllers
                 // Kiểm tra ID hợp lệ
                 if (id <= 0)
                 {
-                    return Json(new { error = "ID không hợp lệ." });
+                    return Json(new { error = "Invalid ID." });
                 }
 
                 // Đường dẫn tệp gốc
@@ -8518,14 +8518,14 @@ namespace Reservation.Controllers
                 // Kiểm tra sự tồn tại của tệp gốc
                 if (!System.IO.File.Exists(filePath))
                 {
-                    return Json(new { error = $"Tệp gốc không tồn tại tại: {filePath}" });
+                    return Json(new { error = $"The source file does not exist at: {filePath}" });
                 }
 
                 // Lấy thông tin reservation
                 ReservationModel reservationModel = (ReservationModel)ReservationBO.Instance.FindByPrimaryKey(id);
                 if (reservationModel == null)
                 {
-                    return Json(new { error = "Không tìm thấy reservation với ID đã cung cấp." });
+                    return Json(new { error = "No reservation was found with the supplied ID." });
                 }
                 ProfileModel profile = (ProfileModel)ProfileBO.Instance.FindByPrimaryKey(reservationModel.ProfileIndividualId);
                 var printBranding = PrintBranding.Load(_configuration);
@@ -8547,7 +8547,7 @@ namespace Reservation.Controllers
                 }
                 catch (IOException ex)
                 {
-                    return Json(new { error = $"Lỗi khi sao chép tệp: {ex.Message}" });
+                    return Json(new { error = $"Error copying the file: {ex.Message}" });
                 }
 
                 // Hạn thanh toán: Due Date sớm nhất của Deposit Request còn chưa trả đủ; không có thì để trống
@@ -8590,7 +8590,7 @@ namespace Reservation.Controllers
                 catch (Exception ex)
                 {
                     try { System.IO.File.Delete(tempFilePath); } catch (IOException) { }
-                    return Json(new { error = $"Lỗi khi thay thế văn bản: {ex.Message}" });
+                    return Json(new { error = $"Error replacing text: {ex.Message}" });
                 }
 
                 // Đọc tệp đã chỉnh sửa vào luồng
@@ -8601,7 +8601,7 @@ namespace Reservation.Controllers
                 }
                 catch (Exception ex)
                 {
-                    return Json(new { error = $"Lỗi khi đọc tệp tạm: {ex.Message}" });
+                    return Json(new { error = $"Error reading the temporary file: {ex.Message}" });
                 }
                 finally
                 {
@@ -8615,7 +8615,7 @@ namespace Reservation.Controllers
                     }
                     catch (Exception ex)
                     {
-                        Console.WriteLine($"Lỗi khi xóa tệp tạm: {ex.Message}");
+                        Console.WriteLine($"Error deleting the temporary file: {ex.Message}");
                     }
                 }
                 // Trả về tệp dưới dạng tải xuống
@@ -8623,7 +8623,7 @@ namespace Reservation.Controllers
             }
             catch (Exception ex)
             {
-                return Json(new { error = $"Lỗi xử lý: {ex.Message}" });
+                return Json(new { error = $"Processing error: {ex.Message}" });
             }
         }
 
@@ -8703,7 +8703,7 @@ namespace Reservation.Controllers
             }
             catch (Exception ex)
             {
-                throw new Exception($"Lỗi khi thay thế văn bản trong tài liệu: {ex.Message}");
+                throw new Exception($"Error replacing text in the document: {ex.Message}");
             }
         }
         #endregion

@@ -48,13 +48,13 @@ namespace EInvoice.Services.Implements
 
                 Dictionary<string, object?> config = LoadConfig(request.PropertyID, operation.ProviderID);
                 if (config.Count == 0)
-                    return OpResult.Fail("Property chưa cấu hình Provider của Operation này.");
+                    return OpResult.Fail("A provider is not configured for this Property operation.");
 
                 // Một số provider dùng API_URL thay cho BASE_URL
                 if (!HasValue(config, "BASE_URL"))
                 {
                     if (!HasValue(config, "API_URL"))
-                        return OpResult.Fail("Property chưa nhập BASE_URL/API_URL.");
+                        return OpResult.Fail("BASE_URL/API_URL is not configured for this Property.");
                     config["BASE_URL"] = Convert.ToString(config["API_URL"])?.Trim() ?? string.Empty;
                 }
 
@@ -101,9 +101,9 @@ namespace EInvoice.Services.Implements
 
         public async Task<ProviderExecutionResult> ExecuteActionAsync(int propertyId, int folioVatId, string actionCode, RuntimeUser user, CancellationToken cancellationToken = default)
         {
-            if (string.IsNullOrWhiteSpace(actionCode)) throw new ProviderBuildException("ActionCode không được để trống.");
-            if (propertyId <= 0) throw new ProviderBuildException("PropertyID không hợp lệ.");
-            if (folioVatId <= 0) throw new ProviderBuildException("FolioVATID không hợp lệ.");
+            if (string.IsNullOrWhiteSpace(actionCode)) throw new ProviderBuildException("ActionCode must not be empty.");
+            if (propertyId <= 0) throw new ProviderBuildException("Invalid PropertyID.");
+            if (folioVatId <= 0) throw new ProviderBuildException("Invalid FolioVATID.");
 
             actionCode = actionCode.Trim().ToUpperInvariant();
 
@@ -120,33 +120,33 @@ namespace EInvoice.Services.Implements
             try
             {
                 if (string.IsNullOrWhiteSpace(user.DisplayName))
-                    throw new ProviderBuildException("Phiên đăng nhập đã hết hạn.");
+                    throw new ProviderBuildException("Your session has expired. Please sign in again.");
 
                 PmsSourceConfig source = LoadSource(propertyId);
                 persistence.SourceType = source.SourceType;
 
                 DataTable pp = DataTableHelper.getTableData("spEInvoice_RuntimeProvider", [new SqlParameter("@PropertyID", propertyId)]);
                 if (pp.Rows.Count == 0)
-                    throw new ProviderBuildException("Property chưa cấu hình Provider mặc định.");
+                    throw new ProviderBuildException("A default provider is not configured for this Property.");
                 int providerId = Convert.ToInt32(pp.Rows[0]["ProviderID"]);
                 persistence.ProviderID = providerId;
 
                 ProviderOperationRuntimeModel? operation = LoadOperation(providerId, actionCode, 0);
                 if (operation == null)
-                    throw new ProviderBuildException($"ProviderID {providerId} chưa cấu hình chức năng '{actionCode}'.");
+                    throw new ProviderBuildException($"Action '{actionCode}' is not configured for ProviderID {providerId}.");
 
                 persistence.OperationID = operation.ID;
                 persistence.OperationCode = string.IsNullOrWhiteSpace(operation.OperationCode) ? actionCode : operation.OperationCode;
 
                 List<ProviderMappingModel> mappings = LoadMappings(operation.ID);
                 if (mappings.Count == 0)
-                    throw new ProviderBuildException($"Operation '{operation.OperationCode}' chưa có request mapping.");
+                    throw new ProviderBuildException($"Operation '{operation.OperationCode}' has no request mapping.");
 
                 Dictionary<string, object?> config = LoadConfig(propertyId, operation.ProviderID);
                 if (config.Count == 0)
-                    throw new ProviderBuildException("Property chưa lưu cấu hình Provider.");
+                    throw new ProviderBuildException("Provider configuration has not been saved for this Property.");
                 if (!HasValue(config, "BASE_URL"))
-                    throw new ProviderBuildException("Property chưa cấu hình BASE_URL.");
+                    throw new ProviderBuildException("BASE_URL is not configured for this Property.");
 
                 ProviderRequestContext context = _contextBuilder.Create(source, config, folioVatId,
                     LoadPrevious(propertyId, folioVatId), user.UserId, user.UserName, user.LoginName);
@@ -157,9 +157,9 @@ namespace EInvoice.Services.Implements
                 if (actionCode == "PUBLISH_INVOICE")
                 {
                     if (context.PreviousResponse is not Dictionary<string, object?> previous)
-                        throw new ProviderBuildException("Không đọc được kết quả Upload trước đó.");
+                        throw new ProviderBuildException("Unable to read the previous upload result.");
                     if (string.IsNullOrWhiteSpace(Convert.ToString(previous.GetValueOrDefault("InvoiceNumber"))))
-                        throw new ProviderBuildException($"Không tìm thấy kết quả Upload thành công của FolioVATID {folioVatId}.");
+                        throw new ProviderBuildException($"No successful upload result was found for FolioVATID {folioVatId}.");
                 }
 
                 ProviderExecutionResult result = await _executor.ExecuteAsync(operation, mappings, context, persistence, cancellationToken);
@@ -171,7 +171,7 @@ namespace EInvoice.Services.Implements
             }
             catch (OperationCanceledException)
             {
-                await _executor.SaveFailureLogAsync(persistence, "Thao tác đã bị hủy.", CancellationToken.None);
+                await _executor.SaveFailureLogAsync(persistence, "The operation was canceled.", CancellationToken.None);
                 throw;
             }
             catch (StatusSyncException)
@@ -201,13 +201,13 @@ namespace EInvoice.Services.Implements
             int authId = mainOperation.AuthenticationOperationID.Value;
             ProviderOperationRuntimeModel? auth = LoadOperation(0, null, authId);
             if (auth == null)
-                throw new ProviderBuildException($"Không tìm thấy Authentication Operation ID {authId} của operation '{mainOperation.OperationCode}'.");
+                throw new ProviderBuildException($"Authentication Operation ID {authId} was not found for operation '{mainOperation.OperationCode}'.");
             if (auth.ProviderID != mainOperation.ProviderID)
                 throw new ProviderBuildException("Authentication Operation và Main Operation không cùng Provider.");
 
             List<ProviderMappingModel> authMappings = LoadMappings(auth.ID);
             if (authMappings.Count == 0)
-                throw new ProviderBuildException($"Authentication Operation '{auth.OperationCode}' chưa có request mapping.");
+                throw new ProviderBuildException($"Authentication Operation '{auth.OperationCode}' has no request mapping.");
 
             var authContext = new ProviderRequestContext
             {
@@ -220,19 +220,19 @@ namespace EInvoice.Services.Implements
             ProviderRawExecutionResult authResult = await _executor.ExecuteRawAsync(auth, authMappings, authContext, cancellationToken);
 
             if (!authResult.Success)
-                throw new ProviderBuildException($"Xác thực Provider thất bại tại operation '{auth.OperationCode}'. {authResult.Message}");
+                throw new ProviderBuildException($"Provider authentication failed at operation '{auth.OperationCode}'. {authResult.Message}");
             if (string.IsNullOrWhiteSpace(authResult.RawResponse))
-                throw new ProviderBuildException($"Authentication Operation '{auth.OperationCode}' không trả dữ liệu.");
+                throw new ProviderBuildException($"Authentication Operation '{auth.OperationCode}' returned no data.");
 
             try
             {
                 JsonNode? node = JsonNode.Parse(authResult.RawResponse)
-                    ?? throw new ProviderBuildException($"Response của Authentication Operation '{auth.OperationCode}' đang rỗng.");
+                    ?? throw new ProviderBuildException($"The response from Authentication Operation '{auth.OperationCode}' is empty.");
                 mainContext.PreviousResponse = node;
             }
             catch (JsonException ex)
             {
-                throw new ProviderBuildException($"Response của Authentication Operation '{auth.OperationCode}' không phải JSON hợp lệ.", ex);
+                throw new ProviderBuildException($"The response from Authentication Operation '{auth.OperationCode}' is not valid JSON.", ex);
             }
         }
 
@@ -310,7 +310,7 @@ namespace EInvoice.Services.Implements
             catch (Exception ex)
             {
                 throw new StatusSyncException(
-                    $"Provider đã xử lý thành công nhưng đồng bộ trạng thái FolioVATID {folioVatId} về database PMS thất bại: {ex.Message}", ex);
+                    $"The provider processed the request successfully, but synchronizing the status of FolioVATID {folioVatId} to the PMS database failed: {ex.Message}", ex);
             }
         }
 
@@ -330,7 +330,7 @@ namespace EInvoice.Services.Implements
                 while (await rd.ReadAsync(ct)) existing.Add(rd.GetString(0));
             }
             if (!existing.Contains("FolioVATID"))
-                throw new InvalidOperationException($"Bảng {table} không có cột FolioVATID.");
+                throw new InvalidOperationException($"Table {table} does not have a FolioVATID column.");
 
             var cols = desired.Where(kv => existing.Contains(kv.Key)).ToList();
             if (cols.Count == 0) return;
@@ -358,15 +358,15 @@ namespace EInvoice.Services.Implements
         {
             DataTable dt = DataTableHelper.getTableData("spEInvoice_PropertyConnection", [new SqlParameter("@ID", propertyId)]);
             if (dt.Rows.Count == 0)
-                throw new ProviderBuildException("Không tìm thấy Property.");
+                throw new ProviderBuildException("Property not found.");
 
             DataRow r = dt.Rows[0];
             if (Convert.ToBoolean(r["Inactive"]))
-                throw new ProviderBuildException("Property đang Inactive.");
+                throw new ProviderBuildException("Property is inactive.");
 
             string sourceType = Convert.ToString(r["SourceType"]) ?? "";
             if (!string.Equals(sourceType, "PMS", StringComparison.OrdinalIgnoreCase))
-                throw new ProviderBuildException($"Property {Convert.ToString(r["Code"])} không phải cấu hình PMS.");
+                throw new ProviderBuildException($"Property {Convert.ToString(r["Code"])} is not configured for PMS.");
 
             return new PmsSourceConfig
             {

@@ -99,7 +99,7 @@ namespace Reservation.Services.Implements
             }
             catch (Exception ex)
             {
-                throw new Exception($"Lỗi khi gọi spAllotmentResvSearch: {ex.Message}", ex);
+                throw new Exception($"Error calling spAllotmentResvSearch: {ex.Message}", ex);
             }
         }
 
@@ -123,7 +123,7 @@ namespace Reservation.Services.Implements
             }
             catch (Exception ex)
             {
-                throw new Exception($"Lỗi khi gọi spAllotmentDefaultByStage: {ex.Message}", ex);
+                throw new Exception($"Error calling spAllotmentDefaultByStage: {ex.Message}", ex);
             }
         }
 
@@ -298,7 +298,7 @@ namespace Reservation.Services.Implements
             }
             catch (Exception ex)
             {
-                throw new Exception($"Lỗi khi gọi Store check tồn kho: {ex.Message}");
+                throw new Exception($"Error calling the inventory check procedure: {ex.Message}");
             }
             return 0;
         }

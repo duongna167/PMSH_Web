@@ -8,7 +8,7 @@ using PmsCardReaderAgent;
 var configPath = Path.Combine(AppContext.BaseDirectory, "appsettings.json");
 if (!File.Exists(configPath))
 {
-    AgentLog.Error($"Không tìm thấy cấu hình: {configPath}");
+    AgentLog.Error($"Configuration not found: {configPath}");
     return 1;
 }
 
@@ -16,7 +16,7 @@ var options = JsonSerializer.Deserialize<AgentOptions>(await File.ReadAllTextAsy
     new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? new AgentOptions();
 if (options.CardReaderType != 4)
 {
-    AgentLog.Error("Bản thử đầu tiên chỉ hỗ trợ CardReaderType = 4 (Decimal/SR10).");
+    AgentLog.Error("This version only supports CardReaderType = 4 (Decimal/SR10).");
     return 2;
 }
 
@@ -85,7 +85,7 @@ static async Task RunAsync(AgentOptions options, CancellationToken cancellationT
     {
         type = "status",
         connected = true,
-        message = "Agent đã kết nối",
+        message = "Agent connected",
         machineName = Environment.MachineName,
         portName = options.PortName
     }, cancellationToken);
@@ -108,7 +108,7 @@ static async Task RunAsync(AgentOptions options, CancellationToken cancellationT
                 _ = SendJsonAsync(socket, sendLock, new { type = "card", cardNumber = result.CardNumber, raw = result.Raw, readAt = DateTimeOffset.Now }, cancellationToken);
             }
         }
-        catch (Exception ex) { AgentLog.Error($"Lỗi đọc COM: {ex.Message}"); }
+        catch (Exception ex) { AgentLog.Error($"COM read error: {ex.Message}"); }
     };
 
     try
@@ -119,15 +119,15 @@ static async Task RunAsync(AgentOptions options, CancellationToken cancellationT
         {
             type = "status",
             connected = true,
-            message = $"Đầu đọc đang hoạt động tại {options.PortName}",
+            message = $"Card reader is running on {options.PortName}",
             machineName = Environment.MachineName,
             portName = options.PortName
         }, cancellationToken);
     }
     catch (Exception ex)
     {
-        AgentLog.Error($"Không mở được {options.PortName}: {ex.Message}");
-        await SendJsonAsync(socket, sendLock, new { type = "error", message = $"Không mở được {options.PortName}: {ex.Message}" }, cancellationToken);
+        AgentLog.Error($"Unable to open {options.PortName}: {ex.Message}");
+        await SendJsonAsync(socket, sendLock, new { type = "error", message = $"Unable to open {options.PortName}: {ex.Message}" }, cancellationToken);
     }
 
     var receiveBuffer = new byte[256];

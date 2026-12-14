@@ -228,12 +228,12 @@
                         </div>
 
                         <div class="pmsh-field prop-database-heading">
-                            <label for="prop_printLogo">Logo mẫu in (dùng chung)</label>
+                            <label for="prop_printLogo">Shared print logo</label>
                             <div class="pmsh-ctl">
-                                <img id="prop_printLogoPreview" alt="Logo mẫu in" style="max-width:150px;max-height:75px;display:none;margin-bottom:8px" />
+                                <img id="prop_printLogoPreview" alt="Print logo" style="max-width:150px;max-height:75px;display:none;margin-bottom:8px" />
                                 <input id="prop_printLogo" type="file" accept="image/png,image/jpeg" class="form-control form-control-sm" />
-                                <button id="prop_uploadPrintLogo" type="button" class="mui-button mui-button-new mt-1">Tải logo lên</button>
-                                <div class="small text-muted">PNG/JPG tối đa 5 MB. Dùng chung cho các mẫu in và báo cáo PDF trên website.</div>
+                                <button id="prop_uploadPrintLogo" type="button" class="mui-button mui-button-new mt-1">Upload logo</button>
+                                <div class="small text-muted">PNG/JPG up to 5 MB. Shared across print templates and PDF reports on this website.</div>
                                 <div id="prop_printIdentity" class="small text-muted"></div>
                             </div>
                         </div>
@@ -353,16 +353,16 @@
                 $('#prop_printLogo').val('');
                 $.getJSON('/PrintBranding/Current').done(function (data) {
                     $('#prop_printLogoPreview').attr('src', data.logoDataUrl || '').toggle(!!data.logoDataUrl);
-                    $('#prop_printIdentity').text('Thông tin đầu mẫu in đang lấy từ đơn vị: ' + data.name + ' (ID ' + data.propertyId + ').');
+                    $('#prop_printIdentity').text('Print header information is loaded from property: ' + data.name + ' (ID ' + data.propertyId + ').');
                 }).fail(function () {
                     $('#prop_printLogoPreview').hide();
-                    $('#prop_printIdentity').text('Chưa xác định được đơn vị in. Kiểm tra Database Name của Property.');
+                    $('#prop_printIdentity').text('Unable to identify the print property. Check the Property Database Name or PrintBranding:PropertyId setting.');
                 });
             });
             $('#prop_uploadPrintLogo').off('click.printLogo').on('click.printLogo', async function () {
                 const file = $('#prop_printLogo')[0].files[0];
                 if (!file || file.size > 5 * 1024 * 1024) {
-                    showToast('Warning', 'Chọn ảnh PNG/JPG không quá 5 MB.', false);
+                    showToast('Warning', 'Please select a PNG or JPG image no larger than 5 MB.', false);
                     return;
                 }
                 const form = new FormData();
@@ -372,10 +372,10 @@
                 try {
                     const response = await fetch('/PrintBranding/UploadLogo', { method: 'POST', body: form, headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } });
                     const result = await response.json();
-                    if (!response.ok) throw new Error(result.message || result.msg || 'Không tải được logo.');
+                    if (!response.ok) throw new Error(result.message || result.msg || 'Unable to load the logo.');
                     $('#prop_printLogoPreview').attr('src', result.logoDataUrl).show();
                     $('#prop_printLogo').val('');
-                    showToast('Success', 'Đã thay logo chung cho các mẫu in.', true);
+                    showToast('Success', 'The shared logo has been updated for all print templates.', true);
                 } catch (error) {
                     showToast('Error', error.message, false);
                 } finally { button.prop('disabled', false); }

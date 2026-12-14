@@ -78,7 +78,7 @@ namespace EInvoice.Runtime
 
             if (operation.Inactive)
             {
-                throw new ProviderBuildException($"Operation '{operation.OperationCode}' " + "đang Inactive.");
+                throw new ProviderBuildException($"Operation '{operation.OperationCode}' " + "is inactive.");
             }
 
             var builder = new DynamicProviderRequestBuilder(_documentBuilder);
@@ -93,7 +93,7 @@ namespace EInvoice.Runtime
                 {
                     Success = false,
 
-                    Message = $"Operation " + $"'{operation.OperationCode}' " + "trả về HTTP lỗi.",
+                    Message = $"Operation " + $"'{operation.OperationCode}' " + "returned an HTTP error.",
 
                     Request = request,
 
@@ -107,7 +107,7 @@ namespace EInvoice.Runtime
             {
                 Success = true,
 
-                Message = $"Operation " + $"'{operation.OperationCode}' " + "thực hiện thành công.",
+                Message = $"Operation " + $"'{operation.OperationCode}' " + "completed successfully.",
 
                 Request = request,
 
@@ -147,34 +147,34 @@ namespace EInvoice.Runtime
 
             if (persistence.PropertyID <= 0)
             {
-                throw new ProviderBuildException("PropertyID dùng để lưu kết quả " + "không hợp lệ.");
+                throw new ProviderBuildException("PropertyID used to save the result " + "is invalid.");
             }
 
             string sourceType = string.IsNullOrWhiteSpace(persistence.SourceType) ? "PMS" : persistence.SourceType.Trim().ToUpperInvariant();
 
             if (sourceType != "PMS" && sourceType != "POS")
             {
-                throw new ProviderBuildException($"SourceType không hợp lệ: {sourceType}.");
+                throw new ProviderBuildException($"Invalid SourceType: {sourceType}.");
             }
 
             if (sourceType == "PMS" && persistence.FolioVATID <= 0)
             {
-                throw new ProviderBuildException("FolioVATID dùng để lưu kết quả PMS không hợp lệ.");
+                throw new ProviderBuildException("The FolioVATID used to save the PMS result is invalid.");
             }
 
             if (sourceType == "POS" && persistence.SourceRecordID <= 0)
             {
-                throw new ProviderBuildException("TransID dùng để lưu kết quả POS không hợp lệ.");
+                throw new ProviderBuildException("The TransID used to save the POS result is invalid.");
             }
 
             if (persistence.ProviderID <= 0)
             {
-                throw new ProviderBuildException("ProviderID dùng để lưu kết quả " + "không hợp lệ.");
+                throw new ProviderBuildException("ProviderID used to save the result " + "is invalid.");
             }
 
             if (persistence.OperationID <= 0)
             {
-                throw new ProviderBuildException("OperationID dùng để lưu kết quả " + "không hợp lệ.");
+                throw new ProviderBuildException("OperationID used to save the result " + "is invalid.");
             }
 
             bool alreadySuccessful = await HasSuccessfulExecutionAsync(persistence, cancellationToken);
@@ -185,7 +185,7 @@ namespace EInvoice.Runtime
                 {
                     Success = false,
 
-                    Message = "Hóa đơn này đã được Provider xử lý " + "thành công trước đó. Không được cấp số lại.",
+                    Message = "This invoice was already processed by the provider " + "successfully. An invoice number cannot be assigned again.",
 
                     ProviderCode = -1,
 
@@ -208,7 +208,7 @@ namespace EInvoice.Runtime
                 var buildFailure = new ProviderExecutionResult
                 {
                     Success = false,
-                    Message = "Không build được request Provider: " + ex.Message,
+                    Message = "Unable to build the provider request: " + ex.Message,
                     ProviderCode = 0,
                     RawResponse = string.Empty
                 };
@@ -231,7 +231,7 @@ namespace EInvoice.Runtime
                 var transportFailure = new ProviderExecutionResult
                 {
                     Success = false,
-                    Message = "Không thể gửi request đến Provider: " + ex.Message,
+                    Message = "Unable to send the provider request: " + ex.Message,
                     ProviderCode = 0,
                     Request = request,
                     RawResponse = string.Empty
@@ -245,7 +245,7 @@ namespace EInvoice.Runtime
                 var httpFailure = new ProviderExecutionResult
                 {
                     Success = false,
-                    Message = "Provider trả về HTTP lỗi.",
+                    Message = "The provider returned an HTTP error.",
                     ProviderCode = httpResult.StatusCode,
                     Http = httpResult,
                     Request = request,
@@ -317,7 +317,7 @@ namespace EInvoice.Runtime
                 var providerFailure = new ProviderExecutionResult
                 {
                     Success = false,
-                    Message = !string.IsNullOrWhiteSpace(errorMessage) ? errorMessage : "Provider xử lý thất bại.",
+                    Message = !string.IsNullOrWhiteSpace(errorMessage) ? errorMessage : "Provider processing failed.",
                     ProviderCode = providerCode,
                     Http = httpResult,
                     Request = request,
@@ -351,7 +351,7 @@ namespace EInvoice.Runtime
             var successResult = new ProviderExecutionResult
             {
                 Success = true,
-                Message = "Cấp số và mã CQT thành công.",
+                Message = "Invoice number and tax authority code assigned successfully.",
                 ProviderCode = 0,
                 Http = httpResult,
                 Request = request,
@@ -383,7 +383,7 @@ namespace EInvoice.Runtime
         {
             if (string.IsNullOrWhiteSpace(requestData.Url))
             {
-                throw new ProviderBuildException("Provider request URL đang trống.");
+                throw new ProviderBuildException("The provider request URL is empty.");
             }
 
             string method = string.IsNullOrWhiteSpace(requestData.HttpMethod) ? "POST" : requestData.HttpMethod
@@ -483,7 +483,7 @@ namespace EInvoice.Runtime
             {
                 stopwatch.Stop();
 
-                throw new ProviderBuildException("Không thể kết nối Provider: " + ex.Message, ex);
+                throw new ProviderBuildException("Unable to connect to the provider: " + ex.Message, ex);
             }
         }
 
@@ -498,7 +498,7 @@ namespace EInvoice.Runtime
 
             if (string.IsNullOrWhiteSpace(requestData.ActionCode))
             {
-                throw new ProviderBuildException("SOAP ActionCode đang trống.");
+                throw new ProviderBuildException("SOAP ActionCode is empty.");
             }
 
             return namespaceValue + requestData.ActionCode.Trim();
@@ -509,7 +509,7 @@ namespace EInvoice.Runtime
             if (string.IsNullOrWhiteSpace(requestData.ActionCode
             ))
             {
-                throw new ProviderBuildException("SOAP ActionCode đang trống.");
+                throw new ProviderBuildException("SOAP ActionCode is empty.");
             }
 
             string namespaceValue = string.IsNullOrWhiteSpace(requestData.ExternalMethodCode) ? "http://tempuri.org/" : requestData.ExternalMethodCode.Trim();
@@ -784,14 +784,14 @@ namespace EInvoice.Runtime
 
             if (closeBracket < 0)
             {
-                throw new ProviderBuildException($"Response path segment '{segment}' " + "không hợp lệ.");
+                throw new ProviderBuildException($"Response path segment '{segment}' " + "is invalid.");
             }
 
             string indexText = propertyName.Substring(openBracket + 1, closeBracket - openBracket - 1);
 
             if (!int.TryParse(indexText, out int index))
             {
-                throw new ProviderBuildException($"Array index '{indexText}' " + $"trong response path '{segment}' " + "không hợp lệ.");
+                throw new ProviderBuildException($"Array index '{indexText}' " + $"in response path '{segment}' " + "is invalid.");
             }
 
             propertyName = propertyName.Substring(0, openBracket).Trim();
@@ -877,7 +877,7 @@ namespace EInvoice.Runtime
 
                 "NOT_CONTAINS" => !actual.Contains(expected, StringComparison.OrdinalIgnoreCase),
 
-                _ => throw new ProviderBuildException($"Response Rule Operator " + $"'{ruleOperator}' " + "không được hỗ trợ.")
+                _ => throw new ProviderBuildException($"Response Rule Operator " + $"'{ruleOperator}' " + "is not supported.")
             };
         }
 
@@ -885,12 +885,12 @@ namespace EInvoice.Runtime
         {
             if (string.IsNullOrWhiteSpace(rawResponse))
             {
-                throw new ProviderBuildException("Response Provider rỗng.");
+                throw new ProviderBuildException("The provider response is empty.");
             }
 
             if (rules == null || rules.Count == 0)
             {
-                throw new ProviderBuildException("Operation chưa cấu hình Response Rule.");
+                throw new ProviderBuildException("Response Rules are not configured for this operation.");
             }
 
             ResponsePayload payload = ParseResponsePayload(rawResponse);
@@ -931,7 +931,7 @@ namespace EInvoice.Runtime
 
             if (successRules.Count == 0)
             {
-                throw new ProviderBuildException("Operation chưa cấu hình SUCCESS Response Rule.");
+                throw new ProviderBuildException("A SUCCESS Response Rule is not configured for this operation.");
             }
 
 
@@ -959,7 +959,7 @@ namespace EInvoice.Runtime
 
             if (string.IsNullOrWhiteSpace(invoiceNo))
             {
-                throw new ProviderBuildException("Provider báo thành công nhưng " + "Response Mapping không trả InvoiceNo.");
+                throw new ProviderBuildException("The provider reported success, but " + "Response Mapping did not return InvoiceNo.");
             }
 
             string? transactionID = response.GetString("TransactionID");
@@ -1107,7 +1107,7 @@ namespace EInvoice.Runtime
         {
             if (string.IsNullOrWhiteSpace(rawResponse))
             {
-                throw new ProviderBuildException("Response Provider rỗng.");
+                throw new ProviderBuildException("The provider response is empty.");
             }
 
             var result = new ProviderDynamicResponseResult();
@@ -1184,14 +1184,14 @@ namespace EInvoice.Runtime
 
             if (string.IsNullOrWhiteSpace(pattern))
             {
-                throw new ProviderBuildException($"RESPONSE mapping '{mapping.TargetPath}' " + "có FormatString REGEX nhưng không có pattern.");
+                throw new ProviderBuildException($"RESPONSE mapping '{mapping.TargetPath}' " + "has a REGEX FormatString without a pattern.");
             }
 
             string input = Convert.ToString(sourceValue, CultureInfo.InvariantCulture) ?? string.Empty;
 
             if (string.IsNullOrWhiteSpace(input))
             {
-                return ResolveMissingTransformedValue(mapping, "Giá trị nguồn rỗng.");
+                return ResolveMissingTransformedValue(mapping, "The source value is empty.");
             }
 
             Match match;
@@ -1202,16 +1202,16 @@ namespace EInvoice.Runtime
             }
             catch (ArgumentException ex)
             {
-                throw new ProviderBuildException($"Regex của RESPONSE mapping " + $"'{mapping.TargetPath}' không hợp lệ.", ex);
+                throw new ProviderBuildException($"Regex for RESPONSE mapping " + $"'{mapping.TargetPath}' is invalid.", ex);
             }
             catch (RegexMatchTimeoutException ex)
             {
-                throw new ProviderBuildException($"Regex của RESPONSE mapping " + $"'{mapping.TargetPath}' xử lý quá thời gian.", ex);
+                throw new ProviderBuildException($"Regex for RESPONSE mapping " + $"'{mapping.TargetPath}' timed out.", ex);
             }
 
             if (!match.Success)
             {
-                return ResolveMissingTransformedValue(mapping, "Giá trị Provider không khớp regex.");
+                return ResolveMissingTransformedValue(mapping, "The provider value does not match the regular expression.");
             }
 
             /*
@@ -1225,7 +1225,7 @@ namespace EInvoice.Runtime
 
             if (!group.Success || string.IsNullOrWhiteSpace(group.Value))
             {
-                return ResolveMissingTransformedValue(mapping, $"Không tìm thấy regex group " + $"'{mapping.TargetPath}'.");
+                return ResolveMissingTransformedValue(mapping, $"Regex group was not found " + $"'{mapping.TargetPath}'.");
             }
 
             return group.Value.Trim();
@@ -1240,7 +1240,7 @@ namespace EInvoice.Runtime
 
             if (mapping.IsRequired)
             {
-                throw new ProviderBuildException($"Không thể tạo RESPONSE field " + $"'{mapping.TargetPath}'. {reason}");
+                throw new ProviderBuildException($"Unable to create RESPONSE field " + $"'{mapping.TargetPath}'. {reason}");
             }
 
             return null;
@@ -1250,7 +1250,7 @@ namespace EInvoice.Runtime
         {
             if (string.IsNullOrWhiteSpace(rawResponse))
             {
-                throw new ProviderBuildException("Response Provider rỗng.");
+                throw new ProviderBuildException("The provider response is empty.");
             }
 
             string text = rawResponse.Trim();
@@ -1275,7 +1275,7 @@ namespace EInvoice.Runtime
                 }
                 catch (JsonException ex)
                 {
-                    throw new ProviderBuildException("Response JSON của Provider " + "không hợp lệ.", ex);
+                    throw new ProviderBuildException("The provider JSON response " + "is invalid.", ex);
                 }
             }
 
@@ -1298,12 +1298,12 @@ namespace EInvoice.Runtime
                 }
                 catch (Exception ex)
                 {
-                    throw new ProviderBuildException("Response XML/SOAP của Provider " + "không hợp lệ.", ex);
+                    throw new ProviderBuildException("The provider XML/SOAP response " + "is invalid.", ex);
                 }
             }
 
 
-            throw new ProviderBuildException("Không xác định được định dạng " + "Response Provider.");
+            throw new ProviderBuildException("Unable to determine the format of " + "Response Provider.");
         }
 
         private static object? ResolveResponseValue(ResponsePayload payload, string? sourcePath)
@@ -1438,7 +1438,7 @@ namespace EInvoice.Runtime
 
         private async Task SaveExecutionLogAsync(ProviderExecutionPersistenceContext persistence, ProviderExecutionResult result, CancellationToken cancellationToken)
         {
-            string connectionString = _configuration.GetConnectionString("DefaultConnection") ?? throw new ProviderBuildException("Không tìm thấy DefaultConnection " + "để ghi Provider log.");
+            string connectionString = _configuration.GetConnectionString("DefaultConnection") ?? throw new ProviderBuildException("DefaultConnection was not found " + "for writing the provider log.");
 
             ReserveInvoiceResult? reserve = result.ReserveResult;
 
@@ -1597,7 +1597,7 @@ namespace EInvoice.Runtime
             var failureResult = new ProviderExecutionResult
             {
                 Success = false,
-                Message = string.IsNullOrWhiteSpace(errorMessage) ? "Không thể chuẩn bị dữ liệu gửi Provider." : errorMessage.Trim(),
+                Message = string.IsNullOrWhiteSpace(errorMessage) ? "Unable to prepare data for the provider." : errorMessage.Trim(),
                 ProviderCode = 0,
                 Request = new ProviderRequestResult
                 {
@@ -1630,7 +1630,7 @@ namespace EInvoice.Runtime
 
         private async Task<bool> HasSuccessfulExecutionAsync(ProviderExecutionPersistenceContext persistence, CancellationToken cancellationToken)
         {
-            string connectionString = _configuration.GetConnectionString("DefaultConnection") ?? throw new ProviderBuildException("Không tìm thấy DefaultConnection.");
+            string connectionString = _configuration.GetConnectionString("DefaultConnection") ?? throw new ProviderBuildException("DefaultConnection was not found.");
 
             string sourceType = string.IsNullOrWhiteSpace(persistence.SourceType) ? "PMS" : persistence.SourceType.Trim().ToUpperInvariant();
 

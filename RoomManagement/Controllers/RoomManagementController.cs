@@ -90,11 +90,11 @@ namespace RoomManagement.Controllers
         public IActionResult UpdateHKFOStatus([FromBody] List<RoomUpdateDTO> dto)
         {
             if (dto == null || dto.Count == 0)
-                return Json(new { success = false, message = "Không có phòng nào được chọn" });
+                return Json(new { success = false, message = "No rooms selected" });
 
             // Validate status
             if (dto.Any(d => d.NewHKFOStatus < 0 || d.NewHKFOStatus > 1))
-                return Json(new { success = false, message = "HKFO Status không hợp lệ" });
+                return Json(new { success = false, message = "Invalid HKFO status" });
 
 
             try
@@ -232,7 +232,7 @@ namespace RoomManagement.Controllers
         public IActionResult UpdateItemInventory(int ItemID, DateTime Date, DateTime MatchDate, int Quantity, int UserID)
         {
             if (ItemID == null)
-                return BadRequest(new { success = false, message = "Dữ liệu không hợp lệ" });
+                return BadRequest(new { success = false, message = "Invalid data" });
 
             try
             {
@@ -272,7 +272,7 @@ namespace RoomManagement.Controllers
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Lỗi khi cập nhật ItemInventory");
+                _logger.LogError(ex, "Error updating ItemInventory");
                 return BadRequest(new { success = false, message = ex.Message });
             }
         }

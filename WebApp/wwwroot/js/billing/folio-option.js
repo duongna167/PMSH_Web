@@ -294,7 +294,7 @@
     async function openFolioPrintWindow(html, autoPrint) {
         const w = window.open('', '_blank', 'width=900,height=1000');
         if (!w) {
-            showToast('Warning', 'Trình duyệt đang chặn cửa sổ in, hãy cho phép popup.', false);
+            showToast('Warning', 'The browser is blocking the print window. Please allow pop-ups.', false);
             return;
         }
         w.document.open();

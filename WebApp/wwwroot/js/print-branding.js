@@ -5,7 +5,12 @@
     async function load() {
         try {
             const response = await fetch('/PrintBranding/Current', { cache: 'no-store', headers: { Accept: 'application/json' } });
-            if (!response.ok) throw new Error('Không tải được thông tin đơn vị in. Kiểm tra cấu hình Property.');
+            if (!response.ok) {
+                const details = await response.json().catch(() => null);
+                throw new Error(details && details.message || (response.status === 401
+                    ? 'Your session has expired. Please sign in again.'
+                    : 'Unable to load the print property. Please check the Property configuration.'));
+            }
             return await response.json();
         } catch (error) {
             if (typeof global.showToast === 'function') global.showToast('Error', error.message, false);
@@ -33,7 +38,7 @@
     function loadFonts() {
         if (!fonts) fonts = Promise.all(['Regular', 'Bold', 'Italic'].map(async style => {
             const response = await fetch('/fonts/Roboto/Roboto-' + style + '.ttf');
-            if (!response.ok) throw new Error('Không tải được font chữ cho bản in.');
+            if (!response.ok) throw new Error('Unable to load fonts for printing.');
             const bytes = new Uint8Array(await response.arrayBuffer());
             let binary = '';
             for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));

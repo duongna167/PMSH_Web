@@ -25,7 +25,7 @@ public class PrintBrandingController(IConfiguration configuration, IWebHostEnvir
         catch (Exception ex)
         {
             logger.LogError(ex, "Cannot load print branding");
-            return BadRequest(new { message = "Không xác định được đơn vị in. Kiểm tra Database Name trong Property hoặc cấu hình PrintBranding:PropertyId." });
+            return BadRequest(new { message = "Unable to identify the print property. Check Database Name in Property or configure PrintBranding:PropertyId." });
         }
     }
 
@@ -40,21 +40,21 @@ public class PrintBrandingController(IConfiguration configuration, IWebHostEnvir
         if (string.IsNullOrWhiteSpace(loginName) || !allowed.Any(name => string.Equals(name?.Trim(), loginName.Trim(), StringComparison.OrdinalIgnoreCase)))
             return StatusCode(StatusCodes.Status403Forbidden, new { message = "You do not have permission to access Property administration." });
         if (logo == null || logo.Length == 0 || logo.Length > 5 * 1024 * 1024)
-            return BadRequest(new { message = "Chọn ảnh PNG/JPG không quá 5 MB." });
+            return BadRequest(new { message = "Please select a PNG or JPG image no larger than 5 MB." });
         byte[] png;
         try
         {
             using var input = logo.OpenReadStream();
             using var image = Image.FromStream(input, false, true);
             if (image.RawFormat.Guid != ImageFormat.Png.Guid && image.RawFormat.Guid != ImageFormat.Jpeg.Guid)
-                return BadRequest(new { message = "Chỉ hỗ trợ ảnh PNG hoặc JPG." });
+                return BadRequest(new { message = "Only PNG and JPG images are supported." });
             if (image.Width > 4096 || image.Height > 4096)
-                return BadRequest(new { message = "Kích thước ảnh tối đa 4096 × 4096." });
+                return BadRequest(new { message = "The maximum image size is 4096 x 4096 pixels." });
             using var output = new MemoryStream();
             image.Save(output, ImageFormat.Png);
             png = output.ToArray();
         }
-        catch (ArgumentException) { return BadRequest(new { message = "File ảnh không hợp lệ." }); }
+        catch (ArgumentException) { return BadRequest(new { message = "Invalid image file." }); }
         var path = PrintBranding.LogoPath(environment.WebRootPath);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";

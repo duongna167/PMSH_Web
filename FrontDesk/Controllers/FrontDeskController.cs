@@ -159,7 +159,7 @@ namespace FrontDesk.Controllers
 
                 if (string.IsNullOrWhiteSpace(telephone) || !vnPhoneRegex.IsMatch(telephone))
                 {
-                    return Json(new { success = false, message = "Số điện thoại Việt Nam không hợp lệ (di động hoặc máy bàn)!" });
+                    return Json(new { success = false, message = "Invalid Vietnamese phone number (mobile or landline)!" });
                 }
 
                 var model = new TelephoneBookModel

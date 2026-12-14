@@ -322,7 +322,7 @@ namespace Reservation.Services.Implements
             catch (SqlException ex)
             {
 
-                throw new Exception($"Lỗi cơ sở dữ liệu khi lấy RateCode: {ex.Message}", ex);
+                throw new Exception($"Database error while retrieving RateCode: {ex.Message}", ex);
             }
 
         }

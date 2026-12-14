@@ -459,7 +459,7 @@ function focusElement($el) {
                 const businessDateISO = window.dateTimeSystem.split('T')[0];
                 this.setISO(businessDateISO);
             } catch (err) {
-                console.error('Không thể lấy Business Date:', err);
+                console.error('Unable to retrieve the business date:', err);
             }
         }
 
@@ -610,7 +610,7 @@ function waitForBusinessDate(name = 'fromDate', timeoutMs = 8000) {
             }
             if (Date.now() - start > timeoutMs) {
                 clearInterval(interval);
-                reject(new Error(`Timeout chờ business date cho ${name}`));
+                reject(new Error(`Timed out waiting for the business date for ${name}`));
             }
         }, 100);
     });

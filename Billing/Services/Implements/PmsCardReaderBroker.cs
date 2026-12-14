@@ -21,7 +21,7 @@ public sealed class PmsCardReaderBroker
         if (_stationStatus.TryGetValue(key, out var status))
             return status;
         bool connected = _agents.TryGetValue(key, out var agent) && agent.State == WebSocketState.Open;
-        return new PmsReaderStationStatus(connected, connected ? "Máy đọc thẻ đã kết nối" : "Chưa kết nối Card Reader Agent", "", "");
+        return new PmsReaderStationStatus(connected, connected ? "Card reader connected" : "Card Reader Agent is not connected", "", "");
     }
 
     public PmsCardReaderBroker(IConfiguration configuration)
@@ -73,12 +73,12 @@ public sealed class PmsCardReaderBroker
         {
             _agents.TryGetValue(stationId, out oldSocket);
             _agents[stationId] = socket;
-            MergeStationStatus(stationId, true, "Máy đọc thẻ đã kết nối", null, null);
+            MergeStationStatus(stationId, true, "Card reader connected", null, null);
         }
 
         if (oldSocket is not null && !ReferenceEquals(oldSocket, socket))
         {
-            await CloseQuietlyAsync(oldSocket, "Agent mới đã kết nối");
+            await CloseQuietlyAsync(oldSocket, "A new agent has connected");
         }
 
         var snap = GetStationStatus(stationId);
@@ -86,7 +86,7 @@ public sealed class PmsCardReaderBroker
         {
             type = "status",
             connected = true,
-            message = "Máy đọc thẻ đã kết nối",
+            message = "Card reader connected",
             machineName = snap.MachineName,
             portName = snap.PortName
         }), cancellationToken);
@@ -106,7 +106,7 @@ public sealed class PmsCardReaderBroker
                 {
                     removedCurrentAgent = _agents.TryRemove(stationId, out _);
                     if (removedCurrentAgent)
-                        MergeStationStatus(stationId, false, "Mất kết nối với máy đọc thẻ", null, null);
+                        MergeStationStatus(stationId, false, "Card reader disconnected", null, null);
                 }
             }
 
@@ -117,7 +117,7 @@ public sealed class PmsCardReaderBroker
                 {
                     type = "status",
                     connected = false,
-                    message = "Mất kết nối với máy đọc thẻ",
+                    message = "Card reader disconnected",
                     machineName = snapOff.MachineName,
                     portName = snapOff.PortName
                 }), CancellationToken.None);
