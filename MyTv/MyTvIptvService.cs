@@ -29,13 +29,13 @@ namespace MyTv
             httpRequest.Headers.TryAddWithoutValidation("hotel-id", hotelId ?? "");
             httpRequest.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
 
-            var json = JsonSerializer.Serialize(request, JsonUtf8);
+            var json = SerializeRequest(request);
             httpRequest.Content = new StringContent(json, Encoding.UTF8, "application/json");
 
             using var response = await client.SendAsync(httpRequest, cancellationToken);
             var body = await response.Content.ReadAsStringAsync(cancellationToken);
             var httpStatus = (int)response.StatusCode;
-            var myTvCode = ParseMyTvCode(body);
+            var myTvCode = ParseMyTvCode(body) ?? 0;
             return (httpStatus, myTvCode, json, body ?? "");
         }
 
@@ -44,10 +44,13 @@ namespace MyTv
             Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
         };
 
-        private static int ParseMyTvCode(string body)
+        internal static string SerializeRequest(MyTvCheckinRequest request) =>
+            JsonSerializer.Serialize(request, JsonUtf8);
+
+        internal static int? ParseMyTvCode(string? body)
         {
             if (string.IsNullOrWhiteSpace(body))
-                return 0;
+                return null;
 
             try
             {
@@ -55,21 +58,23 @@ namespace MyTv
                 var root = doc.RootElement;
                 if (root.ValueKind == JsonValueKind.Number && root.TryGetInt32(out var n))
                     return n;
-                if (root.ValueKind != JsonValueKind.Object)
-                    return 0;
-                foreach (var name in new[] { "result", "Result", "code", "Code", "resultCode", "ResultCode" })
+                if (root.ValueKind == JsonValueKind.Object)
                 {
-                    if (root.TryGetProperty(name, out var p) && p.TryGetInt32(out var c))
-                        return c;
+                    foreach (var name in new[] { "result", "Result", "code", "Code", "resultCode", "ResultCode" })
+                    {
+                        if (root.TryGetProperty(name, out var p)
+                            && p.ValueKind == JsonValueKind.Number && p.TryGetInt32(out var c))
+                            return c;
+                    }
                 }
             }
-            catch
+            catch (JsonException)
             {
                 if (int.TryParse(body.Trim(), out var plain))
                     return plain;
             }
 
-            return 0;
+            return null;
         }
     }
 }
