@@ -306,14 +306,15 @@ namespace MyTv
 
             for (var i = 0; i < dt.Rows.Count; i++)
             {
-                var lastName = Convert.ToString(dt.Rows[i]["LastName"])?.Trim() ?? "";
-                var firstName = Convert.ToString(dt.Rows[i]["FirstName"])?.Trim() ?? "";
+                var (firstName, lastName) = ToMyTvName(
+                    Convert.ToString(dt.Rows[i]["LastName"]),
+                    Convert.ToString(dt.Rows[i]["FirstName"]));
                 if (string.IsNullOrEmpty(lastName) && string.IsNullOrEmpty(firstName))
                     continue;
 
                 guests.Add(new MyTvGuestDto
                 {
-                    Title = Convert.ToString(dt.Rows[i]["Title"])?.Trim() ?? "",
+                    Title = (Convert.ToString(dt.Rows[i]["Title"]) ?? "").Trim().TrimEnd('.'),
                     LastName = lastName,
                     FirstName = firstName,
                     Arrival = FormatDate(dt.Rows[i]["ArrivalDate"]),
@@ -322,6 +323,23 @@ namespace MyTv
             }
 
             return guests;
+        }
+
+        /// <summary>
+        /// PMS stores Reservation.LastName as "Họ Đệm, Tên" and FirstName as "Tên";
+        /// MyTV expects firstName = "Họ Đệm", lastName = "Tên". Names without a comma pass through unchanged.
+        /// </summary>
+        internal static (string FirstName, string LastName) ToMyTvName(string? pmsLastName, string? pmsFirstName)
+        {
+            var full = (pmsLastName ?? "").Trim();
+            var given = (pmsFirstName ?? "").Trim();
+            var comma = full.IndexOf(',');
+            if (comma < 0)
+                return (given, full);
+
+            var family = full.Substring(0, comma).Trim();
+            var afterComma = full.Substring(comma + 1).Trim();
+            return (family, afterComma.Length > 0 ? afterComma : given);
         }
 
         internal static string ParseRoomNo(string description) => ParsePipeTag(description, "RN");
