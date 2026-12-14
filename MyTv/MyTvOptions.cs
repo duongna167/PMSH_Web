@@ -7,6 +7,7 @@ namespace MyTv
         public bool Enabled { get; set; }
         public string BaseUrl { get; set; } = "https://b2bpms.mytv.vn";
         public string Token { get; set; } = "";
+        /// <summary>hotel-id header — MyTV issued, not ConfigSystem.HotelID.</summary>
         public string HotelId { get; set; } = "";
         public int IntervalSeconds { get; set; } = 30;
         public int BatchSize { get; set; } = 100;
