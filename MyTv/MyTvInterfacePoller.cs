@@ -210,7 +210,7 @@ namespace MyTv
             var prefix = "InterfaceID=" + interfaceId + " ma=" + key + " room=" + room;
             var max = MaxAttempts();
             var attemptPrefix = attempt > 1 ? prefix + " retry attempt=" + attempt + "/" + max : prefix;
-            var outcome = await TrySyncRoomAsync(room, hotelId, attemptPrefix, cancellationToken);
+            var outcome = await TrySyncRoomAsync(room, hotelId, key, attemptPrefix, cancellationToken);
             if (outcome == PostOutcome.Success)
             {
                 _retries.Remove(room);
@@ -240,6 +240,7 @@ namespace MyTv
         private async Task<PostOutcome> TrySyncRoomAsync(
             string room,
             string hotelId,
+            string key,
             string prefix,
             CancellationToken cancellationToken)
         {
@@ -247,7 +248,7 @@ namespace MyTv
             List<MyTvGuestDto> guests;
             try
             {
-                guests = HydrateGuests(room);
+                guests = HydrateGuests(room, key);
             }
             catch (Exception ex)
             {
@@ -294,7 +295,7 @@ namespace MyTv
         private int MaxAttempts() => _options.RetryMaxAttempts > 0 ? _options.RetryMaxAttempts : 3;
         private int BackoffSeconds() => _options.RetryBackoffSeconds > 0 ? _options.RetryBackoffSeconds : 30;
 
-        internal static List<MyTvGuestDto> HydrateGuests(string roomNo)
+        internal static List<MyTvGuestDto> HydrateGuests(string roomNo, string? interfaceKey = null)
         {
             var guests = new List<MyTvGuestDto>();
             var safeRoom = (roomNo ?? "").Replace("'", "''");
@@ -303,6 +304,10 @@ namespace MyTv
                 "FROM Reservation " +
                 "WHERE Status IN (1, 6) AND RoomNo = '" + safeRoom + "' " +
                 "ORDER BY CASE WHEN MainGuest = 1 THEN 0 ELSE 1 END, ID");
+            var liveNow = string.Equals(interfaceKey, "RICO", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(interfaceKey, "RICI", StringComparison.OrdinalIgnoreCase)
+                ? DateTime.Now
+                : (DateTime?)null;
 
             for (var i = 0; i < dt.Rows.Count; i++)
             {
@@ -312,13 +317,18 @@ namespace MyTv
                 if (string.IsNullOrEmpty(lastName) && string.IsNullOrEmpty(firstName))
                     continue;
 
+                var (arrival, departure) = FormatStayDates(
+                    dt.Rows[i]["ArrivalDate"],
+                    dt.Rows[i]["DepartureDate"],
+                    liveNow);
+
                 guests.Add(new MyTvGuestDto
                 {
                     Title = (Convert.ToString(dt.Rows[i]["Title"]) ?? "").Trim().TrimEnd('.'),
                     LastName = lastName,
                     FirstName = firstName,
-                    Arrival = FormatDate(dt.Rows[i]["ArrivalDate"]),
-                    Departure = FormatDate(dt.Rows[i]["DepartureDate"])
+                    Arrival = arrival,
+                    Departure = departure
                 });
             }
 
@@ -358,15 +368,40 @@ namespace MyTv
             return "";
         }
 
-        private static string FormatDate(object value)
+        /// <summary>
+        /// RICO / RICI: arrival = now. Departure = web departure date at 12:00, or next day 12:00 if same/earlier.
+        /// </summary>
+        internal static (string Arrival, string Departure) FormatStayDates(
+            object arrivalValue,
+            object departureValue,
+            DateTime? liveNow)
+        {
+            var arrival = ToDateTime(arrivalValue);
+            var departure = ToDateTime(departureValue);
+
+            if (liveNow.HasValue)
+            {
+                arrival = liveNow.Value;
+                var depDate = departure.HasValue && departure.Value.Date > arrival.Value.Date
+                    ? departure.Value.Date
+                    : arrival.Value.Date.AddDays(1);
+                departure = depDate.AddHours(12);
+            }
+
+            return (
+                arrival.HasValue ? arrival.Value.ToString("yyyy/MM/dd HH:mm:ss") : "",
+                departure.HasValue ? departure.Value.ToString("yyyy/MM/dd HH:mm:ss") : "");
+        }
+
+        private static DateTime? ToDateTime(object value)
         {
             if (value == null || value == DBNull.Value)
-                return "";
+                return null;
             if (value is DateTime dt && dt.Year > 1900)
-                return dt.ToString("yyyy/MM/dd HH:mm:ss");
+                return dt;
             if (DateTime.TryParse(Convert.ToString(value), out var parsed) && parsed.Year > 1900)
-                return parsed.ToString("yyyy/MM/dd HH:mm:ss");
-            return "";
+                return parsed;
+            return null;
         }
 
         private static void AdvanceCursor(string interfaceId)
