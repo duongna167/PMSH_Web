@@ -22,7 +22,7 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Localization;
 using Microsoft.AspNetCore.Mvc.ApplicationParts;
 using Microsoft.Extensions.Options;
-using MyTv;
+using PmsInterface;
 using Microsoft.Extensions.FileProviders;
 using Miscellaneous.Controllers;
 using Miscellaneous.Hubs;
@@ -148,17 +148,7 @@ mvcBuilder.PartManager.ApplicationParts.Add(
     new AssemblyPart(typeof(AllotmentController).Assembly));
 
 builder.Services.AddHttpClient();
-builder.Services.Configure<MyTvOptions>(builder.Configuration.GetSection(MyTvOptions.SectionName));
-builder.Services.AddHttpClient("MyTvIptv", (sp, client) =>
-{
-    var options = sp.GetRequiredService<IOptions<MyTvOptions>>().Value;
-    var baseUrl = (options.BaseUrl ?? "").Trim();
-    if (!string.IsNullOrEmpty(baseUrl))
-        client.BaseAddress = new Uri(baseUrl.TrimEnd('/') + "/");
-    client.Timeout = TimeSpan.FromSeconds(60);
-});
-builder.Services.AddSingleton<IMyTvIptvService, MyTvIptvService>();
-builder.Services.AddHostedService<MyTvInterfacePoller>();
+builder.Services.AddPmsInterfaces(builder.Configuration);
 builder.Services.AddSignalR();
 builder.Services.AddControllersWithViews();
 builder.Services.AddDevExpressControls();

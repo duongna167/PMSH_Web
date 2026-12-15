@@ -16,50 +16,53 @@ namespace MyTv
             "GI", "RR", "GC", "RICO", "GO", "RICI"
         };
 
-        private static readonly HashSet<string> OccupancyChangeKeys = new(StringComparer.OrdinalIgnoreCase)
-        {
-            "GO", "RICI", "RR"
-        };
-
         private readonly IMyTvIptvService _iptv;
         private readonly ILogger<MyTvInterfacePoller> _logger;
         private readonly MyTvOptions _options;
+        private readonly string _contentRoot;
         private readonly SemaphoreSlim _tick = new(1, 1);
         private readonly MyTvRetryQueue _retries;
 
         public MyTvInterfacePoller(
             IMyTvIptvService iptv,
             ILogger<MyTvInterfacePoller> logger,
-            IOptions<MyTvOptions> options)
+            IOptions<MyTvOptions> options,
+            IHostEnvironment env)
         {
             _iptv = iptv;
             _logger = logger;
             _options = options.Value;
+            _contentRoot = string.IsNullOrWhiteSpace(env.ContentRootPath)
+                ? AppContext.BaseDirectory
+                : env.ContentRootPath;
             _retries = new MyTvRetryQueue(RetryFilePath(), FileLog);
         }
 
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
         {
             var interval = TimeSpan.FromSeconds(_options.IntervalSeconds > 0 ? _options.IntervalSeconds : 30);
+            FileLog("started enabled=" + _options.Enabled + " log=" + LogRoot());
             while (!stoppingToken.IsCancellationRequested)
             {
                 try
                 {
-                    await Task.Delay(interval, stoppingToken);
                     if (!await _tick.WaitAsync(0, stoppingToken))
                     {
                         FileLog("skip tick: previous still running");
-                        continue;
+                    }
+                    else
+                    {
+                        try
+                        {
+                            await ProcessBatchAsync(stoppingToken);
+                        }
+                        finally
+                        {
+                            _tick.Release();
+                        }
                     }
 
-                    try
-                    {
-                        await ProcessBatchAsync(stoppingToken);
-                    }
-                    finally
-                    {
-                        _tick.Release();
-                    }
+                    await Task.Delay(interval, stoppingToken);
                 }
                 catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
                 {
@@ -76,7 +79,10 @@ namespace MyTv
         private async Task ProcessBatchAsync(CancellationToken stoppingToken)
         {
             if (!_options.Enabled)
+            {
+                FileLog("skip: MyTv.Enabled=false");
                 return;
+            }
 
             var token = _options.Token ?? "";
             var hotelId = (_options.HotelId ?? "").Trim();
@@ -113,8 +119,6 @@ namespace MyTv
                 return;
             }
 
-            var postedRooms = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
             for (var i = 0; i < dt.Rows.Count; i++)
             {
                 if (stoppingToken.IsCancellationRequested)
@@ -142,22 +146,28 @@ namespace MyTv
                         continue;
                     }
 
-                    if (!OccupancyChangeKeys.Contains(key) && postedRooms.Contains(room))
-                    {
-                        FileLog("InterfaceID=" + id + " ma=" + key + " room=" + room + " skip duplicate room this tick");
-                        AdvanceCursor(id);
-                        continue;
-                    }
+                    var roomSuperseded = LaterEventTouchesRoom(dt, i, room);
+                    var oldSuperseded = key.Equals("RR", StringComparison.OrdinalIgnoreCase)
+                        && !string.IsNullOrWhiteSpace(oldRoom)
+                        && !oldRoom.Equals(room, StringComparison.OrdinalIgnoreCase)
+                        && LaterEventTouchesRoom(dt, i, oldRoom);
 
-                    await SyncRoomAsync(id, key, room, hotelId, 1, stoppingToken);
-                    postedRooms.Add(room);
+                    if (roomSuperseded)
+                    {
+                        FileLog("InterfaceID=" + id + " ma=" + key + " room=" + room
+                            + " skip superseded by later event this tick");
+                    }
+                    else
+                    {
+                        await SyncRoomAsync(id, key, room, hotelId, 1, stoppingToken);
+                    }
 
                     if (key.Equals("RR", StringComparison.OrdinalIgnoreCase)
                         && !string.IsNullOrWhiteSpace(oldRoom)
-                        && !oldRoom.Equals(room, StringComparison.OrdinalIgnoreCase))
+                        && !oldRoom.Equals(room, StringComparison.OrdinalIgnoreCase)
+                        && !oldSuperseded)
                     {
                         await SyncRoomAsync(id, key, oldRoom, hotelId, 1, stoppingToken);
-                        postedRooms.Add(oldRoom);
                     }
 
                     AdvanceCursor(id);
@@ -352,6 +362,33 @@ namespace MyTv
             return (family, afterComma.Length > 0 ? afterComma : given);
         }
 
+        private bool LaterEventTouchesRoom(DataTable dt, int index, string room)
+        {
+            if (dt == null || string.IsNullOrWhiteSpace(room))
+                return false;
+
+            for (var j = index + 1; j < dt.Rows.Count; j++)
+            {
+                var laterKey = (Convert.ToString(dt.Rows[j]["KeyValue"]) ?? "").Trim();
+                if (!PostKeys.Contains(laterKey))
+                    continue;
+
+                var laterDesc = Convert.ToString(dt.Rows[j]["Description"]) ?? "";
+                var laterRoom = ParsePipeTag(laterDesc, "RN");
+                if (room.Equals(laterRoom, StringComparison.OrdinalIgnoreCase))
+                    return true;
+
+                if (laterKey.Equals("RR", StringComparison.OrdinalIgnoreCase))
+                {
+                    var laterOld = ParsePipeTag(laterDesc, "RO");
+                    if (room.Equals(laterOld, StringComparison.OrdinalIgnoreCase))
+                        return true;
+                }
+            }
+
+            return false;
+        }
+
         internal static string ParseRoomNo(string description) => ParsePipeTag(description, "RN");
 
         internal static string ParsePipeTag(string description, string tag)
@@ -451,8 +488,11 @@ namespace MyTv
                 || configured.Equals("logs", StringComparison.OrdinalIgnoreCase)
                 || configured.Equals("logs/mytv.log", StringComparison.OrdinalIgnoreCase)
                 || configured.EndsWith("/mytv.log", StringComparison.OrdinalIgnoreCase))
-                return Path.Combine("logs", "mytv");
-            return configured.TrimEnd('/');
+                configured = Path.Combine("logs", "mytv");
+            configured = configured.TrimEnd('/', '\\');
+            return Path.IsPathRooted(configured)
+                ? configured
+                : Path.GetFullPath(configured, _contentRoot);
         }
 
         private string DailyLogPath(string kind)
