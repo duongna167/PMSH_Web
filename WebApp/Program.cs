@@ -326,7 +326,7 @@ app.UseSession();
 app.UseAuthentication();
 app.Use(WebApp.Infrastructure.SingleDeviceLoginGuard.Enforce);
 app.UseAuthorization();
-app.Map("/pms-card-reader/ws", async context =>
+app.Map("/card-reader/ws", async context =>
 {
     if (!app.Configuration.GetValue<bool>("PmsCardReader:Enabled")) { context.Response.StatusCode = 503; return; }
     await context.RequestServices.GetRequiredService<PmsCardReaderBroker>().HandleAsync(context);
