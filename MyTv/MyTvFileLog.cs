@@ -5,7 +5,6 @@ namespace MyTv
     internal static class MyTvFileLog
     {
         private static readonly object Sync = new();
-        private const long RollBytes = 10 * 1024 * 1024;
 
         public static void Write(string logPath, string line)
         {
@@ -23,18 +22,6 @@ namespace MyTv
 
                 lock (Sync)
                 {
-                    if (File.Exists(fullPath))
-                    {
-                        var info = new FileInfo(fullPath);
-                        if (info.Length >= RollBytes)
-                        {
-                            var bak = fullPath + ".1";
-                            if (File.Exists(bak))
-                                File.Delete(bak);
-                            File.Move(fullPath, bak);
-                        }
-                    }
-
                     File.AppendAllText(fullPath,
                         DateTime.Now.ToString("dd.MM.yy HH:mm:ss") + " - " + line + Environment.NewLine,
                         Encoding.UTF8);

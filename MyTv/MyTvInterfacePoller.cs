@@ -440,21 +440,30 @@ namespace MyTv
             return text.Replace("\r", " ").Replace("\n", " ").Trim();
         }
 
-        private string SendLogPath() => SiblingLog(_options.LogPath, "log_send.log");
-        private string ResLogPath() => SiblingLog(_options.LogPath, "log_res.log");
-        private string RetryFilePath() => SiblingLog(_options.LogPath, "mytv_retry.json");
+        private string SendLogPath() => DailyLogPath("log_send");
+        private string ResLogPath() => DailyLogPath("log_res");
+        private string RetryFilePath() => Path.Combine(LogRoot(), "mytv_retry.json");
 
-        private static string SiblingLog(string logPath, string fileName)
+        private string LogRoot()
         {
-            if (string.IsNullOrWhiteSpace(logPath))
-                return Path.Combine("logs", fileName);
-            var dir = Path.GetDirectoryName(logPath);
-            return string.IsNullOrEmpty(dir) ? fileName : Path.Combine(dir, fileName);
+            var configured = (_options.LogPath ?? "").Trim().Replace('\\', '/');
+            if (string.IsNullOrEmpty(configured)
+                || configured.Equals("logs", StringComparison.OrdinalIgnoreCase)
+                || configured.Equals("logs/mytv.log", StringComparison.OrdinalIgnoreCase)
+                || configured.EndsWith("/mytv.log", StringComparison.OrdinalIgnoreCase))
+                return Path.Combine("logs", "mytv");
+            return configured.TrimEnd('/');
+        }
+
+        private string DailyLogPath(string kind)
+        {
+            var stamp = DateTime.Now.ToString("ddMMyyyy");
+            return Path.Combine(LogRoot(), kind, kind + "_" + stamp + ".log");
         }
 
         private void FileLog(string line)
         {
-            FileLogTo(_options.LogPath, line);
+            FileLogTo(DailyLogPath("mytv_log"), line);
         }
 
         private void FileLogTo(string path, string line)
