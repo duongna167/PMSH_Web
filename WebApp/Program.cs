@@ -22,7 +22,7 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Localization;
 using Microsoft.AspNetCore.Mvc.ApplicationParts;
 using Microsoft.Extensions.Options;
-using Interface;
+using PmsInterface;
 using Microsoft.Extensions.FileProviders;
 using Miscellaneous.Controllers;
 using Miscellaneous.Hubs;

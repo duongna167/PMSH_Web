@@ -3,7 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using MyTv;
 
-namespace Interface
+namespace PmsInterface
 {
     public static class InterfaceServiceCollectionExtensions
     {
