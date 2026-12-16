@@ -214,6 +214,10 @@
         padding-top: 2px !important;
         padding-bottom: 2px !important;
     }
+    #ousm_popupNewGrid #ousm_loginNamenew[readonly] {
+        background-color: #f3f4f6;
+        color: #59616b;
+    }
     #ousm_popupNewGrid .btn {
         padding: 2px 8px !important;
     }
@@ -379,7 +383,7 @@
 
                             <div class="border p-2 ousm-cell">
                                 <div class="row g-2 align-items-center mb-1">
-                                    <div class="col-4 text-end text-nowrap">Login Name</div>
+                                    <label for="ousm_loginNamenew" class="col-4 text-end text-nowrap">Login Name</label>
                                     <div class="col-8">
                                         <input id="ousm_loginNamenew" class="form-control form-control-sm">
                                     </div>
@@ -892,7 +896,8 @@
 
             // Lấy value trước
             const id = Number($("#ousm_txtid").val()) || 0;
-            const loginName = $("#ousm_loginNamenew").val();
+            const $loginName = $("#ousm_loginNamenew");
+            const loginName = ($loginName.val() || "").trim();
             const password = $("#ousm_passWord").val() || "";
             const confirmPass = $("#ousm_confirmPass").val() || "";
             const showingResetPassword = password === self.displayedResetPassword && confirmPass === password;
@@ -909,7 +914,7 @@
             const sex = $("input[name='ousm_sex']:checked").val();
 
             // ===== VALIDATE =====
-            if (!loginName) {
+            if (!id && !loginName) {
                 showToast("Warning", "Login Name is required", false);
                 return;
             }
@@ -971,8 +976,6 @@
             // ===== DATA =====
             const data = {
                 ID: id,
-                LoginName: loginName,
-
                 FirstName: firstName,
                 LastName: lastName,
                 MiddleName: middleName,
@@ -1008,6 +1011,9 @@
 
                 IsShow: true
             };
+            if (!id) {
+                data.LoginName = loginName;
+            }
             if (changePassword) {
                 data.PasswordHash = password;
                 data.confirmPassword = confirmPass;
@@ -1026,6 +1032,9 @@
                         if (closeAfterSave) $("#ousm_popupNewGrid").modal("hide");
                         else {
                             FormModal.keepSavedRecord("#ousm_txtid", response.data?.id);
+                            if (!id && Number(response.data?.id) > 0) {
+                                $loginName.val(loginName).prop("readOnly", true);
+                            }
                             self.clearPasswordFields(true);
                         }
                         self.usersManagementData();
@@ -1160,7 +1169,7 @@
             $("#ousm_postalCode").val(data.postalCode ?? "");
             $("#ousm_resident").val(data.resident ?? "");
 
-            $("#ousm_loginNamenew").val(data.loginName ?? "");
+            $("#ousm_loginNamenew").val(data.loginName ?? "").prop("readOnly", true);
 
             UI.setHiddenDate("ousm_expiredate", data.passExpireDate);
 
@@ -1197,7 +1206,7 @@
             $("#ousm_postalCode").val("");
             $("#ousm_resident").val("");
 
-            $("#ousm_loginNamenew").val("");
+            $("#ousm_loginNamenew").val("").prop("readOnly", false);
             $("#ousm_emailAdress").val("");
 
             $("#ousm_ischeckCashier").prop("checked", false);
