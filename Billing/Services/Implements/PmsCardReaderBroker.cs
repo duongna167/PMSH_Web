@@ -73,7 +73,7 @@ public sealed class PmsCardReaderBroker
         {
             _agents.TryGetValue(stationId, out oldSocket);
             _agents[stationId] = socket;
-            MergeStationStatus(stationId, true, "Card reader connected", null, null);
+            MergeStationStatus(stationId, false, "Agent connected; waiting for the reader", null, null);
         }
 
         if (oldSocket is not null && !ReferenceEquals(oldSocket, socket))
@@ -85,8 +85,8 @@ public sealed class PmsCardReaderBroker
         await BroadcastAsync(stationId, JsonSerializer.Serialize(new
         {
             type = "status",
-            connected = true,
-            message = "Card reader connected",
+            connected = false,
+            message = "Agent connected; waiting for the reader",
             machineName = snap.MachineName,
             portName = snap.PortName
         }), cancellationToken);

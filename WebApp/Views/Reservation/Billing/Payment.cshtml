@@ -113,11 +113,13 @@
         stopSmcReader(); smcReaderState.stopped = false;
         function connect() {
             if (smcReaderState.stopped) return;
-            let station = new URLSearchParams(window.location.search).get('cardStation') || '';
-            try {
-                station = station || localStorage.getItem('oneS.pmsCardReader.stationId') || '';
-                if (station && /^[a-z0-9][a-z0-9._-]{0,63}$/i.test(station)) localStorage.setItem('oneS.pmsCardReader.stationId', station.toLowerCase());
-            } catch (_) { }
+            const station = window.oneSPmsCardReaderStation?.get() || '';
+            if (!station) {
+                showSmcReaderStatus('disconnected', 'Select reader');
+                $('#smcReaderStatus').attr('title', 'Open PMS from CardReaderAgent on the computer connected to the reader.');
+                return;
+            }
+            $('#smcReaderStatus').attr('title', 'Reader station: ' + station);
             showSmcReaderStatus('unstable', smcReaderState.hadConnection ? 'Reconnecting...' : 'Connecting...');
             const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
             const socket = new WebSocket(protocol + '//' + window.location.host + '/Billing/PaymentCardReader?station=' + encodeURIComponent(station));
@@ -126,6 +128,7 @@
                 if (socket !== smcReaderState.socket) return;
                 let data; try { data = JSON.parse(event.data); } catch (_) { return; }
                 if (data.type === 'status' || data.type === 'error') {
+                    $('#smcReaderStatus').attr('title', [data.machineName || station, data.portName, data.message].filter(Boolean).join(' — '));
                     setSmcReaderConnected(data.type === 'status' && data.connected === true);
                 } else if (data.type === 'card') {
                     setSmcReaderConnected(true);
