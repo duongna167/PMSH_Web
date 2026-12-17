@@ -133,11 +133,15 @@ namespace Reservation.Services.Implements
                 TotalCheckedIn = 0
             };
 
-            int blockedShareRoom = 0;
+            var blockedShareRooms = new HashSet<int>();
 
-            foreach (ReservationCheckInDto item in items)
+            foreach (ReservationCheckInDto item in items.GroupBy(x => x.ReservationId).Select(x => x.First()).OrderBy(x => x.ShareRoom).ThenByDescending(x => x.IsMainGuest))
             {
-                CheckInItemResult itemResult = ProcessSingleItem(item, request, ref blockedShareRoom, applyAlertRule);
+                CheckInItemResult itemResult;
+                try { itemResult = ProcessSingleItem(item, request, blockedShareRooms, applyAlertRule); }
+                catch (Exception ex) { itemResult = BuildFail(item, ex.Message); }
+                if (!itemResult.Success && item.IsMainGuest && item.ShareRoom > 0)
+                    blockedShareRooms.Add(item.ShareRoom);
                 result.Items.Add(itemResult);
                 result.Messages.Add(itemResult.Message ?? string.Empty);
 
@@ -170,7 +174,7 @@ namespace Reservation.Services.Implements
         private CheckInItemResult ProcessSingleItem(
             ReservationCheckInDto item,
             CheckInRequest request,
-            ref int blockedShareRoom,
+            HashSet<int> blockedShareRooms,
             bool applyAlertRule)
         {
             if (!HasRoom(item))
@@ -189,7 +193,7 @@ namespace Reservation.Services.Implements
             {
                 if (item.IsMainGuest)
                 {
-                    blockedShareRoom = item.ShareRoom;
+                    blockedShareRooms.Add(item.ShareRoom);
                 }
 
                 return BuildFail(
@@ -199,7 +203,7 @@ namespace Reservation.Services.Implements
                         : "Reservation has check-in alert: " + alertMessage);
             }
 
-            if (applyAlertRule && IsBlockedByMainGuest(item, blockedShareRoom))
+            if (applyAlertRule && IsBlockedByMainGuest(item, blockedShareRooms))
             {
                 return BuildFail(item, "Main guest was not checked in, sharer is blocked.");
             }
@@ -254,7 +258,7 @@ namespace Reservation.Services.Implements
             return filterType is >= 1 and <= 4;
         }
 
-        private static bool IsBlockedByMainGuest(ReservationCheckInDto item, int blockedShareRoom)
+        private static bool IsBlockedByMainGuest(ReservationCheckInDto item, HashSet<int> blockedShareRooms)
         {
             if (item == null)
             {
@@ -262,8 +266,8 @@ namespace Reservation.Services.Implements
             }
 
             return !item.IsMainGuest
-                   && blockedShareRoom > 0
-                   && item.ShareRoom == blockedShareRoom;
+                   && item.ShareRoom > 0
+                   && blockedShareRooms.Contains(item.ShareRoom);
         }
 
         #endregion
@@ -328,7 +332,7 @@ namespace Reservation.Services.Implements
             string confirmationNo,
             List<int> selectedReservationIds)
         {
-            DataTable dt = _reservationService.ResConfNoList(Convert.ToInt32(confirmationNo));
+            DataTable dt = GroupCheckInCandidates.Load(confirmationNo);
             List<ReservationCheckInDto> result = [];
 
             foreach (DataRow row in dt.Rows)
@@ -338,7 +342,7 @@ namespace Reservation.Services.Implements
                     ReservationId = row["ID"] == DBNull.Value ? 0 : Convert.ToInt32(row["ID"]),
                     RoomId = row["RoomID"] == DBNull.Value ? 0 : Convert.ToInt32(row["RoomID"]),
                     NoOfRoom = row["Nbr"] == DBNull.Value ? 0 : Convert.ToInt32(row["Nbr"]),
-                    RoomNo = row["RoNo"] == DBNull.Value ? string.Empty : row["RoNo"].ToString() ?? string.Empty,
+                    RoomNo = row["RoomNo"] == DBNull.Value ? string.Empty : row["RoomNo"].ToString() ?? string.Empty,
                     HKStatusId = row["HKStatusID"] == DBNull.Value ? 0 : Convert.ToInt32(row["HKStatusID"]),
                     IsMainGuest = row["MG"] != DBNull.Value && row["MG"].ToString() == "X",
                     ShareRoom = row["SR"] == DBNull.Value ? 0 : Convert.ToInt32(row["SR"])
@@ -356,7 +360,7 @@ namespace Reservation.Services.Implements
 
             List<ReservationCheckInDto> orderedResult = [];
 
-            foreach (int reservationId in selectedReservationIds)
+            foreach (int reservationId in selectedReservationIds.Distinct())
             {
                 if (itemByReservationId.TryGetValue(reservationId, out ReservationCheckInDto? item) && item != null)
                 {

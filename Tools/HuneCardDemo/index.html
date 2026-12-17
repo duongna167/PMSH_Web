@@ -1,0 +1,74 @@
+<!doctype html><html lang="en-GB"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HUNE — Room Card Demo</title>
+<style>*{box-sizing:border-box}body{margin:0;background:white;font:13px Arial,sans-serif;color:#253746}main{width:100%;max-width:none;margin:0;background:white;border:0;border-radius:0;overflow:hidden}header{background:#027c75;color:white;padding:12px 20px;font-size:17px}section{padding:4px 10px 10px}p{line-height:1.5}.status{padding:10px 12px;background:#f3f7f6;border:1px solid #dce6e3;margin:0 0 16px;line-height:1.5}.row{display:grid;grid-template-columns:160px 1fr;align-items:center;gap:10px;margin:10px 0}input,select,button{font:inherit}input:not([type=checkbox]),select{height:32px;border:1px solid #cbd5dd;border-radius:3px;padding:5px 8px;width:100%}button{background:white;border:1px solid #027c75;border-radius:3px;padding:8px 17px;cursor:pointer}button.primary{background:#027c75;color:white}button:disabled{opacity:.5;cursor:wait}.actions{display:flex;gap:8px;margin:18px 0}pre{background:#f5f7f7;border:1px solid #dce3e3;padding:12px;white-space:pre-wrap;min-height:110px;line-height:1.6}.hint{font-size:12px;color:#5c6c76}label.mode{display:flex;gap:8px;align-items:center}.warn{color:#9b5915}@media(max-width:600px){main{margin:0}.row{grid-template-columns:120px 1fr}section{padding:4px 10px 10px}}</style>
+<main><section>
+
+<div class="status" id="status" role="status" hidden>Checking configuration...</div>
+
+<div class="row"><label for="com">Encoder Port</label><select id="com"></select></div>
+<div class="row"><label for="serial">Card Serial Number</label><input id="serial" readonly placeholder="Click Read Card"></div>
+<div class="row"><label for="cardNo">Hune Card Number</label><input id="cardNo" type="number" min="1" value="1"></div>
+<div class="row"><label for="room">Reservation Room</label><input id="room" readonly placeholder="Select a reservation with an assigned room"></div>
+<div class="row"><label for="address">Hune Lock Address</label><input id="address" readonly placeholder="From reservation / Hune configuration"></div>
+<div class="row"><label for="roomPass">RoomPass</label><input id="roomPass" type="password" autocomplete="off" maxlength="32" placeholder="Enter the Hune room password"></div>
+<div class="row"><label for="inAt">Check-in Date / Time</label><input id="inAt" type="datetime-local"></div>
+<div class="row"><label for="outAt">Check-out Date / Time</label><input id="outAt" type="datetime-local"></div>
+
+<label class="mode"><input id="simulation" type="checkbox">Simulation - no physical card will be written</label>
+<div class="actions"><button id="read">Read Card</button><button id="write" class="primary" disabled>Write Card</button></div>
+<pre id="result" role="status" aria-live="polite">No operation performed.</pre>
+
+</section></main>
+<script>
+const token='__SESSION__', $=id=>document.getElementById(id);
+let snapshot=null,busy=false,roomReady=false;
+const bookingRoom=(new URLSearchParams(location.search).get("room")||"").trim();
+$("room").value=bookingRoom;
+const localDate=d=>new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16);
+$('inAt').value=localDate(new Date());$('outAt').value=localDate(new Date(Date.now()+86400000));
+const booking=new URLSearchParams(location.search);
+
+for(const [key,id] of [['arrival','inAt'],['departure','outAt']]){const v=booking.get(key);if(v&&!Number.isNaN(new Date(v).getTime()))$(id).value=localDate(new Date(v))}
+function canWrite(){return !!snapshot&&roomReady&&!busy}
+async function loadRoom(){
+ const r=await api('room?room='+encodeURIComponent(bookingRoom));
+ roomReady=r.ready;$('address').value=r.address;
+ document.querySelector('label[for="address"]').textContent=r.demo?"Hune Address (Demo)":"Hune Lock Address";
+ if(!bookingRoom)$('result').textContent='Please assign a room to the reservation before issuing a key card.';
+ else if(!r.ready)$('result').textContent=r.message+' Configure RoomAddresses in hune.local.json to match the lock setup.';
+}
+function invalidate(){snapshot=null;$('serial').value='';$('write').disabled=true}
+$('simulation').onchange=invalidate;$('com').onchange=invalidate;
+async function api(path,data){const res=await fetch('/api/'+path,{method:data?'POST':'GET',headers:{'X-Hune-Session':token,...(data?{'Content-Type':'application/json'}:{})},...(data?{body:JSON.stringify(data)}:{})});if(!res.ok)throw Error('Unable to complete the request ('+res.status+').');return res.json()}
+async function status(){
+ const s=await api('status'),current=$('com').value;
+ $('com').replaceChildren(new Option('-- Select the Hune encoder port --',''));
+ for(const p of s.ports)$('com').add(new Option(p,p.replace(/^COM/,'')));
+ if(!s.ports.includes('COM'+s.configuredCom)){const option=new Option('COM'+s.configuredCom+' - configured port, not detected',String(s.configuredCom));option.disabled=true;$('com').add(option)}
+ $('com').value=s.ports.includes('COM'+current)?current:s.ports.includes('COM'+s.configuredCom)?String(s.configuredCom):'';
+ $('status').textContent=(s.x86?'32-bit application':'Incorrect application architecture')+' · '+(s.dllPresent?'Hune DLL available':'Hune DLL missing')+' · Detected Windows ports: '+(s.ports.join(', ')||'none')+'. Select the Hune USB serial port before reading.';
+ await loadRoom();
+}
+async function run(write){
+if(busy)return;busy=true;const old=snapshot;document.querySelectorAll('button,input,select').forEach(e=>e.disabled=true);
+$('result').textContent=write?'Writing and verifying. Keep the card on the encoder...':'Reading card...';
+try{if(write&&(!old||!roomReady))throw Error('Read the card and resolve the reservation room address before writing.');const d={com:Number($('com').value),simulation:$('simulation').checked,expectedSn:old?.serial||'',cardNo:Number($('cardNo').value),bookingRoom:bookingRoom,address:$('address').value.trim(),roomPass:$('roomPass').value.trim(),inAt:$('inAt').value,outAt:$('outAt').value};
+const r=await api(write?'write':'read',d);
+$('result').textContent=(r.simulation?'[SIMULATION] ':'[PHYSICAL CARD] ')+r.message+(r.card?'\nSerial: '+r.card.serial+'\nCard Number: '+r.card.cardNo+'\nAddress: '+r.card.address+'\nExpiry: '+r.card.timeData:'')+(r.note?'\n'+r.note:'');
+snapshot=!write&&r.ok?r.card:null;$('serial').value=snapshot?.serial||r.card?.serial||'';
+}catch(e){snapshot=null;$('result').textContent=e.message+' If a write was in progress, keep the card for readback before retrying.'}
+finally{busy=false;document.querySelectorAll('button,input,select').forEach(e=>e.disabled=false);$('serial').readOnly=true;$('write').disabled=!canWrite()}
+}
+$('read').onclick=()=>run(false);$('write').onclick=()=>run(true);
+status().catch(e=>$('status').textContent=e.message);
+
+(function(){
+ function reportSize(){
+  if(window.parent===window)return;
+  window.parent.postMessage({type:'pmsh-hune-content-size',height:Math.ceil(document.querySelector('main').getBoundingClientRect().height)+4},'*');
+ }
+ new ResizeObserver(reportSize).observe(document.querySelector('main'));
+ window.addEventListener('load',reportSize);
+ window.addEventListener('resize',reportSize);
+ reportSize();
+})();
+</script></html>

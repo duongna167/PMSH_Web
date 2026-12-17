@@ -34,6 +34,7 @@
                     </div>
 
                 </div>
+                <div id="groupCheckInSelectionCount" class="small mb-2"></div>
                 <div class="mui-card">
                     <div id="gridContainerSearchGroupCheckInRoom" class="mt-2 gridContainer"></div>
                 </div>
@@ -43,178 +44,129 @@
     </div>
 </div>
 <script>
-    function openModalGroupCheckIn() {
-        $('#modalGroupCheckIn').modal('show');
-        searchGroupCheckInRoom($('input[name="grouupCheckInType"]:checked').val());
-    }
-    function closeModalGroupCheckIn() {
-        $('#modalGroupCheckIn').modal('hide');
-    }
-    $('input[name="grouupCheckInType"]').on('change', function () {
-        var selectedValue = $('input[name="grouupCheckInType"]:checked').val();
-        searchGroupCheckInRoom(selectedValue);
+var groupCheckInContext = { confirmationNo: '', busy: false, request: null };
 
+function openModalGroupCheckIn() {
+    var groupGrid = $('#gra_gridContainer').data('dxDataGrid');
+    var selected = groupGrid ? groupGrid.getSelectedRowsData() : [];
+    var conf = selected.length ? selected[0].ConfirmationNo : (typeof confirmationNo !== 'undefined' ? confirmationNo : '');
+    groupCheckInContext.confirmationNo = String(conf || '').trim();
+    if (!groupCheckInContext.confirmationNo) { showToast('Warning', 'Please select a group first.', false); return; }
+    $('#modalGroupCheckIn').modal('show');
+    searchGroupCheckInRoom($('#modalGroupCheckIn input[name="grouupCheckInType"]:checked').val());
+}
+function closeModalGroupCheckIn() {
+    if (!groupCheckInContext.busy) $('#modalGroupCheckIn').modal('hide');
+}
+$(document).off('change.groupCheckIn', '#modalGroupCheckIn input[name="grouupCheckInType"]')
+.on('change.groupCheckIn', '#modalGroupCheckIn input[name="grouupCheckInType"]', function () {
+    if (!groupCheckInContext.busy) searchGroupCheckInRoom(this.value);
+});
+function searchGroupCheckInRoom(type) {
+    if (groupCheckInContext.request) groupCheckInContext.request.abort();
+    var conf = groupCheckInContext.confirmationNo;
+    if (!conf) return;
+    $('#modalGroupCheckIn button').prop('disabled', true);
+    groupCheckInContext.request = $.ajax({
+        url: '/Reservation/SearchGroupCheckInRoom', dataType: 'json',
+        data: { confirmationNo: conf, type: type },
+        success: function (data) {
+            if (!Array.isArray(data)) {
+                initializeDataGridSearchGroupCheckInRoom([]);
+                showToast('Error', data.error || 'Cannot load group check-in guests.', false);
+                return;
+            }
+            initializeDataGridSearchGroupCheckInRoom(data);
+        },
+        error: function (xhr, status) {
+            if (status !== 'abort') showToast('Error', 'Cannot load group check-in guests.', false);
+        },
+        complete: function () {
+            if (!groupCheckInContext.busy) $('#modalGroupCheckIn button').prop('disabled', false);
+        }
     });
-    function searchGroupCheckInRoom(type) {
-        if (!confirmationNo) {
-            initializeDataGridSearchGroupCheckInRoom([]);
-            showToast('Warning', 'No confirmation number selected.', false);
-            return;
+}
+var columnGroupCheckIn = [
+    { dataField: 'ID', visible: false },
+    { dataField: 'GuestName', caption: 'Guest Name', width: 180 },
+    { dataField: 'MG', caption: 'MG', width: 45 },
+    { dataField: 'RoomNo', caption: 'Room No', width: 80 },
+    { dataField: 'RoomType', caption: 'Room Type', width: 85 },
+    { dataField: 'RoomStatus', caption: 'HK Status', width: 85 },
+    { dataField: 'Status', caption: 'Status', width: 90 },
+    { dataField: 'Arrival', caption: 'Arrival', dataType: 'date', format: 'dd/MM/yyyy', width: 100 },
+    { dataField: 'Departure', caption: 'Departure', dataType: 'date', format: 'dd/MM/yyyy', width: 100 }
+];
+function initializeDataGridSearchGroupCheckInRoom(data) {
+    var element = $('#gridContainerSearchGroupCheckInRoom');
+    var existing = element.data('dxDataGrid');
+    if (existing) existing.dispose();
+    var rows = data.map(function (row) { return Object.assign({}, row, { ID: Number(row.ID || row.ReservationID || row.Id) }); })
+        .filter(function (row) { return row.ID > 0; });
+    element.dxDataGrid({
+        keyExpr: 'ID', dataSource: rows, columns: columnGroupCheckIn,
+        height: 380, showBorders: true, columnAutoWidth: false,
+        paging: { pageSize: 15 },
+        pager: { visible: true, allowedPageSizes: [15, 30, 'all'], showPageSizeSelector: true, showInfo: true },
+        filterRow: { visible: true },
+        selection: { mode: 'multiple', showCheckBoxesMode: 'always', selectAllMode: 'allPages' },
+        selectedRowKeys: rows.map(function (row) { return row.ID; }),
+        onSelectionChanged: function (e) {
+            $('#groupCheckInSelectionCount').text(e.selectedRowKeys.length + ' selected / ' + rows.length + ' guests');
+        },
+        onContentReady: function (e) {
+            $('#groupCheckInSelectionCount').text(e.component.getSelectedRowKeys().length + ' selected / ' + rows.length + ' guests');
         }
-        $.ajax({
-            url: '/Reservation/SearchGroupCheckInRoom',
-            type: 'get',
-            dataType: 'json',
-            data: {
-                confirmationNo: confirmationNo,
-                type: type
-            },
-            crossDomain: false,
-            headers: { "X-CSRF-TOKEN-HEADERNAME": jQuery("input[name='__RequestVerificationToken']").val() },
-            success: function (result) {
-                console.log('SearchGroupCheckInRoom result:', result);
-                // Backend trả Json(0) khi confirmationNo rỗng hoặc lỗi trả string
-                var safeResult = Array.isArray(result) ? result : [];
-                initializeDataGridSearchGroupCheckInRoom(safeResult);
-
-                if (safeResult.length === 0) {
-                    showToast('Warning', 'No rooms available. Please assign rooms to reservations first.', false);
-                }
-            },
-            error: function (xhr, statusText, err) {
-                if (xhr.status == 401) {
-                    sessionTimeout();
-                }
-            }
+    });
+}
+async function GroupCheckIn() {
+    if (groupCheckInContext.busy) return;
+    var grid = $('#gridContainerSearchGroupCheckInRoom').data('dxDataGrid');
+    var ids = grid ? grid.getSelectedRowKeys().map(Number).filter(function (id) { return id > 0; }) : [];
+    if (!ids.length) { showToast('Warning', 'Please select at least one reservation.', false); return; }
+    groupCheckInContext.busy = true;
+    $('#modalGroupCheckIn button, #modalGroupCheckIn input').prop('disabled', true);
+    try {
+        var confirmResult = await Swal.fire({
+            icon: 'question', title: 'Group Check In',
+            text: 'Check in the ' + ids.length + ' selected guests, including selected room sharers?',
+            showCancelButton: true, confirmButtonText: 'Check In'
         });
-    }
-    // Các cột mặc định cho grid Group Check-In khi chưa có dữ liệu
-    const columnGroupCheckIn = [
-        { dataField: 'ID', caption: 'ID', visible: false },
-        { dataField: 'GuestName', caption: 'Guest Name', width: 180 },
-        { dataField: 'RoomNo', caption: 'Room No', width: 90 },
-        { dataField: 'RoomType', caption: 'Room Type', width: 100 },
-        { dataField: 'RoomStatus', caption: 'HK Status', width: 110 },
-        { dataField: 'Status', caption: 'Status', width: 100 },
-        { dataField: 'Arrival', caption: 'Arrival', dataType: 'date', format: 'dd/MM/yyyy', width: 110 },
-        { dataField: 'Departure', caption: 'Departure', dataType: 'date', format: 'dd/MM/yyyy', width: 110 },
-    ];
-
-    function initializeDataGridSearchGroupCheckInRoom(data) {
-        const $grid = $("#gridContainerSearchGroupCheckInRoom");
-
-        // Hủy instance cũ nếu đã tồn tại để tránh lỗi DevExtreme khi gọi lại
-        const existingInstance = $grid.data("dxDataGrid");
-        if (existingInstance) {
-            existingInstance.dispose();
-        }
-
-        let columns = columnGroupCheckIn;
-
-        if (data && data.length > 0) {
-            columns = Object.keys(data[0]).map(key => {
-                const sampleValue = data[0][key];
-                const isDate =
-                    sampleValue &&
-                    (sampleValue instanceof Date ||
-                        /^\d{4}-\d{2}-\d{2}T/.test(sampleValue));
-
-                return {
-                    dataField: key,
-                    caption: key,
-                    dataType: isDate ? "date" : undefined,
-                    format: isDate ? "dd/MM/yyyy" : undefined
-                };
-            });
-        }
-
-        $grid.dxDataGrid({
-            dataSource: data || [],
-            columns: columns,
-            columnMinWidth: 90,
-            paging: { pageSize: 15 },
-            scrolling: {
-                mode: 'virtual',
-                showScrollbar: 'always',
-                useNative: false,
-            },
-            pager: {
-                visible: true,
-                allowedPageSizes: [15, 20, 'all'],
-                showPageSizeSelector: true,
-                showInfo: true,
-                showNavigationButtons: true,
-            },
-            filterRow: {
-                visible: true,
-                applyFilter: "auto"
-            },
-            selection: {
-                mode: "multiple",
-                showCheckBoxesMode: "always",
-                selectAllMode: "page"
-            },
-        });
-    }
-
-
-    function GroupCheckIn() {
-        const dataGrid = $("#gridContainerSearchGroupCheckInRoom").dxDataGrid("instance");
-        if (!dataGrid) {
-            showToast('Warning', 'Grid is not initialized. Please search rooms first.', false);
-            return;
-        }
-        // Kiểm tra grid có dữ liệu không (phòng chưa được assign)
-        const allRows = dataGrid.getDataSource() ? dataGrid.getDataSource().items() : [];
-        if (!allRows || allRows.length === 0) {
-            showToast('Warning', 'No rooms have been assigned. Please assign rooms to reservations before checking in.', false);
-            return;
-        }
-
-        const selectedItems = dataGrid.getSelectedRowsData();
-        // SP có thể trả về cột tên 'ID' hoặc 'ReservationID' - xử lý cả hai trường hợp
-        const selectedIds = selectedItems
-            .map(item => item.ID || item.ReservationID || item.Id || 0)
-            .filter(id => id > 0);
-
-        const userID = JSON.parse(localStorage.getItem("userID")) || 0;
-        const selectedType = parseInt($('input[name="grouupCheckInType"]:checked').val() || "3");
-
-        if (selectedIds.length === 0) {
-            showToast('Warning', 'Please select at least one reservation from the list.', false);
-            return;
-        }
-
-        const request = {
-            confirmationNo: String(confirmationNo),
-            userId: userID,
-            filterType: selectedType,
+        if (!confirmResult.isConfirmed) return;
+        var request = {
+            confirmationNo: groupCheckInContext.confirmationNo,
+            userId: Number(JSON.parse(localStorage.getItem('userID') || '0')) || 0,
+            filterType: Number($('#modalGroupCheckIn input[name="grouupCheckInType"]:checked').val() || 3),
             ignoreAlert: false,
-            selectedReservationIds: selectedIds
+            selectedReservationIds: ids
         };
-
-        $.ajax({
-            url: '/Reservation/GroupCheckIn',
-            method: 'POST',
-            contentType: 'application/json',
-            data: JSON.stringify(request),
-            success: function (data) {
-                if (data.code === 0) {
-                    closeModalGroupCheckIn();
-                    showToast('Success', data.msg, true);
-                    if (typeof loadGroupData === 'function') {
-                        loadGroupData();
-                    }
-                    return;
-                }
-
-                showToast('Error', data.msg, false);
-            },
-            error: function (err) {
-                console.error("Error sending the ID list:", err);
-            }
+        var data = await $.ajax({
+            url: '/Reservation/GroupCheckIn', method: 'POST',
+            contentType: 'application/json', data: JSON.stringify(request)
         });
+        var result = data.result;
+        var failed = result && result.items ? result.items.filter(function (item) { return !item.success; }) : [];
+        if (typeof loadGroupData === 'function') loadGroupData();
+        if (typeof searchReservation === 'function') searchReservation();
+        if (data.code === 0 && result && result.totalCheckedIn === result.totalRequested) {
+            $('#modalGroupCheckIn').modal('hide');
+            showToast('Success', 'Checked in ' + result.totalCheckedIn + ' guests successfully.', true);
+        } else {
+            await Swal.fire({
+                icon: data.code === 0 ? 'warning' : 'error', title: 'Group Check In',
+                text: (data.msg || 'Check-in was not completed.') + (failed.length ? '\n\n' + failed.map(function (item) {
+                    return 'Reservation ' + item.reservationId + ' / Room ' + item.roomNo + ': ' + item.message;
+                }).join('\n') : '')
+            });
+            searchGroupCheckInRoom(request.filterType);
+        }
+    } catch (error) {
+        showToast('Error', error.responseJSON?.msg || 'Group check-in could not be completed. Refresh the list before retrying.', false);
+        searchGroupCheckInRoom($('#modalGroupCheckIn input[name="grouupCheckInType"]:checked').val());
+    } finally {
+        groupCheckInContext.busy = false;
+        $('#modalGroupCheckIn button, #modalGroupCheckIn input').prop('disabled', false);
     }
-
+}
 
 </script>
