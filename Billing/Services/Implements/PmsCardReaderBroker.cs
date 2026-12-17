@@ -142,12 +142,11 @@ public sealed class PmsCardReaderBroker
 
         try
         {
-            var buffer = new byte[256];
-            while (socket.State == WebSocketState.Open && !cancellationToken.IsCancellationRequested)
+            await ReaderBrowserCommands.RunAsync(socket, id, async (message, token) =>
             {
-                var result = await socket.ReceiveAsync(buffer, cancellationToken);
-                if (result.MessageType == WebSocketMessageType.Close) break;
-            }
+                if (_agents.TryGetValue(stationId, out var agent) && agent.State == WebSocketState.Open)
+                    await SendAsync(agent, message, token);
+            }, cancellationToken);
         }
         catch (OperationCanceledException) { }
         catch (WebSocketException) { }
@@ -223,6 +222,7 @@ public sealed class PmsCardReaderBroker
 
         foreach (var item in browsers.ToArray())
         {
+            if (!ReaderBrowserCommands.TargetsBrowser(message, item.Key)) continue;
             if (item.Value.State != WebSocketState.Open)
             {
                 browsers.TryRemove(item.Key, out _);

@@ -1,0 +1,53 @@
+# One agent for PMS, SMC and POS
+
+Chỉ chạy **một `CardReaderAgent.exe` trên mỗi máy cắm đầu đọc**. Agent mở COM một lần và giữ ba kết nối độc lập tới PMS, SMC và POS. Mỗi web dùng token của chính nó.
+
+Khi cửa sổ/trang đọc thẻ đang có focus, trình duyệt xin quyền nhận thẻ và giữ quyền bằng heartbeat. Agent chọn duy nhất một kết nối trình duyệt trên toàn bộ ba web. Khi chuyển web, tab, cửa sổ, đóng màn hình hoặc mất heartbeat, quyền được chuyển hoặc hết hạn. Heartbeat cũ không giành lại quyền của màn hình mới. Các kết nối chỉ lấy thông tin máy không xin quyền đọc.
+
+Mỗi lần quẹt có `scanId` và `clientId` do server gắn với kết nối trình duyệt. Web chỉ chuyển sự kiện tới đúng client; client kiểm tra focus lần nữa và bỏ sự kiện lặp. Thẻ không được xếp hàng để phát lại sau khi chuyển ứng dụng. Việc xác nhận thanh toán vẫn nằm trong các màn hình nghiệp vụ hiện có.
+
+## Nâng cấp server trước
+
+Gói triển khai gồm `PMS`, `SMC`, `POS` và `Agent`. Cần nâng cấp cả ba web trước khi dùng agent chung. Chỉ đổi `appsettings.json` của agent cũ không đủ.
+
+1. Sao lưu ba thư mục web và cấu hình đang chạy trên server.
+2. Dừng ứng dụng cần cập nhật, chép đủ gói tương ứng vào đúng thư mục IIS đang chạy cổng 8024/PMS, 8022/SMC và 8023/POS. Giữ cấu hình database, site, token và IIS phù hợp với server hiện tại. Không chỉ chép DLL hoặc riêng trang đăng nhập.
+3. Bảo đảm token từng target của agent giống cấu hình web: PMS `PmsCardReader:AgentToken`; SMC `CardReader:AgentToken`; POS `SmcReader.AgentToken` trong `Web.config`.
+4. Mở lại ba web; kiểm tra các file `ones-shared-reader.js` và `ones-app-shell.js` trả HTTP 200.
+5. Cài agent chung tại từng máy quầy sau khi server đã nâng cấp.
+
+## Cài tại máy cắm đầu đọc
+
+1. Cài đúng driver và xác định cổng trong Device Manager. Gói cho máy kiểm thử dùng COM5; máy khác có thể nhận cổng khác.
+2. Chỉnh `PortName`, `BaudRate` và ba `Targets` trong `appsettings.json` của gói. Giữ `UseMachineNameAsStationId=true` để mỗi máy có trạm riêng.
+3. Chạy `Install.cmd`. Bộ cài dừng các agent cũ có tên `CardReaderAgent`, `PmsCardReaderAgent`, `PosCardReaderAgent`, bỏ các mục HKCU Run cũ trỏ đúng các exe này, rồi cài một agent chung vào `%LOCALAPPDATA%\oneS\CardReaderAgent` và đăng ký chạy lúc đăng nhập Windows.
+4. Nếu cấu hình đang cài là kiểu một `ServerUrl`, bộ cài sao lưu và chuyển sang ba Targets, giữ cổng COM và tên trạm hiện tại. Nếu đã có Targets, bộ cài giữ cấu hình đó; muốn đổi địa chỉ/token phải sửa file đã cài rồi khởi động lại.
+5. Agent mở cả ba web để đăng ký trạm vào từng origin. Đăng nhập và mở màn hình cần đọc thẻ. Đóng phần mềm test COM như Terminal khi dùng agent.
+
+Log: `%LOCALAPPDATA%\oneS\CardReaderAgent\logs`. COM lỗi sẽ được thử mở lại mỗi 3 giây; một web mất kết nối không làm ngừng các web còn lại. Không tự đoán cổng COM vì máy có thể có nhiều thiết bị khác nhau.
+
+## URL gọn
+
+Mỗi web có trang khung cùng origin tại `/`; các trang MVC hiện có chạy bên trong khung để giữ thanh địa chỉ ở IP:cổng. Thông tin trạm được lưu riêng theo origin và bỏ khỏi URL sau khi đăng ký. Link trực tiếp tới màn hình được giữ lại khi chuyển vào khung; tải lại trang khung khôi phục màn hình gần nhất trong tab.
+
+Đây là trang khung, không chuyển toàn bộ hệ thống thành SPA. Cửa sổ in hoặc liên kết ngoài mở riêng vẫn có địa chỉ của cửa sổ đó. Các tính năng yêu cầu fullscreen được cho phép trong khung cùng origin. Server phải cho phép frame cùng origin; các cấu hình hiện tại đã được kiểm tra (POS dùng SAMEORIGIN).
+
+## Source và kiểm tra
+
+Source agent dùng chung: `SharedCardReaderAgent/CardReaderAgent.csproj`. Các project agent riêng cũ không phải bản dùng chung này.
+
+PMS: `Billing/Services/Implements/PmsCardReaderBroker.cs`, `ReaderBrowserCommands.cs`, `WebApp/Views/Reservation/Billing/Payment.cshtml` và assets/layout.
+
+SMC: `OneS_SSMC_Web/WebApp/Services/CardReaderSocketBroker.cs`, `ReaderBrowserCommands.cs`, client đọc thẻ và assets/layout. Các sửa đổi nhận diện trạm có sẵn được giữ lại.
+
+POS: `POS_Web/WebUI/Common/SmcCardReaderBroker.cs`, `Content/script/SmcInlinePayment.js`, root route/controller/view và assets/layout.
+
+Chạy từ repo PMS:
+
+```powershell
+dotnet run --project tests/SharedReaderSmoke/SharedReaderSmoke.csproj -c Release
+node tests/SharedReaderSmoke/browser-tests.cjs
+dotnet publish SharedCardReaderAgent/CardReaderAgent.csproj -c Release -o outputs/SharedReader-Deploy/Agent
+```
+
+Smoke test dùng ba broker thật và WebSocket loopback, không kết nối database và không thực hiện thanh toán. Nó kiểm tra định tuyến ba web, cách ly tab, dữ liệu điều khiển phân mảnh, server tự gắn clientId, focus cũ, nhả/hết hạn quyền, ngắt kết nối, web offline và scanId. Kiểm thử JavaScript bao gồm focus/visibility, popup, vòng đời heartbeat, lưu trạm, link trực tiếp và URL gọn. Có thể đặt `SmcRoot`/`PosRoot` khi các repo không nằm cạnh repo PMS.

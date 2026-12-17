@@ -339,7 +339,7 @@
 
     .filter-popup {
         box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
-        transition: all 0.2s ease-in-out;
+        position: relative;
     }
 
     .tomselect-custom {
@@ -527,6 +527,7 @@
 
     .rp-dates {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
         gap: 6px;
         margin-top: 10px;
@@ -720,20 +721,51 @@
     </div>
 </div>
 
+<script src="~/js/room-plan-filters.js" asp-append-version="true"></script>
 <script>
+    const roomPlanFeatures = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(
+        ((IEnumerable<BaseBusiness.Model.RoomModel>)roomList).ToDictionary(
+            room => room.ID.ToString(), room => new { connecting = room.ConnectingRoomID > 0, balcony = room.IsBalcony })));
+
+    function closeRoomPlanDropdowns() {
+        document.querySelectorAll('#filterPopup select.tomselect-custom').forEach(function (el) {
+            if (el.tomselect) el.tomselect.close();
+        });
+    }
+
+    function readRoomPlanFilters() {
+        const values = selector => ($(selector).val() || []).filter(Boolean);
+        const checked = selector => $(selector).is(':checked');
+        return {
+            zones: values('#zone'), rooms: values('#room'), roomTypes: values('#roomType'),
+            smoking: $('#smoking').val(), floor: $('#floor').val(), special: $('#special').val(),
+            occupied: checked('#occupied'), vacant: checked('#vacant'),
+            dueout: checked('#dueout'), ooos: checked('#ooos'),
+            clean: checked('#cleanupop'), cleanNonChecked: checked('#cleannonupop'), dirty: checked('#dirtyupop')
+        };
+    }
 
 
     $(document).ready(function () {
         getBusinessDate();
-        initTomSelect(".tomselect-custom");
+        initTomSelect("#filterPopup select.tomselect-custom", { dropdownParent: '#filterPopup' });
+        document.querySelectorAll('#filterPopup select.tomselect-custom').forEach(function (el) {
+            const ts = el.tomselect;
+            // TomSelect also repositions after selection; use the same viewport coordinates every time.
+            if (ts) ts.positionDropdown = function () { pinTomSelectDropdown(this); };
+        });
+        const repositionDropdowns = function () {
+            document.querySelectorAll('#filterPopup select.tomselect-custom').forEach(function (el) {
+                if (el.tomselect && el.tomselect.isOpen) el.tomselect.positionDropdown();
+            });
+        };
+        window.addEventListener('scroll', repositionDropdowns, true);
+        window.addEventListener('resize', repositionDropdowns);
         // Khi nhấn nút Filter
         $('#toggleFilterBtn').on('click', function (e) {
             e.stopPropagation();
 
-            // Gắn filterPopup ngay sau nút
-            $(this).after($('#filterPopup'));
-
-            // Toggle hiển thị
+            closeRoomPlanDropdowns();
             $('#filterPopup').toggle();
         });
 
@@ -747,6 +779,7 @@
                 !$popup.is(e.target) && $popup.has(e.target).length === 0 &&
                 !$button.is(e.target) && $button.has(e.target).length === 0
             ) {
+                closeRoomPlanDropdowns();
                 $popup.hide();
                 $('#overlay').hide();
             }
@@ -791,12 +824,12 @@
             }
         });
         document.getElementById("reportTitle").innerText = 'Room Plan';
-         initTomSelect(".tomselect-custom");
          const DAY_RANGE = 30;
 
         const parseDate = (val) => {
             if (!val) return null;
-            return new Date(val + 'T00:00:00');
+            const date = new Date(val + 'T00:00:00Z');
+            return Number.isNaN(date.getTime()) ? null : date;
         };
 
         const formatDate = (d) => d.toISOString().split('T')[0];
@@ -806,7 +839,7 @@
             if (!fromDate) return;
 
             const toDate = new Date(fromDate);
-            toDate.setDate(toDate.getDate() + DAY_RANGE);
+            toDate.setUTCDate(toDate.getUTCDate() + DAY_RANGE);
 
             $('#toDate').val(formatDate(toDate));
         });
@@ -816,7 +849,7 @@
             if (!toDate) return;
 
             const fromDate = new Date(toDate);
-            fromDate.setDate(fromDate.getDate() - DAY_RANGE);
+            fromDate.setUTCDate(fromDate.getUTCDate() - DAY_RANGE);
 
             $('#fromDate').val(formatDate(fromDate));
         });
@@ -873,16 +906,29 @@
 
 
 
+    let roomPlanRequest = null;
+    let roomPlanRequestVersion = 0;
     $(document).off("click", "#btnPrint").on("click", "#btnPrint", function () {
+        const version = ++roomPlanRequestVersion;
+        if (roomPlanRequest) roomPlanRequest.abort();
+        const fromDate = $("#fromDate").val();
+        const toDate = $("#toDate").val();
+        if (!fromDate || !toDate || fromDate > toDate) {
+            $("#loadingSpinner").hide();
+            showToast("Warning", "Please select a valid date range. Min Date must not be after Max Date.", false);
+            return;
+        }
+        const filters = readRoomPlanFilters();
+        closeRoomPlanDropdowns();
         $("#loadingSpinner").show();
         const owner = $("#viewBy").val();
         let orderbyroom = $("input[name='masterlliouppop']:checked").val() || "";
-        $.ajax({
+        roomPlanRequest = $.ajax({
             url: '/HouseKeeping/RoomPlanData',
             type: 'GET',
             data: {
-                fromDate: $("#fromDate").val(),
-                toDate: $("#toDate").val(),
+                fromDate: fromDate,
+                toDate: toDate,
                 orderbyroom: orderbyroom, // sẽ là "1" hoặc "0"
                 owner: owner
             },
@@ -890,22 +936,24 @@
             crossDomain: false,
             headers: { "X-CSRF-TOKEN-HEADERNAME": jQuery("input[name='__RequestVerificationToken']").val() },
             success: function (data) {
-
-                // console.log(data);
-                // initializeRoomPlanGrid(data);
-
-                const fromDate = $("#fromDate").val();
-                const toDate = $("#toDate").val();
-                initializeRoomScheduler(data, fromDate, toDate);
-
-                $("#loadingSpinner").hide();
+                if (version !== roomPlanRequestVersion) return;
+                if (!Array.isArray(data)) {
+                    showToast("Error", "Unable to load Room Plan. Please try again.", false);
+                    return;
+                }
+                initializeRoomScheduler(RoomPlanFilters.apply(data, filters, roomPlanFeatures), fromDate, toDate);
             }
 
             ,
 
 
-            error: function () {
-                alert("Cannot load the report.");
+            error: function (xhr, status) {
+                if (version !== roomPlanRequestVersion || status === 'abort') return;
+                showToast("Error", "Unable to load Room Plan. Please try again.", false);
+            },
+            complete: function () {
+                if (version !== roomPlanRequestVersion) return;
+                roomPlanRequest = null;
                 $("#loadingSpinner").hide();
             }
         });
@@ -915,7 +963,14 @@
 
        function initializeRoomScheduler(schedulerData, fromDate, toDate) {
 
-        if (!schedulerData || schedulerData.length === 0) return;
+        if (!schedulerData || schedulerData.length === 0) {
+            const $scheduler = $('#schedulerContainer');
+            if ($scheduler.data('dxScheduler')) $scheduler.dxScheduler('dispose');
+            $scheduler.removeData('rpSignature').empty().append(
+                $('<div class="p-3 text-muted">').text('No rooms match the selected filters.'));
+            $('#rp_rooms').empty();
+            return;
+        }
 
         /* =======================
          * DATE RANGE (cache time)

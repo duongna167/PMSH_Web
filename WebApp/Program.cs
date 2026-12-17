@@ -371,6 +371,13 @@ app.Use(async (context, next) =>
     await next();
 });
 
+app.MapGet("/", async (HttpContext context, IWebHostEnvironment environment) =>
+{
+    context.Response.ContentType = "text/html; charset=utf-8";
+    context.Response.Headers.CacheControl = "no-store";
+    await context.Response.SendFileAsync(Path.Combine(environment.WebRootPath, "app-shell.html"));
+}).AllowAnonymous();
+
 app.MapControllerRoute(
     name: "default",
     pattern: "{controller=User}/{action=Index}/{id?}");

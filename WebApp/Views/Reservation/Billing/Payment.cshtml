@@ -123,6 +123,7 @@
             showSmcReaderStatus('unstable', smcReaderState.hadConnection ? 'Reconnecting...' : 'Connecting...');
             const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
             const socket = new WebSocket(protocol + '//' + window.location.host + '/Billing/PaymentCardReader?station=' + encodeURIComponent(station));
+            window.oneSSharedReader?.lease(socket, function () { return $('#modalPaymentBilling').hasClass('show') && !paymentBillingSubmitInFlight; });
             smcReaderState.socket = socket;
             socket.onmessage = function (event) {
                 if (socket !== smcReaderState.socket) return;
@@ -131,6 +132,7 @@
                     $('#smcReaderStatus').attr('title', [data.machineName || station, data.portName, data.message].filter(Boolean).join(' — '));
                     setSmcReaderConnected(data.type === 'status' && data.connected === true);
                 } else if (data.type === 'card') {
+                    if (!window.oneSSharedReader?.accept(data)) return;
                     setSmcReaderConnected(true);
                     if (!paymentBillingSubmitInFlight && $('#modalPaymentBilling').hasClass('show') && /^[0-9]{1,21}$/.test(data.cardNumber || '')) {
                         clearTimeout(smcPaymentState.timer);
