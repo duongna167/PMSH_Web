@@ -52,21 +52,19 @@ namespace Security.Services.Implements
 
             if (hasNewPassword)
                 modelRoom.PasswordHash = EncryptPassword(modelRoom.PasswordHash);
-            var newLogin = (modelRoom.LoginName ?? string.Empty).Trim();
-            modelRoom.LoginName = newLogin;
-            if (string.IsNullOrWhiteSpace(newLogin))
-                return OpResult.Fail("Login Name is required.");
-
-            var allUsers = PropertyUtils.ConvertToList<UsersModel>(UsersBO.Instance.FindAll()) ?? [];
-            bool dupLogin = allUsers.Any(u =>
-                u.ID != modelRoom.ID &&
-                !string.IsNullOrWhiteSpace(u.LoginName) &&
-                string.Equals(u.LoginName.Trim(), newLogin, StringComparison.OrdinalIgnoreCase));
-            if (dupLogin)
-                return OpResult.Fail("Login Name already exists.");
-
             if (modelRoom.ID == 0)
             {
+                var newLogin = (modelRoom.LoginName ?? string.Empty).Trim();
+                if (newLogin.Length == 0)
+                    return OpResult.Fail("Login Name is required.");
+
+                var allUsers = PropertyUtils.ConvertToList<UsersModel>(UsersBO.Instance.FindAll()) ?? [];
+                bool dupLogin = allUsers.Any(u =>
+                    string.Equals(u.LoginName?.Trim(), newLogin, StringComparison.OrdinalIgnoreCase));
+                if (dupLogin)
+                    return OpResult.Fail("Login Name already exists.");
+
+                modelRoom.LoginName = newLogin;
                 modelRoom.PasswordStatus = false;
                 modelRoom.ID = (int)UsersBO.Instance.Insert(modelRoom);
                 if (modelRoom.IsCashier == true)
@@ -89,6 +87,10 @@ namespace Security.Services.Implements
                 if (savedUser == null)
                     return OpResult.Fail("User not found.");
                 existing = savedUser;
+                if (modelRoom.LoginName != null && !string.Equals(modelRoom.LoginName, existing.LoginName, StringComparison.Ordinal))
+                    return OpResult.Fail("Login Name cannot be changed.");
+                modelRoom.LoginName = existing.LoginName;
+
                 if (existing.Status == -1 && modelRoom.Status == 1)
                     return OpResult.Fail("A terminated user cannot be activated again.");
 
