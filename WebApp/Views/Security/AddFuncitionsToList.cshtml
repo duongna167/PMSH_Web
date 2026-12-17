@@ -323,9 +323,8 @@
         init: function () {
             const self = this;
             self.resetState();
-            $("#codetag, #namerights").val("");
-            $("#functionsRights").prop("checked", true);
-            self.loadData();
+            $("#shortcutModal #codetag, #shortcutModal #namerights").val("");
+            $("#shortcutModal #functionsRights").prop("checked", true);
             self.bindEvents();
             document.addEventListener("keydown", self.handleChildEscape, true);
             if (window.applyPopupRights) {
@@ -336,6 +335,16 @@
                     save: "#btnSaveAtt"
                 });
             }
+            const $modal = $("#shortcutModal");
+            $modal.off("shown.bs.modal.affdim").on("shown.bs.modal.affdim", function () {
+                const $el = $("#shortcutModal #gridContainerAddfu");
+                if ($el.data("dxTreeList")) {
+                    try { $el.dxTreeList("instance").updateDimensions(); } catch (e) { }
+                } else {
+                    self.loadData();
+                }
+            });
+            self.loadData();
         },
 
         resetState: function () {
@@ -390,7 +399,7 @@
         bindEvents: function () {
             const self = this;
 
-            $(document).off("click.aff", "#btnPrint").on("click.aff", "#btnPrint", function () {
+            $(document).off("click.aff", "#shortcutModal #btnPrint").on("click.aff", "#shortcutModal #btnPrint", function () {
                 self.loadData();
             });
 
@@ -416,7 +425,9 @@
 
             FormModal.bindSave("btnSaveAtt", closeAfterSave => self.saveForm(closeAfterSave));
 
-            $("#btnExportExcel").off("click").on("click", function () {
+            $(document).off("click.aff", "#shortcutModal #btnExportExcel").on("click.aff", "#shortcutModal #btnExportExcel", function (e) {
+                e.preventDefault();
+                e.stopImmediatePropagation();
                 self.exportToExcel();
             });
 
@@ -565,34 +576,41 @@
         },
         loadData: function () {
             const self = this;
-            $("#loadingSpinner").show();
-            const rightsType = $('input[name="rightsType"]:checked').val();
+            $("#shortcutModal #loadingSpinner").show();
+            const rightsType = $("#shortcutModal input[name=rightsType]:checked").val() || "0";
 
             $.ajax({
                 url: '/FormAndFunction/AddFuncitionsToListData',
                 type: 'GET',
                 data: {
-                    codetag: $("#codetag").val(),
-                    namerights: $("#namerights").val(),
+                    codetag: $("#shortcutModal #codetag").val() || "",
+                    namerights: $("#shortcutModal #namerights").val() || "",
                     isDataRight: rightsType,
                 },
                 traditional: true,
                 headers: { "X-CSRF-TOKEN-HEADERNAME": jQuery("input[name='__RequestVerificationToken']").val() },
                 success: function (result) {
                     self.initializeGrid(result);
-                    $("#loadingSpinner").hide();
+                    $("#shortcutModal #loadingSpinner").hide();
                 },
                 error: function () {
                     alert("Unable to load data.");
-                    $("#loadingSpinner").hide();
+                    $("#shortcutModal #loadingSpinner").hide();
                 }
             });
         },
         initializeGrid: function (data) {
             const self = this;
             self.selectedRowData = null;
-            const rows = self.normalizeTreeRows(data);
-            $("#gridContainerAddfu").dxTreeList({
+            const list = Array.isArray(data) ? data : [];
+            const rows = self.normalizeTreeRows(list);
+            const $el = $("#shortcutModal #gridContainerAddfu");
+            if (!$el.length) return;
+            if ($el.data("dxTreeList")) {
+                try { $el.dxTreeList("dispose"); } catch (e) { }
+                $el.empty();
+            }
+            $el.dxTreeList({
                 dataSource: rows,
                 keyExpr: "id",
                 parentIdExpr: "parentID",
@@ -645,6 +663,9 @@
                     }
                 }
             });
+            setTimeout(function () {
+                try { $el.dxTreeList("instance").updateDimensions(); } catch (e) { }
+            }, 80);
         },
 
         editSelected: function () {
@@ -993,47 +1014,87 @@
         },
 
         exportToExcel: function () {
-            const grid = $("#gridContainerAddfu").dxTreeList("instance");
-            const selectedReport = 'AddFuncitionsToList';
+            const self = this;
+            if (typeof ExcelJS === "undefined" || typeof saveAs !== "function") {
+                showToast("Error", "Excel export is not available.", false);
+                return;
+            }
+            const tree = $("#gridContainerAddfu").dxTreeList("instance");
+            if (!tree) {
+                showToast("Warning", "No data to export.", false);
+                return;
+            }
+            const rows = self.normalizeTreeRows(tree.option("dataSource") || []);
+            const byParent = {};
+            rows.forEach(function (r) {
+                const p = parseInt(r.parentID, 10) || 0;
+                (byParent[p] = byParent[p] || []).push(r);
+            });
+            const flat = [];
+            (function walk(pid, level) {
+                (byParent[pid] || []).forEach(function (r) {
+                    flat.push({ row: r, level: level });
+                    walk(parseInt(r.id, 10) || 0, level + 1);
+                });
+            })(0, 0);
+            if (!flat.length) {
+                showToast("Warning", "No data to export.", false);
+                return;
+            }
+
+            const selectedReport = "Function List";
+            const companyName = localStorage.getItem("CompanyName") || "";
             const workbook = new ExcelJS.Workbook();
             const worksheet = workbook.addWorksheet("Sheet 1");
+            const headers = ["Function", "Code Tag", "Display", "Created By", "Cre.Date", "Updated By", "Upd.Date"];
 
-            worksheet.addRow(['Công ty Cổ phần Giải pháp Công nghệ CS-Solution']);
-            worksheet.mergeCells('A1:E1');
+            worksheet.addRow([companyName]);
+            worksheet.mergeCells("A1:G1");
             worksheet.getRow(1).font = { bold: true };
-            worksheet.getRow(1).alignment = { vertical: 'middle', horizontal: 'left' };
+            worksheet.getRow(1).alignment = { vertical: "middle", horizontal: "left" };
 
-            const now = new Date();
-            worksheet.addRow(['', '', '', '', ' ' + now.toLocaleString("vi-VN")]);
-            worksheet.mergeCells('E2:H2');
-            worksheet.getRow(2).alignment = { vertical: 'middle', horizontal: 'right' };
+            worksheet.addRow(["", "", "", "", "", "", new Date().toLocaleString("vi-VN")]);
+            worksheet.getRow(2).alignment = { vertical: "middle", horizontal: "right" };
 
             worksheet.addRow([]);
+            const titleRow = worksheet.addRow([selectedReport]);
+            worksheet.mergeCells("A4:G4");
+            titleRow.font = { bold: true, size: 14 };
+            titleRow.alignment = { vertical: "middle", horizontal: "center" };
             worksheet.addRow([]);
 
-            const reportRow = worksheet.addRow(['', '', selectedReport]);
-            worksheet.mergeCells('C5:F5');
-            reportRow.font = { bold: true, size: 14 };
-            reportRow.alignment = { vertical: 'middle', horizontal: 'center' };
+            const headRow = worksheet.addRow(headers);
+            headRow.font = { bold: true };
+            headRow.alignment = { horizontal: "center" };
 
-            worksheet.addRow([]);
+            flat.forEach(function (item) {
+                const r = item.row;
+                const indent = "  ".repeat(item.level);
+                worksheet.addRow([
+                    indent + (r.name || ""),
+                    r.code || "",
+                    r.isHide ? "No" : "Yes",
+                    r.createdBy || "",
+                    self.formatAuditDate(r.createdDate),
+                    r.updatedBy || "",
+                    self.formatAuditDate(r.updatedDate)
+                ]);
+            });
 
-            DevExpress.excelExporter.exportDataGrid({
-                component: grid,
-                worksheet: worksheet,
-                autoFilterEnabled: true,
-                topLeftCell: { row: 7, column: 1 }
-            }).then(function () {
-                const lastRow = worksheet.lastRow.number + 2;
-                worksheet.getCell(`A${lastRow}`).value = "--- END ---";
-                worksheet.mergeCells(`A${lastRow}:F${lastRow}`);
-                worksheet.getCell(`A${lastRow}`).alignment = { horizontal: 'center' };
-                worksheet.getCell(`A${lastRow}`).font = { italic: true };
+            worksheet.columns = [
+                { width: 40 }, { width: 18 }, { width: 12 },
+                { width: 14 }, { width: 14 }, { width: 14 }, { width: 14 }
+            ];
+            const lastRow = worksheet.lastRow.number + 2;
+            worksheet.mergeCells("A" + lastRow + ":G" + lastRow);
+            worksheet.getCell("A" + lastRow).value = "--- END ---";
+            worksheet.getCell("A" + lastRow).alignment = { horizontal: "center" };
+            worksheet.getCell("A" + lastRow).font = { italic: true };
 
-                let fileName = selectedReport + ".xlsx";
-                workbook.xlsx.writeBuffer().then(function (buffer) {
-                    saveAs(new Blob([buffer], { type: "application/octet-stream" }), fileName);
-                });
+            workbook.xlsx.writeBuffer().then(function (buffer) {
+                saveAs(new Blob([buffer], { type: "application/octet-stream" }), "FunctionList.xlsx");
+            }).catch(function () {
+                showToast("Error", "Unable to export Excel.", false);
             });
         }
     }
