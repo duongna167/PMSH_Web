@@ -83,6 +83,7 @@
         let count = 0;
         let grid;
         let active = true;
+        const readerState = { socket: null, timer: null, stopped: true, last: "", lastAt: 0 };
 
         function toast(message, ok) {
             if (!active) return;
@@ -204,16 +205,50 @@
             });
         }
 
-        // Đầu đọc thẻ gắn vào server gửi mã về qua SignalR
-        function listenCardReader() {
-            if (!window.signalR) return null;
+        function onAgentCard(cardNumber) {
+            const id = String(cardNumber || "").replace(/\D/g, "");
+            if (!/^[0-9]{8}$/.test(id) || !active || mode === "edit") return;
+            const now = Date.now();
+            if (id === readerState.last && now - readerState.lastAt < 500) return;
+            readerState.last = id;
+            readerState.lastAt = now;
+            if (mode !== "new") startNew();
+            addCard(id);
+        }
 
-            const connection = new signalR.HubConnectionBuilder().withUrl("/tagScanHub").build();
-            connection.on("ReceiveCode", function (code) {
-                if (active && mode === "new") addCard(code);
-            });
-            connection.start().catch(function (err) { console.error("Card reader connection failed:", err); });
-            return connection;
+        function stopAgentReader() {
+            readerState.stopped = true;
+            clearTimeout(readerState.timer);
+            const socket = readerState.socket;
+            readerState.socket = null;
+            if (socket) socket.close();
+        }
+
+        function startAgentReader() {
+            stopAgentReader();
+            readerState.stopped = false;
+            function connect() {
+                if (readerState.stopped) return;
+                const station = window.oneSPmsCardReaderStation?.get() || "";
+                if (!station) {
+                    $("#card_id").attr("title", "Open PMS from CardReaderAgent on the computer connected to the reader.");
+                    return;
+                }
+                $("#card_id").attr("title", "Reader station: " + station);
+                const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+                const socket = new WebSocket(protocol + "//" + window.location.host + "/Billing/PaymentCardReader?station=" + encodeURIComponent(station));
+                readerState.socket = socket;
+                socket.onmessage = function (event) {
+                    if (socket !== readerState.socket) return;
+                    let data; try { data = JSON.parse(event.data); } catch (_) { return; }
+                    if (data.type === "card") onAgentCard(data.cardNumber);
+                };
+                socket.onclose = function () {
+                    if (!readerState.stopped && readerState.socket === socket)
+                        readerState.timer = setTimeout(connect, 3000);
+                };
+            }
+            connect();
         }
 
         function init(modal) {
@@ -261,11 +296,11 @@
 
             setMode("view");
             load();
-            const connection = listenCardReader();
+            startAgentReader();
             if (modal) {
                 modal.addEventListener("hide.bs.modal", function () {
                     active = false;
-                    connection?.stop().catch(function (err) { console.error("Card reader connection failed to stop:", err); });
+                    stopAgentReader();
                 }, { once: true });
                 modal.addEventListener("hidden.bs.modal", function () {
                     grid.dispose();

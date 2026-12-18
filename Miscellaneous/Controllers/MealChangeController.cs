@@ -57,6 +57,32 @@ namespace Miscellaneous.Controllers
                 history = Rows(_service.MealChangeHistory(reservationId))
             });
 
+        [HttpGet, RequireFunction("misc_MealChangeManager")]
+        public IActionResult GetMealDetails(int[] reservationIds) =>
+            Read(() =>
+            {
+                var data = _service.MealDetails(reservationIds ?? Array.Empty<int>());
+                return new
+                {
+                    details = data.Details.Select(x => new
+                    {
+                        guestname = x.GuestName,
+                        date = x.Date,
+                        breakfast = x.Breakfast,
+                        lunch = x.Lunch,
+                        dinner = x.Dinner
+                    }),
+                    dailyusing = data.DailyUsing.Select(x => new
+                    {
+                        stt = x.Stt,
+                        usingdate = x.UsingDate,
+                        breakfast = x.Breakfast,
+                        lunch = x.Lunch,
+                        dinner = x.Dinner
+                    })
+                };
+            });
+
         [HttpPost, ValidateAntiForgeryToken, RequireFunction("misc_MealChangeManagerOK")]
         public IActionResult ProcessMealChange(MealChangeRequest request)
         {

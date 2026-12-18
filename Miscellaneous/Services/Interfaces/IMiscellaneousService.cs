@@ -25,6 +25,7 @@ namespace Miscellaneous.Services.Interfaces
         CardIssueResult CancelCards(IReadOnlyList<int> reservationIds, int userId, string userName);
         DataTable MealChangeHistory(int reservationId);
         string MealSummary(int reservationId);
+        MealDetailsResult MealDetails(IReadOnlyList<int> reservationIds);
         MealChangeResult ProcessMealChange(MealChangeRequest request, string userName);
         DataTable MealReport(DateTime fromDate, DateTime toDate, int type);
         DateTime GetMealBusinessDate();

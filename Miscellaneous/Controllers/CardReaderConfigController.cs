@@ -11,12 +11,11 @@ namespace Miscellaneous.Controllers
 {
     /// <summary>
     /// Config Computer - Card Reader. Đường dẫn vẫn là /Miscellaneous/...
-    /// Chưa có mã quyền riêng nên dùng chung quyền Card Management.
     /// </summary>
     [Route("Miscellaneous/[action]")]
     public class CardReaderConfigController : Controller
     {
-        private const string Right = "misc_CardManagement";
+        private const string Right = "admin_ICC_ConfigComputerCardReader";
         private readonly IMiscellaneousService _service;
         private readonly ILogger<CardReaderConfigController> _logger;
 
