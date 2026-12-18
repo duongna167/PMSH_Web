@@ -1,0 +1,116 @@
+@using BaseBusiness.Model
+<style>
+#huneKey_modal .modal-dialog{max-width:1200px;width:calc(100% - 32px)}
+#huneKey_modal .modal-dialog.modal-dialog-centered,#huneDevice_modal .modal-dialog.modal-dialog-centered{margin:1.75rem auto;min-height:calc(100% - 3.5rem)}
+#huneKey_modal .hk-toolbar{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+#huneKey_modal .hk-filters{display:grid;grid-template-columns:1fr 1fr 1.25fr;gap:16px;margin-bottom:12px}
+#huneKey_modal .hk-field{display:grid;grid-template-columns:78px 1fr;align-items:center;gap:8px;margin-bottom:7px}
+#huneKey_modal input:not([type=radio]),#huneKey_modal select{height:28px;min-width:0;width:100%;font-size:12px}
+#huneKey_modal .hk-types{border:1px solid #d8dfe3;padding:10px;display:grid;grid-template-columns:1fr 1fr;gap:10px;align-content:start}
+#huneKey_modal .hk-types label{display:flex;align-items:center;gap:6px;white-space:nowrap}
+#huneKey_modal .hk-summary{display:flex;gap:20px;flex-wrap:wrap;background:#f5f7f7;padding:10px;margin-top:10px;font-size:12px}
+#huneDevice_modal .modal-dialog{max-width:850px;width:calc(100% - 32px)}
+#huneDevice_modal iframe{width:100%;height:min(76vh,780px);border:0;display:block}
+@@media(max-width:800px){#huneKey_modal .hk-filters{grid-template-columns:1fr}}
+</style>
+<div class="modal fade" id="huneKey_modal" tabindex="-1" data-bs-backdrop="static" data-bs-keyboard="false">
+<div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+<div class="modal-header"><h5 class="modal-title">Guest Information Search - Key Room · Hune</h5></div>
+<div class="modal-body">
+<div class="hk-toolbar">
+<button type="button" class="mui-button mui-button-new" onclick="huneKeys.search()">Search</button>
+<button type="button" class="mui-button mui-button-new" onclick="huneKeys.checkAll()">Check All</button>
+<button type="button" class="mui-button mui-button-new" onclick="huneKeys.clear()">Clear</button>
+<button type="button" class="mui-button mui-button-new" onclick="huneKeys.device(true)">Cut key</button>
+<button type="button" class="mui-button mui-button-new" onclick="huneKeys.device(false)">Verify</button>
+<button type="button" class="mui-button mui-button-new" onclick="huneKeys.excel()">Excel</button>
+<button type="button" class="mui-button mui-button-close" data-bs-dismiss="modal">Close</button>
+</div>
+<div class="hk-filters">
+<div>
+<div class="hk-field"><label for="hk_room">Room</label><input id="hk_room" class="form-control"></div>
+<div class="hk-field"><label for="hk_name">Name</label><input id="hk_name" class="form-control"></div>
+<div class="hk-field"><label for="hk_group">Group</label><input id="hk_group" class="form-control"></div>
+<div class="hk-field"><label for="hk_company">Company</label><input id="hk_company" class="form-control"></div>
+</div><div>
+<div class="hk-field"><label for="hk_conf">Conf.No</label><input id="hk_conf" class="form-control"></div>
+<div class="hk-field"><label for="hk_crs">CRS.No</label><input id="hk_crs" class="form-control"></div>
+<div class="hk-field"><label for="hk_zone">Zone</label><select id="hk_zone" class="form-control"><option value="0">--- Zone ---</option>
+@foreach (var zone in (ViewBag.HuneZones as List<ZoneModel>) ?? new List<ZoneModel>()) { <option value="@zone.ID">@zone.Code</option> }
+</select></div>
+<div class="hk-field"><label for="hk_guest">Guest Type</label><select id="hk_guest" class="form-control"><option value="0">--- ALL ---</option><option value="1">Main guest</option><option value="2">Room sharer</option></select></div>
+</div><div class="hk-types">
+<label><input type="radio" name="hk_type" value="2" checked>Check in Tomorrow</label>
+<label><input type="radio" name="hk_type" value="3">Check in today</label>
+<label><input type="radio" name="hk_type" value="0">Reservation</label>
+<label><input type="radio" name="hk_type" value="1">Guest in house</label>
+</div></div>
+<div id="hk_grid" class="gridContainer"></div>
+<div class="hk-summary"><span id="hk_count">0 selected</span><strong id="hk_summary">Select a guest.</strong><span id="hk_stay"></span><span id="hk_balance"></span></div>
+</div></div></div></div>
+<div class="modal fade" id="huneDevice_modal" tabindex="-1" data-bs-backdrop="static" data-bs-keyboard="false">
+<div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+<div class="modal-header"><h5 class="modal-title" id="hk_deviceTitle">Hune</h5></div>
+<div class="modal-body">
+<button type="button" class="mui-button mui-button-close mb-2" data-bs-dismiss="modal">Close</button>
+
+<iframe id="hk_device" title="Hune card encoder" src="about:blank"></iframe>
+</div></div></div></div>
+<script>
+var huneKeys = (function(){
+    var rows=[],grid=null,request=null;
+    function summary(row){
+        $('#hk_summary').text(row?'Room['+(row.Room||'')+'] - '+(row.Name||''):'Select a guest.');
+        $('#hk_stay').text(row?'Arrival: '+date(row.Arrival)+' · Departure: '+date(row.Departure):'');
+        $('#hk_balance').text(row?'Balance(VND): '+Number(row.BalanceVND||0).toLocaleString('vi-VN'):'');
+    }
+    function date(value){return value?moment(value).format('DD/MM/YYYY'):''}
+    function init(){
+        if(grid)return;
+        var cols=[['Process','Process',65],['Room','Rm',65],['KeyRoomStatus','Key',50],['MainGuest','MG',45],['Name','Name',180],['FirstName','FirstName',95],['BalanceUSD','Balance',100],['BalanceVND','Balance(VND)',110],['RoomType','R.Type',75],['Arrival','Arrival',100],['Departure','Departure',100],['Adult','A',40],['Child','1',40],['Child1','2',40],['Child2','3',40],['Status','Status',90],['Rate','Rate',100],['ReservationHolder','Holder',100],['Group','Group',90],['ConfirmationNo','Conf.No',90],['CRSNo','CRS.No',90]];
+        grid=$('#hk_grid').dxDataGrid({dataSource:[],keyExpr:'ReservationID',height:350,showBorders:true,columnAutoWidth:false,allowColumnReordering:false,allowColumnResizing:false,
+          selection:{mode:'multiple',showCheckBoxesMode:'always'},paging:{pageSize:20},pager:{visible:true,showInfo:true},
+          columns:cols.map(function(c){var col={dataField:c[0],caption:c[1],width:c[2]};if(['Arrival','Departure'].includes(c[0])){col.dataType='date';col.format='dd/MM/yyyy'}if(['BalanceUSD','BalanceVND','Rate'].includes(c[0]))col.customizeText=function(e){return Number(e.value||0).toLocaleString('vi-VN')};return col}),
+          onRowClick:function(e){if(e.rowType==='data')summary(e.data)},onSelectionChanged:function(e){$('#hk_count').text(e.selectedRowsData.length+' selected');summary(e.selectedRowsData[0])}
+        }).dxDataGrid('instance');
+    }
+    function search(){
+        init();if(request)request.abort();
+        grid.beginCustomLoading('Loading...');
+        request=$.ajax({url:'/FrontDesk/SearchHuneKeyGuests',data:{room:$('#hk_room').val(),name:$('#hk_name').val(),group:$('#hk_group').val(),company:$('#hk_company').val(),confirmationNo:$('#hk_conf').val(),crsNo:$('#hk_crs').val(),zoneId:$('#hk_zone').val(),guestType:$('#hk_guest').val(),typeSearch:$('input[name=hk_type]:checked').val()},
+          success:function(data){rows=Array.isArray(data)?data:[];grid.clearSelection();grid.option('dataSource',rows);summary(null)},
+          error:function(xhr,status){if(status!=='abort')showToast('Error',xhr.responseJSON?.message||'Cannot load Hune guest list.',false)},
+          complete:function(){grid.endCustomLoading()}
+        });
+    }
+    function clear(){ $('#huneKey_modal input:not([type=radio])').val('');$('#hk_zone,#hk_guest').val('0');$('input[name=hk_type][value=2]').prop('checked',true);search()}
+    function device(write){
+        var selected=grid?grid.getSelectedRowsData():[];
+        if(write&&selected.length!==1){showToast('Warning','Please select one guest to cut a key.',false);return}
+        if(write&&!String(selected[0].Room||'').trim()){showToast('Warning','Please assign a room to the reservation before issuing a key card.',false);return}
+        var query=new URLSearchParams();
+        if(write){query.set('room',selected[0].Room||'');query.set('arrival',moment(selected[0].Arrival).format('YYYY-MM-DDTHH:mm'));query.set('departure',moment(selected[0].Departure).format('YYYY-MM-DDTHH:mm'))}
+        $('#hk_deviceTitle').text(write?'Hune - Cut key':'Hune - Verify');
+        $('#hk_device').attr('src','http://127.0.0.1:17779/?'+query.toString());
+        $('#huneDevice_modal').modal('show');
+    }
+    async function excel(){
+        if(!rows.length){showToast('Warning','No data to export.',false);return}
+        var book=new ExcelJS.Workbook(),sheet=book.addWorksheet('Hune guests'),keys=Object.keys(rows[0]);
+        sheet.addRow(keys);rows.forEach(function(row){sheet.addRow(keys.map(function(k){return row[k]}))});
+        var data=await book.xlsx.writeBuffer();saveAs(new Blob([data]),'Hune-Key-Room.xlsx');
+    }
+    $(window).off('message.huneSize').on('message.huneSize',function(e){
+        var event=e.originalEvent,frame=document.getElementById('hk_device'),data=event.data;
+        if(!frame||event.origin!=='http://127.0.0.1:17779'||event.source!==frame.contentWindow||data?.type!=='pmsh-hune-content-size')return;
+        var height=Number(data.height);
+        if(!Number.isFinite(height)||height<=0)return;
+        frame.style.height=Math.min(Math.max(200,height),Math.max(200,window.innerHeight-150))+'px';
+    });
+    $(document).off('hidden.bs.modal.huneDevice','#huneDevice_modal').on('hidden.bs.modal.huneDevice','#huneDevice_modal',function(){$('#hk_device').attr('src','about:blank')});
+    $(document).off('hidden.bs.modal.huneKeys','#huneKey_modal').on('hidden.bs.modal.huneKeys','#huneKey_modal',function(){if(request)request.abort()});
+    $(document).off('shown.bs.modal.huneKeys','#huneKey_modal').on('shown.bs.modal.huneKeys','#huneKey_modal',function(){if(grid)grid.updateDimensions()});
+    return {open:function(){init();$('#huneKey_modal').modal('show');search()},search:search,clear:clear,device:device,excel:excel,checkAll:function(){init();if(grid.getSelectedRowKeys().length===rows.length)grid.clearSelection();else grid.selectAll()}};
+})();
+function openHuneKeyRoom(){huneKeys.open()}
+</script>

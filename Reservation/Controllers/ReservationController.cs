@@ -6492,7 +6492,7 @@ namespace Reservation.Controllers
                     @CleanAndInspected = confirmationNo;
                 }
 
-                var data = _iGroupAdminService.SearchGroupCheckInRoom(confirmationNo, @Inspected, @Clean, @AllRooms, @CleanAndInspected);
+                var data = GroupCheckInCandidates.Load(confirmationNo, type);
                 // var data = _iGroupAdminService.SearchGroupAdmin(confirmationNo, type.ToString(), name, roomNo);
                 var result = (from d in data.AsEnumerable()
                               select d.Table.Columns.Cast<DataColumn>()
