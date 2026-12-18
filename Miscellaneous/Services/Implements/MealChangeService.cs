@@ -20,6 +20,90 @@ namespace Miscellaneous.Services.Implements
             DataTableHelper.getTableData("spMeal_SearchChangeHistory",
                 new[] { new SqlParameter("@ReservationID", reservationId) });
 
+        // frmMealDetails: quyền ăn theo ngày + lần quẹt MealDailyUsing
+        public MealDetailsResult MealDetails(IReadOnlyList<int> reservationIds)
+        {
+            var result = new MealDetailsResult();
+            if (reservationIds == null || reservationIds.Count == 0) return result;
+
+            using var connection = new SqlConnection(DBUtils.GetDBConnectionString());
+            connection.Open();
+
+            foreach (var id in reservationIds.Distinct())
+            {
+                using var guestCommand = new SqlCommand(@"
+                    SELECT a.ArrivalDate, a.DepartureDate, a.Breakfast, a.Lunch, a.Dinner, ISNULL(b.Account, '')
+                    FROM dbo.Reservation a WITH (NOLOCK)
+                    LEFT JOIN dbo.[Profile] b WITH (NOLOCK) ON a.ProfileIndividualID = b.ID
+                    WHERE a.ID = @ID", connection);
+                guestCommand.Parameters.Add("@ID", SqlDbType.Int).Value = id;
+                using var guestReader = guestCommand.ExecuteReader();
+                if (!guestReader.Read()) continue;
+
+                var arrival = Convert.ToDateTime(guestReader[0]).Date;
+                var departure = Convert.ToDateTime(guestReader[1]).Date;
+                int Flag(int i) => guestReader[i] == DBNull.Value || Convert.ToInt32(guestReader[i]) == 0 ? 0 : 1;
+                var departureMeals = new[] { Flag(2), Flag(3), Flag(4) };
+                var guestName = Convert.ToString(guestReader[5]) ?? "";
+                guestReader.Close();
+
+                var rates = new Dictionary<DateTime, int[]>();
+                using (var rateCommand = new SqlCommand(@"
+                    SELECT RateDate, Breakfast, Lunch, Dinner
+                    FROM dbo.ReservationRate WITH (NOLOCK)
+                    WHERE ReservationID = @ID", connection))
+                {
+                    rateCommand.Parameters.Add("@ID", SqlDbType.Int).Value = id;
+                    using var rateReader = rateCommand.ExecuteReader();
+                    while (rateReader.Read())
+                    {
+                        int RateFlag(int i) => rateReader[i] == DBNull.Value || Convert.ToInt32(rateReader[i]) == 0 ? 0 : 1;
+                        rates[Convert.ToDateTime(rateReader[0]).Date] = new[] { RateFlag(1), RateFlag(2), RateFlag(3) };
+                    }
+                }
+
+                for (var date = arrival; date <= departure; date = date.AddDays(1))
+                {
+                    var meals = date == departure
+                        ? departureMeals
+                        : rates.TryGetValue(date, out var rateMeals) ? rateMeals : new[] { 0, 0, 0 };
+                    result.Details.Add(new MealDetailDay
+                    {
+                        GuestName = guestName,
+                        Date = date,
+                        Breakfast = meals[0],
+                        Lunch = meals[1],
+                        Dinner = meals[2]
+                    });
+                }
+
+                using var usingCommand = new SqlCommand(@"
+                    SELECT a.UsingDate,
+                           CASE WHEN a.MealShiftID = 1 THEN 1 ELSE 0 END,
+                           CASE WHEN a.MealShiftID = 2 THEN 1 ELSE 0 END,
+                           CASE WHEN a.MealShiftID = 3 THEN 1 ELSE 0 END
+                    FROM dbo.MealDailyUsing a WITH (NOLOCK)
+                    WHERE a.Inactive = 0 AND a.ReservationID = @ID
+                    ORDER BY a.UsingDate, a.ID", connection);
+                usingCommand.Parameters.Add("@ID", SqlDbType.Int).Value = id;
+                using var usingReader = usingCommand.ExecuteReader();
+                var stt = result.DailyUsing.Count;
+                while (usingReader.Read())
+                {
+                    result.DailyUsing.Add(new MealDailyUsingRow
+                    {
+                        Stt = ++stt,
+                        UsingDate = Convert.ToDateTime(usingReader[0]),
+                        Breakfast = Convert.ToInt32(usingReader[1]),
+                        Lunch = Convert.ToInt32(usingReader[2]),
+                        Dinner = Convert.ToInt32(usingReader[3])
+                    });
+                }
+            }
+
+            return result;
+        }
+
         // ShowMealInfo: "đã ăn / được ăn" của từng bữa
         public string MealSummary(int reservationId)
         {

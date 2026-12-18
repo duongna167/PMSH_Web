@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using BaseBusiness.Auth;
 using BaseBusiness.BO;
 using BaseBusiness.Model;
 using BaseBusiness.util;
@@ -11,6 +12,7 @@ namespace FrontDesk.Controllers;
 public partial class FrontDeskController
 {
     [HttpGet]
+    [RequireFunction("fo_HuneKeyRoom_web")]
     public IActionResult HuneKeyRoom()
     {
         ViewBag.HuneZones = PropertyUtils.ConvertToList<ZoneModel>(ZoneBO.Instance.FindAll());
@@ -18,6 +20,7 @@ public partial class FrontDeskController
     }
 
     [HttpGet]
+    [RequireFunction("fo_HuneKeyRoom_web")]
     public IActionResult SearchHuneKeyGuests(string room = "", string name = "", string group = "",
         string company = "", string confirmationNo = "", string crsNo = "", int zoneId = 0,
         int guestType = 0, int typeSearch = 2)

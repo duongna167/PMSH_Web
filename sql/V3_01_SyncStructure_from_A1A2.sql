@@ -245,6 +245,7 @@ UPDATE dbo.FormAndFunction SET MappingLinkWeb = N'Discrepancy' WHERE Code = N'rm
 UPDATE dbo.FormAndFunction SET MappingLinkWeb = N'TaskAssignment' WHERE Code = N'hkp_TaskAssignment' AND ISNULL(MappingLinkWeb, N'') <> N'TaskAssignment'
 UPDATE dbo.FormAndFunction SET MappingLinkWeb = N'a' WHERE Code = N'hkp_TaskAssignment_Expanded' AND ISNULL(MappingLinkWeb, N'') <> N'a'
 UPDATE dbo.FormAndFunction SET MappingLinkWeb = N'CardManagement' WHERE Code = N'misc_CardManagement' AND ISNULL(MappingLinkWeb, N'') <> N'CardManagement'
+UPDATE dbo.FormAndFunction SET MappingLinkWeb = N'MealManagement' WHERE Code = N'misc_MealChangeManager' AND ISNULL(MappingLinkWeb, N'') <> N'MealManagement'
 UPDATE dbo.FormAndFunction SET MappingLinkWeb = N'PostingToRoom' WHERE Code = N'tool_PostingRoom' AND ISNULL(MappingLinkWeb, N'') <> N'PostingToRoom'
 UPDATE dbo.FormAndFunction SET MappingLinkWeb = N'RoomRate' WHERE Code = N'tool_RoomRate' AND ISNULL(MappingLinkWeb, N'') <> N'RoomRate'
 UPDATE dbo.FormAndFunction SET MappingLinkWeb = N'RunNightAudit' WHERE Code = N'tool_RunNightAudit' AND ISNULL(MappingLinkWeb, N'') <> N'RunNightAudit'
