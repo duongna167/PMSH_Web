@@ -738,6 +738,8 @@ namespace Billing.Controllers
         /// </summary>
         private TransactionsModel GetPostingTransaction(string transactionCode)
         {
+            if (string.Equals(transactionCode, _configuration["SmcPayment:PaymentCode"] ?? "9402", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Internal card payments must be posted through Card Payment so SMC can confirm the wallet debit.");
             var transactionList = TransactionsBO.Instance.FindByAttribute("Code", transactionCode);
             if (transactionList == null || transactionList.Count == 0)
             {

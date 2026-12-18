@@ -232,6 +232,8 @@ namespace Billing.Controllers
                         return Json(new { code = 1, msg = "Please choose Transaction/Article!" });
 
                     }
+                    if (string.Equals(tranCode, _configuration["SmcPayment:PaymentCode"] ?? "9402", StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidOperationException("Use Card Payment so SMC can confirm the wallet debit.");
                     List<TransactionsModel> trans = PropertyUtils.ConvertToList<TransactionsModel>(TransactionsBO.Instance.FindByAttribute("Code", tranCode));
                     if (trans.Count < 1)
                     {
@@ -864,7 +866,13 @@ namespace Billing.Controllers
                                 throw new InvalidOperationException("This request ID has already been used for another payment.");
                             if (Request.Form["settleFolio"] != "1" && -Convert.ToDecimal(reader["Amount"]) != decimal.Parse(Request.Form["amount"].ToString(), System.Globalization.CultureInfo.InvariantCulture))
                                 throw new InvalidOperationException("This payment was completed with a different amount. Reopen Payment to create a new request.");
+                            decimal paidAmount = -Convert.ToDecimal(reader["Amount"]);
+                            string paidReference = Convert.ToString(reader["Reference"])!;
                             reader.Close();
+                            int verifiedFolio = smcService!.VerifyPayment(pt.Connection, pt.Transaction, smcCard, paidAmount,
+                                folioID, reservationID, HttpContext.Session.GetString("LoginName") ?? "PMS", smcRequest);
+                            if (paidReference != $"SMC:{smcRequest:N}:{smcCard}:{verifiedFolio}")
+                                throw new InvalidOperationException("The PMS receipt does not match its SMC payment. Reconciliation is required.");
                             pt.CommitTransaction();
                             return Json(new { code = 0, msg = "This payment was already completed. The card has not been charged again." });
                         }
@@ -2139,6 +2147,8 @@ namespace Billing.Controllers
                 if (!int.TryParse(Request.Form["folioDetailAdjustID"].ToString(), out int folioDetailAdjustID)) folioDetailAdjustID = 0;
 
                 FolioDetailModel folioAdjust = (FolioDetailModel)FolioDetailBO.Instance.FindByPrimaryKey(folioDetailAdjustID);
+                if (folioAdjust != null && string.Equals(folioAdjust.TransactionCode, _configuration["SmcPayment:PaymentCode"] ?? "9402", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("Card payment adjustments must be reconciled through SMC.");
                 if (folioAdjust == null || folioAdjust.ID == 0)
                 {
                     pt.RollBack();
@@ -2175,7 +2185,11 @@ namespace Billing.Controllers
                     return Json(new { code = 1, msg = "Please choose Transaction/Article!" });
 
                 }
+                if (string.Equals(tranCode, _configuration["SmcPayment:PaymentCode"] ?? "9402", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("Card payment adjustments must be reconciled through SMC.");
                 List<TransactionsModel> transMain = PropertyUtils.ConvertToList<TransactionsModel>(TransactionsBO.Instance.FindByAttribute("Code", tranCode));
+                if (transMain.Count > 0 && string.Equals(transMain[0].AdjustmentCode, _configuration["SmcPayment:PaymentCode"] ?? "9402", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("Use Card Payment so SMC can confirm the wallet debit.");
                 List<TransactionsModel> trans = PropertyUtils.ConvertToList<TransactionsModel>(TransactionsBO.Instance.FindByAttribute("Code", transMain[0].AdjustmentCode));
 
                 if (trans.Count < 1)
