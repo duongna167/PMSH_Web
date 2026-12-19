@@ -49,6 +49,10 @@ static async Task<(WebApplication App, string Url)> Host(int kind)
 }
 
 var hosts = new List<(WebApplication App,string Url)>();
+DeploymentChecks.VerifySource();
+await BrowserLaunchChecks.RunAsync();
+await LoginStationChecks.RunAsync();
+if (args.Contains("--verify-builds")) DeploymentChecks.VerifyBuilds();
 var testTime=DateTimeOffset.UtcNow;
 var tiedOwnership=new ReaderOwnership(()=>testTime);
 var tieFocus=testTime.ToUnixTimeMilliseconds(); var tieA=Guid.NewGuid().ToString("N"); var tieB=Guid.NewGuid().ToString("N");
@@ -72,6 +76,8 @@ try
     await Until(()=>AgentLog.ConnectedTargets.Count>=3,"all healthy targets connect while fourth is offline");
     await service.PublishAsync(new {type="status",connected=true,message="test reader ready"},shutdown.Token);
     await Until(()=>clients.All(c=>c.Ready),"status fanout");
+    await Task.Delay(100);
+    Check(clients.All(c=>c.LastConnected),"an old connection snapshot overwrote the latest ready status");
     async Task Scan() => await service.PublishAsync(new {type="card",cardNumber="14643684"},shutdown.Token);
     var focus=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
     await Scan(); await Task.Delay(100); Check(clients.Sum(c=>c.Cards.Count)==0,"no owner must drop scan");
@@ -104,7 +110,7 @@ finally
 sealed class Browser : IAsyncDisposable
 {
     public ClientWebSocket Socket {get;} = new();
-    public ConcurrentQueue<JsonElement> Cards {get;}=new(); public bool Ready;
+    public ConcurrentQueue<JsonElement> Cards {get;}=new(); public bool Ready; public bool LastConnected;
     private Task? receiving;
     public static async Task<Browser> Open(string uri)
     {
@@ -120,7 +126,7 @@ sealed class Browser : IAsyncDisposable
             frame.Write(buffer,0,result.Count); if(!result.EndOfMessage) continue;
             using var doc=JsonDocument.Parse(frame.ToArray()); frame.SetLength(0); var root=doc.RootElement;
             if(root.GetProperty("type").GetString()=="card") Cards.Enqueue(root.Clone());
-            if(root.TryGetProperty("connected",out var value) && value.ValueKind==JsonValueKind.True) Ready=true;
+            if(root.TryGetProperty("connected",out var value)) { LastConnected=value.ValueKind==JsonValueKind.True; if(LastConnected) Ready=true; }
         }} catch(Exception ex) when(ex is WebSocketException or ObjectDisposedException or OperationCanceledException) { }
     }
     public async Task Claim(long focus,bool fragment=false)

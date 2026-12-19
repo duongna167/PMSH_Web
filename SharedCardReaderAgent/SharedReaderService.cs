@@ -30,7 +30,7 @@ public sealed class SharedReaderService
         if (document.RootElement.GetProperty("type").GetString() != "card")
         {
             Volatile.Write(ref lastStatus, json);
-            await Task.WhenAll(connections.Values.Select(c => c.SendAsync(json, token)));
+            await Task.WhenAll(connections.Values.Select(c => c.SendStatusAsync(token)));
             return;
         }
         var owner = ownership.Current();
@@ -72,10 +72,11 @@ public sealed class SharedReaderService
         private readonly SharedReaderService service;
         private readonly SemaphoreSlim sends = new(1, 1);
         private ClientWebSocket? socket;
-        private bool browserOpened;
         public TargetConnection(ReaderTarget target, SharedReaderService service) { this.target = target; this.service = service; }
 
-        public async Task<bool> SendAsync(string json, CancellationToken token)
+        public Task<bool> SendStatusAsync(CancellationToken token) => SendAsync(null, token);
+
+        public async Task<bool> SendAsync(string? json, CancellationToken token)
         {
             var current = Volatile.Read(ref socket);
             if (current?.State != WebSocketState.Open) return false;
@@ -86,7 +87,10 @@ public sealed class SharedReaderService
             {
                 await sends.WaitAsync(deadline.Token); entered = true;
                 if (current.State != WebSocketState.Open) return false;
-                await current.SendAsync(Encoding.UTF8.GetBytes(json), WebSocketMessageType.Text, true, deadline.Token);
+                // Read status after acquiring the gate: a reconnect must not send an
+                // old "waiting for COM" snapshot after a newer ready/error update.
+                var payload = json ?? Volatile.Read(ref service.lastStatus);
+                await current.SendAsync(Encoding.UTF8.GetBytes(payload), WebSocketMessageType.Text, true, deadline.Token);
                 return true;
             }
             catch (Exception ex) when (ex is WebSocketException or OperationCanceledException or ObjectDisposedException)
@@ -113,13 +117,7 @@ public sealed class SharedReaderService
                     await current.ConnectAsync(address, connecting.Token);
                     Volatile.Write(ref socket, current);
                     AgentLog.Info($"Đã kết nối {target.Name}: {target.ServerUrl}");
-                    await SendAsync(Volatile.Read(ref service.lastStatus), token);
-                    if (!browserOpened && service.options.OpenBrowserOnStart)
-                    {
-                        var url = new UriBuilder(server) { Path = "/", Query = "cardStation=" + Uri.EscapeDataString(service.options.StationId) }.Uri;
-                        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url.AbsoluteUri) { UseShellExecute = true }); browserOpened = true; }
-                        catch (Exception ex) { AgentLog.Error($"Không mở được {target.Name}: {ex.Message}"); }
-                    }
+                    await SendStatusAsync(token);
                     var bytes = new byte[2048];
                     using var frame = new MemoryStream();
                     while (!token.IsCancellationRequested && current.State == WebSocketState.Open)

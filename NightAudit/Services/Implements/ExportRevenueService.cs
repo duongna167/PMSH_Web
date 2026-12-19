@@ -19,6 +19,11 @@ namespace NightAudit.Services.Implements
         private static string Str(DataRow r, string col) =>
             r.Table.Columns.Contains(col) && r[col] != DBNull.Value ? Convert.ToString(r[col]) ?? "" : "";
 
+        private static string MissingMappingMessage(IEnumerable<string> codes) =>
+            "Accounting mapping is missing or incomplete for transaction codes: " +
+            string.Join(", ", codes.Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(code => code)) +
+            ". Open Night Audit > Map Transaction Code with Account Code, configure the required accounts, then search again. No accounting data has been exported.";
+
         private static string ConfigValue(string key)
         {
             DataTable dt = DataTableHelper.ExecuteQuery("SELECT KeyValue FROM ConfigSystem WHERE KeyName = @k",
@@ -37,12 +42,11 @@ namespace NightAudit.Services.Implements
                 "SELECT DISTINCT a.TransactionCode FROM FolioDetail a WITH (NOLOCK) " +
                 "JOIN Transactions b ON a.TransactionCode = b.Code " +
                 "WHERE a.TransactionDate >= @d AND a.TransactionDate < DATEADD(day, 1, @d) AND b.GroupType <> 2 " +
-                "AND a.TransactionCode NOT IN (SELECT TransactionCode FROM InterfaceToAcc WHERE AccountCode <> '' AND TransactionCode IS NOT NULL)",
+                "AND a.TransactionCode NOT IN (SELECT TransactionCode FROM InterfaceToAcc WHERE NULLIF(LTRIM(RTRIM(AccountCode)), '') IS NOT NULL AND TransactionCode IS NOT NULL)",
                 new[] { new SqlParameter("@d", date) });
             if (unmapped.Rows.Count > 0)
             {
-                string list = string.Join("; ", unmapped.AsEnumerable().Select(r => Convert.ToString(r["TransactionCode"])));
-                result.Error = "This Transaction Code : " + list + "; not in Mapping";
+                result.Error = MissingMappingMessage(unmapped.AsEnumerable().Select(r => Str(r, "TransactionCode")));
                 return result;
             }
 
@@ -51,7 +55,7 @@ namespace NightAudit.Services.Implements
 
             // 2) Dữ liệu tham chiếu: bảng map tài khoản (lấy dòng đầu theo TransactionCode) và tỷ giá USD -> VND
             var map = new Dictionary<string, DataRow>(StringComparer.OrdinalIgnoreCase);
-            foreach (DataRow r in DataTableHelper.ExecuteQuery("SELECT * FROM InterfaceToAcc WITH (NOLOCK) ORDER BY TransactionCode").Rows)
+            foreach (DataRow r in DataTableHelper.ExecuteQuery("SELECT * FROM InterfaceToAcc WITH (NOLOCK) WHERE NULLIF(LTRIM(RTRIM(AccountCode)), '') IS NOT NULL ORDER BY TransactionCode, ID").Rows)
                 map.TryAdd(Str(r, "TransactionCode"), r);
 
             decimal exchange = TextUtils.ExchangeCurrency(date, "USD", "VND", 1);
@@ -101,7 +105,7 @@ namespace NightAudit.Services.Implements
                 DataRow? m = inner ? g : (map.TryGetValue(code, out DataRow? found) ? found : null);
                 if (m == null)
                 {
-                    result.Error = "Transaction Code " + code + " is not in Mapping.";
+                    result.Error = MissingMappingMessage(new[] { code });
                     return result;
                 }
 
@@ -194,13 +198,13 @@ namespace NightAudit.Services.Implements
                 return result;
             }
             var mapping = new Dictionary<string, DataRow>(StringComparer.OrdinalIgnoreCase);
-            foreach (DataRow row in DataTableHelper.ExecuteQuery("SELECT * FROM InterfaceToAcc ORDER BY TransactionCode").Rows)
+            foreach (DataRow row in DataTableHelper.ExecuteQuery("SELECT * FROM InterfaceToAcc WHERE NULLIF(LTRIM(RTRIM(AccountCode)), '') IS NOT NULL ORDER BY TransactionCode, ID").Rows)
                 mapping.TryAdd(Str(row, "TransactionCode"), row);
             var missing = data.AsEnumerable().Select(row => Str(row, "Code")).Distinct(StringComparer.OrdinalIgnoreCase)
                 .Where(code => !mapping.TryGetValue(code, out var map) || string.IsNullOrWhiteSpace(Str(map, "AccountCode"))).ToList();
             if (missing.Count > 0)
             {
-                result.Error = "This Transaction Code : " + string.Join("; ", missing) + "; not in Mapping";
+                result.Error = MissingMappingMessage(missing);
                 return result;
             }
 
@@ -269,11 +273,11 @@ namespace NightAudit.Services.Implements
                 "SELECT DISTINCT TransactionCode FROM FolioDetail WITH (NOLOCK) " +
                 "WHERE TransactionDate >= @d AND TransactionDate < DATEADD(day, 1, @d) " +
                 "AND TransactionCode NOT IN (SELECT TransactionCode FROM InterfaceToAcc WHERE " +
-                (invoice ? "" : "AccountCode <> '' AND ") + "TransactionCode IS NOT NULL)",
+                (invoice ? "" : "NULLIF(LTRIM(RTRIM(AccountCode)), '') IS NOT NULL AND ") + "TransactionCode IS NOT NULL)",
                 new[] { new SqlParameter("@d", date) });
             if (unmapped.Rows.Count > 0)
             {
-                res.Error = "This Transaction Code : " + string.Join("; ", unmapped.AsEnumerable().Select(r => Convert.ToString(r["TransactionCode"]))) + "; not in Mapping";
+                res.Error = MissingMappingMessage(unmapped.AsEnumerable().Select(r => Str(r, "TransactionCode")));
                 return res;
             }
 
@@ -281,7 +285,8 @@ namespace NightAudit.Services.Implements
             string customerGuestLedger = ConfigValue("CustomerCodeGuestLedger");
 
             var map = new Dictionary<string, DataRow>(StringComparer.OrdinalIgnoreCase);
-            foreach (DataRow r in DataTableHelper.ExecuteQuery("SELECT * FROM InterfaceToAcc WITH (NOLOCK) ORDER BY TransactionCode").Rows)
+            foreach (DataRow r in DataTableHelper.ExecuteQuery("SELECT * FROM InterfaceToAcc WITH (NOLOCK) " +
+                (invoice ? "" : "WHERE NULLIF(LTRIM(RTRIM(AccountCode)), '') IS NOT NULL ") + "ORDER BY TransactionCode, ID").Rows)
                 map.TryAdd(Str(r, "TransactionCode"), r);
             var zones = DataTableHelper.ExecuteQuery("SELECT ID, ZoneCode FROM RoomType WITH (NOLOCK)").AsEnumerable()
                 .ToDictionary(r => Convert.ToString(r["ID"]) ?? "", r => Convert.ToString(r["ZoneCode"]) ?? "");
@@ -339,7 +344,7 @@ namespace NightAudit.Services.Implements
                     {
                         if (!map.TryGetValue(Str(d, "Code"), out DataRow? rm))
                         {
-                            res.Error = "Transaction Code " + Str(d, "Code") + " is not in Mapping.";
+                            res.Error = MissingMappingMessage(new[] { Str(d, "Code") });
                             return res;
                         }
                         var rr = new ExportRevenueRow
@@ -421,7 +426,7 @@ namespace NightAudit.Services.Implements
                 // Dòng tổng của transaction
                 if (!map.TryGetValue(code, out DataRow? m))
                 {
-                    res.Error = "Transaction Code " + code + " is not in Mapping.";
+                    res.Error = MissingMappingMessage(new[] { code });
                     return res;
                 }
                 var row = new ExportRevenueRow

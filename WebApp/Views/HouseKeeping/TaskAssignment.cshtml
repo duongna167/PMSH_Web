@@ -1564,7 +1564,7 @@
         return `${year}-${month}-${day}`;
     }
 
-    var parsedBusinessDate = null;
+    var parsedBusinessDate = new Date('@(((DateTime)ViewBag.BusinessDate).ToString("yyyy-MM-dd"))T00:00:00');
 
     $(document).ready(function () {
         initDateInputs();
@@ -1582,6 +1582,7 @@
             crossDomain: false,
             headers: { "X-CSRF-TOKEN-HEADERNAME": jQuery("input[name='__RequestVerificationToken']").val() },
             success: function (result) {
+                  parsedBusinessDate = new Date(result.split('T')[0] + 'T00:00:00');
                   // Gán vào input type="date"
                   $('#singleDate').val(result.split('T')[0]);
                   // Gán vào input type="date"
@@ -2347,15 +2348,26 @@
     }
     
     $("#btnSavetasksheet").on("click", function () {
-        
+        const taskCode = $("#taskcodenew").val();
+        const attendant = $("#attendantnew").val();
+        if (!taskCode || !attendant) {
+            showToast('Warning', 'Please select a task code and an attendant.', false);
+            return;
+        }
+        if (!parsedBusinessDate || isNaN(parsedBusinessDate.getTime())) {
+            showToast('Error', 'Business date is unavailable. Please reopen Task Assignment.', false);
+            return;
+        }
+
         const userName = JSON.parse(localStorage.getItem("Loginname"));
+        $("#btnSavetasksheet").prop("disabled", true);
         $("#loadingSpinner").show();
         $.ajax({
             url: '/HouseKeeping/SaveTaskSheetDetail',
             type: 'GET',
             data: {
-                taskcodenew: ($("#taskcodenew").val() || "").replaceAll("'", "''"),
-                attendantnew: $("#attendantnew").val(),
+                taskcodenew: taskCode,
+                attendantnew: attendant,
                 businessDate:taFormatDate(parsedBusinessDate),
                 userName :userName
             },
@@ -2363,19 +2375,24 @@
             crossDomain: false,
             headers: { "X-CSRF-TOKEN-HEADERNAME": jQuery("input[name='__RequestVerificationToken']").val() },
             success: function (result) {
-                // $("#reportViewerContainer").html(result);
-                // $("#loadingSpinner").hide();
-                console.log(result);
+                if (!Number.isInteger(result) || result <= 0) {
+                    showToast('Error', 'Failed to save the task sheet.', false);
+                    return;
+                }
                 $("#tasksheetnew").val(result);
                 $("#taskcodenewshow").hide();
                 $("#attendantshow").hide();
                 $("#btnAddRoomtasksheet").show();
                 // initializeTaskSheetStatusPopGrid(result);
                 $("#btnSavetasksheet").hide();
-                $("#loadingSpinner").hide();
+                $("#btnPrint").trigger("click");
+                showToast('Success', 'Task sheet saved successfully.', true);
             },
-            error: function () {
-                showToast('Error', 'Failed to save the task sheet.', false);
+            error: function (xhr) {
+                showToast('Error', xhr.responseJSON?.message || 'Failed to save the task sheet.', false);
+            },
+            complete: function () {
+                $("#btnSavetasksheet").prop("disabled", false);
                 $("#loadingSpinner").hide();
             }
         });

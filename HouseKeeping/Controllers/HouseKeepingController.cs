@@ -2761,48 +2761,59 @@ namespace HouseKeeping.Controllers
         [HttpGet]
         public IActionResult SaveTaskSheetDetail(string taskcodenew, string attendantnew, DateTime businessDate, string userName)
         {
-            taskcodenew = taskcodenew ?? "";
-            attendantnew = attendantnew ?? "";
-            List<hkpAttendantModel> listatt = PropertyUtils.ConvertToList<hkpAttendantModel>(hkpAttendantBO.Instance.FindAll());
-            int attendantId = Convert.ToInt32(attendantnew);
-            var filteredList = listatt.Where(x => x.ID == attendantId).ToList();
-            hkpSectionModel hkpss = (hkpSectionModel)hkpSectionBO.Instance.FindByPrimaryKey(filteredList[0].SectionID);
+            if (!ModelState.IsValid || businessDate == default)
+                return BadRequest(new { message = "A valid business date is required." });
+            if (string.IsNullOrWhiteSpace(taskcodenew))
+                return BadRequest(new { message = "Please select a task code." });
+            if (!int.TryParse(attendantnew, out int attendantId) || attendantId <= 0)
+                return BadRequest(new { message = "Please select an attendant." });
 
-            List<hkpFacilityTaskModel> listTasks = new List<hkpFacilityTaskModel>();
-
-            var taskCodeList = taskcodenew.Split(',')
-                                          .Where(x => !string.IsNullOrWhiteSpace(x))
-                                          .Select(x => Convert.ToInt32(x.Trim()))
-                                          .ToList();
-
-            foreach (var code in taskCodeList)
-            {
-                var jkpFt = (hkpFacilityTaskModel)hkpFacilityTaskBO.Instance.FindByPrimaryKey(code);
-                if (jkpFt != null)
-                {
-                    listTasks.Add(jkpFt);
-                }
-            }
-
-            // Tạo chuỗi ngăn cách bởi dấu phẩy, ví dụ: "C,F,T"
-            string result = string.Join(",", listTasks.Select(t => t.Code));
-
-            List<hkpTaskSheetModel> listats = PropertyUtils.ConvertToList<hkpTaskSheetModel>(hkpTaskSheetBO.Instance.FindAll());
-
-            var filteredListts = listats
-            .Where(x => x.TaskSheetDate.Date == businessDate)
-            .ToList();
-
-            // Lấy số lớn nhất (nếu có)
-            int maxTaskSheetNo = filteredListts.Any()
-                ? filteredListts.Max(x => x.TaskSheetNo)
-                : 0;
-
-
-            // (Tuỳ chọn) Tạo mã mới tiếp theo
-            int newTaskSheetNo = maxTaskSheetNo + 1;
             try
             {
+                businessDate = businessDate.Date;
+                taskcodenew = taskcodenew ?? "";
+                attendantnew = attendantnew ?? "";
+                List<hkpAttendantModel> listatt = PropertyUtils.ConvertToList<hkpAttendantModel>(hkpAttendantBO.Instance.FindAll());
+                var filteredList = listatt.Where(x => x.ID == attendantId).ToList();
+                if (filteredList.Count == 0)
+                    return BadRequest(new { message = "The selected attendant no longer exists." });
+                hkpSectionModel hkpss = (hkpSectionModel)hkpSectionBO.Instance.FindByPrimaryKey(filteredList[0].SectionID);
+                if (hkpss == null || hkpss.ID <= 0)
+                    return BadRequest(new { message = "The selected attendant has no valid section." });
+
+                List<hkpFacilityTaskModel> listTasks = new List<hkpFacilityTaskModel>();
+
+                var taskCodeList = taskcodenew.Split(',')
+                                              .Where(x => !string.IsNullOrWhiteSpace(x))
+                                              .Select(x => Convert.ToInt32(x.Trim()))
+                                              .ToList();
+
+                foreach (var code in taskCodeList)
+                {
+                    var jkpFt = (hkpFacilityTaskModel)hkpFacilityTaskBO.Instance.FindByPrimaryKey(code);
+                    if (jkpFt != null)
+                    {
+                        listTasks.Add(jkpFt);
+                    }
+                }
+
+                // Tạo chuỗi ngăn cách bởi dấu phẩy, ví dụ: "C,F,T"
+                string result = string.Join(",", listTasks.Select(t => t.Code));
+
+                List<hkpTaskSheetModel> listats = PropertyUtils.ConvertToList<hkpTaskSheetModel>(hkpTaskSheetBO.Instance.FindAll());
+
+                var filteredListts = listats
+                .Where(x => x.TaskSheetDate.Date == businessDate)
+                .ToList();
+
+                // Lấy số lớn nhất (nếu có)
+                int maxTaskSheetNo = filteredListts.Any()
+                    ? filteredListts.Max(x => x.TaskSheetNo)
+                    : 0;
+
+
+                // (Tuỳ chọn) Tạo mã mới tiếp theo
+                int newTaskSheetNo = maxTaskSheetNo + 1;
                 hkpTaskSheetModel modelts = new hkpTaskSheetModel
                 {
                     TaskSheetDate = businessDate,
@@ -2821,13 +2832,14 @@ namespace HouseKeeping.Controllers
                 };
                 int tasksheetno = (int)hkpTaskSheetBO.Instance.Insert(modelts);
 
-                var jkpFt = (hkpTaskSheetModel)hkpTaskSheetBO.Instance.FindByPrimaryKey(tasksheetno);
+                var savedTaskSheet = (hkpTaskSheetModel)hkpTaskSheetBO.Instance.FindByPrimaryKey(tasksheetno);
 
-                return Json(jkpFt.TaskSheetNo);
+                return Json(savedTaskSheet.TaskSheetNo);
             }
             catch (Exception ex)
             {
-                return Json(ex.Message);
+                _logger.LogError(ex, "Failed to create housekeeping task sheet.");
+                return StatusCode(500, new { message = "Failed to save the task sheet." });
             }
         }
         [HttpGet]

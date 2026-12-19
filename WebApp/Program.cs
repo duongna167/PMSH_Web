@@ -371,11 +371,13 @@ app.Use(async (context, next) =>
     await next();
 });
 
-app.MapGet("/", async (HttpContext context, IWebHostEnvironment environment) =>
+app.MapGet("/", async (HttpContext context) =>
 {
     context.Response.ContentType = "text/html; charset=utf-8";
     context.Response.Headers.CacheControl = "no-store";
-    await context.Response.SendFileAsync(Path.Combine(environment.WebRootPath, "app-shell.html"));
+    using var shell = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("WebApp.ReaderAppShell")
+        ?? throw new InvalidOperationException("Reader app shell is missing from the application assembly.");
+    await shell.CopyToAsync(context.Response.Body, context.RequestAborted);
 }).AllowAnonymous();
 
 app.MapControllerRoute(

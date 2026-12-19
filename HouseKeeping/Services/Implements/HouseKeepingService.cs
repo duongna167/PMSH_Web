@@ -46,11 +46,18 @@ namespace HouseKeeping.Services.Implements
         }
         public DataTable GuestServiceStatusData(int servicestatsu, string room, string roomStatus, string zone)
         {
+            // spGetRoomOCC inserts @roomNo into an IN clause. Room numbers are
+            // text (including codes such as GLR01), so every value must be quoted.
+            string roomNumbers = string.Join(",", (room ?? "").Split(',')
+                .Select(value => value.Trim())
+                .Where(value => value.Length > 0)
+                .Select(value => "N'" + value.Replace("'", "''") + "'"));
+
             SqlParameter[] param = new SqlParameter[]
             {
                new SqlParameter("@roomStatus", roomStatus),
                 new SqlParameter("@serviceStatus", servicestatsu),
-                 new SqlParameter("@roomNo", room),
+                 new SqlParameter("@roomNo", roomNumbers),
                    new SqlParameter("@Zone", zone),
             };
 

@@ -30,10 +30,11 @@ if (!instance.WaitOne(0)) { AgentLog.Info("Shared agent is already running."); r
 try
 {
     AgentLog.Info($"Shared CardReaderAgent | Station: {options.StationId} | COM: {options.PortName} | Webs: {string.Join(", ", options.Targets.Select(t => t.Name))}");
+    AgentLog.Info($"Configuration file: {path}");
     using var shutdown = new CancellationTokenSource();
     Console.CancelKeyPress += (_, e) => { e.Cancel = true; shutdown.Cancel(); };
     var service = new SharedReaderService(options);
-    try { await Task.WhenAll(service.RunConnectionsAsync(shutdown.Token), SerialReaderWorker.RunAsync(options, service.PublishAsync, shutdown.Token)); }
+    try { await Task.WhenAll(service.RunConnectionsAsync(shutdown.Token), SerialReaderWorker.RunAsync(options, service.PublishAsync, shutdown.Token), BrowserLauncher.RunAsync(options, shutdown.Token)); }
     catch (OperationCanceledException) when (shutdown.IsCancellationRequested) { }
     return 0;
 }

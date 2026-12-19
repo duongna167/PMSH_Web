@@ -16,6 +16,11 @@
     .mmgt-search { display: grid; grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1.3fr); gap: 4px 8px; align-items: center; }
     .mmgt-span { grid-column: 2 / -1; }
     .mmgt-zone { min-width: 0; }
+    .mmgt-card-input { display: flex; align-items: center; gap: 5px; min-width: 0; }
+    .mmgt-card-input > input { min-width: 0; flex: 1; }
+    #mmgt_readerConnect { flex-shrink: 0; padding: 3px 6px; font-size: 11px; }
+    #mmgt_readerStatus { font-size: 11px; }
+    #mmgt_readerConnect[data-state="Connected"] { color: #15803d; }
     #mmgt_page .mmgt-check { display: inline-flex; align-items: center; gap: 5px; }
     #mmgt_page .mmgt-check input, #mmgt_page .mmgt-dates > input { flex-shrink: 0; margin: 0; position: static; float: none; }
     .mmgt-search > label { text-align: right; }
@@ -101,7 +106,13 @@
                                 </div>
 
                                 <label for="mmgt_cardId">Card ID</label>
-                                <input id="mmgt_cardId" class="form-control form-control-sm mmgt-enter" maxlength="20">
+                                <div class="mmgt-card-input">
+                                    <input id="mmgt_cardId" class="form-control form-control-sm mmgt-enter" maxlength="21" inputmode="numeric" autocomplete="off">
+                                    <button type="button" id="mmgt_readerConnect" class="btn btn-sm btn-light border" title="Connect or reconnect the card reader" aria-label="Connect or reconnect the card reader">
+                                        <i class="fa-solid fa-id-card" aria-hidden="true"></i>
+                                        <span id="mmgt_readerStatus" class="visually-hidden" role="status" aria-live="polite">Disconnected</span>
+                                    </button>
+                                </div>
                                 <label for="mmgt_holder">Resv.Holder</label>
                                 <input id="mmgt_holder" class="form-control form-control-sm mmgt-enter" maxlength="200">
 
@@ -193,11 +204,45 @@
                 </div>
     </div>
 </div>
+<script src="~/js/meal-management-reader.js" asp-append-version="true"></script>
 <script>
     var mmgt_Module = (function () {
         const root = '#mmgt_page';
         let sourceGrid, targetGrid, historyGrid, searchRequest, infoRequest;
         let targets = [], currentId = 0, processing = false;
+        let reader, searchSequence = 0;
+
+        function initZoneFilter() {
+            initTomSelect('#mmgt_zone');
+            const zone = document.getElementById('mmgt_zone').tomselect;
+            if (!zone) return;
+            // TomSelect normally uses document offsets; our dropdown uses fixed viewport coordinates.
+            zone.positionDropdown = function () { pinTomSelectDropdown(zone); };
+            const reposition = () => { if (zone.isOpen) zone.positionDropdown(); };
+            window.addEventListener('scroll', reposition, true);
+            window.addEventListener('resize', reposition);
+            zone.on('destroy', function () {
+                window.removeEventListener('scroll', reposition, true);
+                window.removeEventListener('resize', reposition);
+            });
+        }
+
+        function initReader() {
+            reader = window.MealManagementReader.create({
+                isEnabled: () => !processing && $(root).is(':visible') && !document.querySelector('.modal.show, .swal2-container'),
+                onStatus: (state, message) => {
+                    $('#mmgt_readerStatus').text(state);
+                    $('#mmgt_readerConnect').attr('data-state', state).attr('title', state + (message ? ': ' + message : '') + '. Click to reconnect.');
+                },
+                onCard: card => {
+                    $('#mmgt_cardId').val(card);
+                    search();
+                }
+            });
+            window.addEventListener('pagehide', () => reader.stop());
+            window.addEventListener('pageshow', e => { if (e.persisted) reader.start(); });
+            reader.start();
+        }
 
         const col = (field, caption, extra) => Object.assign({ dataField: field, caption: caption }, extra);
         const date = (field, caption, extra) => col(field, caption, Object.assign({ dataType: 'date', format: 'dd/MM/yyyy', width: 105 }, extra));
@@ -247,7 +292,9 @@
         }
 
         function search() {
+            const sequence = ++searchSequence;
             if (searchRequest) searchRequest.abort();
+            document.getElementById('mmgt_zone').tomselect?.close();
             currentId = 0;
             sourceGrid.beginCustomLoading('Loading...');
             searchRequest = $.get('/Miscellaneous/SearchMealGuests', {
@@ -260,12 +307,13 @@
                 excludeIds: targets.map(x => x.reservationid).join(',')
             })
                 .done(rows => {
+                    if (sequence !== searchSequence) return;
                     sourceGrid.clearSelection();
                     sourceGrid.option('dataSource', rows);
                     showGuest(rows[0]);
                 })
-                .fail((xhr, status) => { if (status !== 'abort') notify('Error', errorText(xhr, 'Cannot search guests.')); })
-                .always(() => { if (sourceGrid) sourceGrid.endCustomLoading(); });
+                .fail((xhr, status) => { if (sequence === searchSequence && status !== 'abort') notify('Error', errorText(xhr, 'Cannot search guests.')); })
+                .always(() => { if (sequence === searchSequence && sourceGrid) sourceGrid.endCustomLoading(); });
         }
 
         function setTargets(rows) {
@@ -341,7 +389,7 @@
         function init() {
             if (sourceGrid) return;
             window.initDateInputs(document.getElementById('mmgt_page'));
-            initTomSelect('#mmgt_zone');
+            initZoneFilter();
             sourceGrid = guestGrid('#mmgt_source');
             targetGrid = guestGrid('#mmgt_target');
             historyGrid = createGrid('#mmgt_history', [
@@ -352,6 +400,11 @@
 
             $(root).off('.mmgt')
                 .on('click.mmgt', '#mmgt_search', search)
+                .on('click.mmgt', '#mmgt_readerConnect', () => {
+                    reader.start();
+                    if ($('#mmgt_readerConnect').attr('data-state') === 'Select reader')
+                        notify('Warning', $('#mmgt_readerConnect').attr('title'));
+                })
                 .on('click.mmgt', '#mmgt_ok', process)
                 // frmMealDetails không có trong code mẫu nên chưa dựng được
                 .on('click.mmgt', '#mmgt_detail', () => notify('Warning', currentId ? 'Meal details screen is not available yet.' : 'Please select a guest before'))
@@ -367,6 +420,7 @@
                 .on('keydown.mmgt', '.mmgt-enter', e => { if (e.key === 'Enter') { e.preventDefault(); search(); } });
 
             changeType();
+            initReader();
         }
         return { init: init };
     })();
