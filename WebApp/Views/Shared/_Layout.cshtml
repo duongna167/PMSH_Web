@@ -316,14 +316,14 @@
                                 @*     <a asp-area="" asp-controller="Home" asp-action="">Arrivals</a>
                                 <a asp-area="" asp-controller="Home" asp-action="">Guest in House</a>
                                 <a asp-area="" asp-controller="Home" asp-action="">Walk in</a> *@
-                                <a href="javascript:void(0);" onclick="openFDKTraceSearch()">Trace Search</a>
+                                <a href="javascript:void(0);" onclick="openFDKTraceSearch()" data-action="fo_TraceSearch_web">Trace Search</a>
                                 <a href="/Reservation/SearchReservation?type=arrivals" data-action="resv_ReservationSearch">Arrivals</a>
                                 <a href="/Reservation/SearchReservation?type=checkedOutToday" data-action="resv_ReservationSearch">Check Out Today</a>
                                 <div class="menu-sep" role="separator"></div>
                                 <a href="/Reservation/SearchReservation?type=guestInHouse" data-action="resv_ReservationSearch">Guest In House</a>
                                 <a href="javascript:void(0);" onclick="openFDKRoomAssignment()" data-action="resv_ReservationAsignRoom">Room Assignment</a>
                                 <div class="menu-sep" role="separator"></div>
-                                <a href="javascript:void(0);" onclick="openFDKAccountManagement()">Account Management</a>
+                                <a href="javascript:void(0);" onclick="openFDKAccountManagement()" data-action="fo_AccountManagement_web">Account Management</a>
                                 <a href="javascript:void(0);" onclick="openOnHome('wakeUpCall')" data-action="fo_WakeUpCall">Wake Up Calls</a>
                                 <a href="javascript:void(0);" onclick="openFDKTlpB()" data-action="fo_TelephoneBook">Telephone Book</a>
                                 @*  <a asp-area="" asp-controller="Home" asp-action="">Hotel door lock</a>
@@ -341,15 +341,15 @@
                                 <div class="dropdown-submenu">
                                     <a class="dropdown-submenu-toggle" tabindex="0" aria-haspopup="true">Hotel door lock Interface</a>
                                     <div class="dropdown-submenu-content">
-                                        <a href="javascript:void(0);" data-always="true" onclick="openFDKHuneKeyRoom(); return false;">Hune</a>
+                                        <a href="javascript:void(0);" data-action="fo_HuneKeyRoom_web" onclick="openFDKHuneKeyRoom(); return false;">Hune</a>
                                     </div>
                                 </div>
                                 <div class="menu-sep" role="separator"></div>
-                                <a href="javascript:void(0);" onclick="openFDKReportOfStaying(1)">Report of staying - form1</a>
-                                <a href="javascript:void(0);" onclick="openFDKReportOfStaying(2)">Report of staying - form2</a>
-                                <a href="javascript:void(0);" onclick="openFDKReportOfStaying(3)">Report of staying - form3</a>
-                                <a href="javascript:void(0);" onclick="openFDKReportOfStaying(4)">Report of staying - form4</a>
-                                <a href="javascript:void(0);" onclick="openFDKReportOfStaying(5)">Report of staying - form5</a>
+                                <a href="javascript:void(0);" onclick="openFDKReportOfStaying(1)" data-action="fo_ReportOfStaying1_web">Report of staying - form1</a>
+                                <a href="javascript:void(0);" onclick="openFDKReportOfStaying(2)" data-action="fo_ReportOfStaying2_web">Report of staying - form2</a>
+                                <a href="javascript:void(0);" onclick="openFDKReportOfStaying(3)" data-action="fo_ReportOfStaying3_web">Report of staying - form3</a>
+                                <a href="javascript:void(0);" onclick="openFDKReportOfStaying(4)" data-action="fo_ReportOfStaying4_web">Report of staying - form4</a>
+                                <a href="javascript:void(0);" onclick="openFDKReportOfStaying(5)" data-action="fo_ReportOfStaying5_web">Report of staying - form5</a>
 
                             </div>
                         </li>
@@ -458,7 +458,7 @@
                             </div>
                         </li>
 
-                        @* MISCELLANEOUS: mới chỉ hiển thị tên menu như bản WinForms, chưa gắn chức năng/quyền *@
+                        @* MISCELLANEOUS: quyền 008_Misc (misc_LoadCardsforGuests / misc_MealChangeManager / misc_ReportMeal) *@
                         <li class="nav-item">
                             <a class="nav-link" href="#">MISCELLANEOUS</a>
                             <div class="dropdown-menu-custom">
@@ -574,8 +574,8 @@
                                         <a href="javascript:void(0);" onclick="openConfigRoomForRental()" data-action="admin_ICC_ConfigRoomForRental">Config Room for Rental</a>
                                         <a href="javascript:void(0);" onclick="openRoomSearch()" data-action="admin_ICC_Room">Room Search</a>
                                         <a href="javascript:void(0);" onclick="openChangeRoomType()" data-action="admin_ICC_ChangeRoomType">Process Change Room Type</a>
-                                        <a data-action="misc_CardManagement" href="javascript:void(0);" onclick="openOnHome('cardManagement');">Card Management</a>
-                                        <a data-action="misc_CardManagement" href="javascript:void(0);" onclick="openCardReaderConfig();">Config Computer - CardReader</a>
+                                        <a data-action="admin_ICC_CardManagement" href="javascript:void(0);" onclick="openOnHome('cardManagement');">Card Management</a>
+                                        <a data-action="admin_ICC_ConfigComputerCardReader" href="javascript:void(0);" onclick="openCardReaderConfig();">Config Computer - CardReader</a>
                                     </div>
                                 </div>
 
@@ -708,6 +708,67 @@
                 </div>
             </div>
         </nav>
+        <script>
+            // Ẩn menu theo quyền ngay sau khi vẽ navbar — không chờ document.ready / Business Date
+            window.applyNavbarFunctionRights = function () {
+                function hasRight(code) {
+                    if (!code) return false;
+                    if (typeof window.hasFunctionRight === "function")
+                        return window.hasFunctionRight(code);
+                    try {
+                        var data = JSON.parse(localStorage.getItem("PermissionNames") || "[]") || [];
+                        var key = String(code).trim().toLowerCase();
+                        return data.some(function (x) {
+                            return x && x.code && String(x.code).trim().toLowerCase() === key;
+                        });
+                    } catch (e) {
+                        return false;
+                    }
+                }
+                document.querySelectorAll("a[data-action], [data-code]").forEach(function (el) {
+                    var code = el.getAttribute("data-code") || el.getAttribute("data-action");
+                    if (!code) return;
+                    if (hasRight(code)) return;
+                    if (code === "rpt_ReportByChart_web" && hasRight("rpt_ViewReport")) return;
+                    if (el.closest(".navbar-nav")) {
+                        el.style.display = "none";
+                        el.setAttribute("data-no-right", "1");
+                        return;
+                    }
+                    el.style.opacity = "0.45";
+                    el.style.cursor = "not-allowed";
+                    el.setAttribute("data-no-right", "1");
+                });
+                document.querySelectorAll(".navbar-nav .dropdown-submenu").forEach(function (sub) {
+                    var anyVisible = Array.from(sub.querySelectorAll("a[data-action], a[data-code], a[data-always]")).some(function (a) {
+                        return a.getAttribute("data-no-right") !== "1";
+                    });
+                    if (!anyVisible) sub.style.display = "none";
+                });
+                document.querySelectorAll(".navbar-nav .nav-item").forEach(function (item) {
+                    var menu = item.querySelector(".dropdown-menu-custom");
+                    if (!menu) return;
+                    var anyVisible = Array.from(menu.querySelectorAll("a[data-action], a[data-code], a[data-always]")).some(function (a) {
+                        return a.getAttribute("data-no-right") !== "1";
+                    });
+                    if (!anyVisible) item.style.display = "none";
+                });
+                document.querySelectorAll(".navbar-nav .dropdown-menu-custom").forEach(function (menu) {
+                    var pending = null, hasItemBefore = false;
+                    Array.from(menu.children).forEach(function (el) {
+                        if (el.classList.contains("menu-sep")) {
+                            el.style.display = "none";
+                            if (hasItemBefore) pending = el;
+                        } else if (el.style.display !== "none") {
+                            if (pending) pending.style.display = "";
+                            pending = null;
+                            hasItemBefore = true;
+                        }
+                    });
+                });
+            };
+            window.applyNavbarFunctionRights();
+        </script>
         <div>
             <main role="main" style="background-color:#f5f5f5;overflow:hidden">
                 @RenderBody()
@@ -1325,54 +1386,8 @@
             $('.navbar-nav .nav-link').removeClass('active');
             $(this).addClass('active');
         });
-        const markNoRight = function (el) {
-            el.style.opacity = "0.45";
-            el.style.cursor = "not-allowed";
-            el.setAttribute("data-no-right", "1");
-        };
-        document.querySelectorAll("a[data-action], [data-code]").forEach(function (el) {
-            const code = el.getAttribute("data-code") || el.getAttribute("data-action");
-            if (!code) return;
-            if (typeof window.hasFunctionRight === "function" && window.hasFunctionRight(code)) return;
-            if (code === "rpt_ReportByChart_web"
-                && typeof window.hasFunctionRight === "function"
-                && window.hasFunctionRight("rpt_ViewReport")) return;
-            if (el.closest(".navbar-nav")) {
-                el.style.display = "none";
-                el.setAttribute("data-no-right", "1");
-                return;
-            }
-            markNoRight(el);
-        });
-        document.querySelectorAll(".navbar-nav .dropdown-submenu").forEach(function (sub) {
-            const anyVisible = Array.from(sub.querySelectorAll("a[data-action], a[data-code], a[data-always]")).some(function (a) {
-                return a.getAttribute("data-no-right") !== "1";
-            });
-            if (!anyVisible) sub.style.display = "none";
-        });
-        document.querySelectorAll(".navbar-nav .nav-item").forEach(function (item) {
-            const menu = item.querySelector(".dropdown-menu-custom");
-            if (!menu) return;
-            // data-always: mục chưa gắn mã quyền (menu đang dựng giao diện) vẫn được tính là hiển thị
-            const anyVisible = Array.from(menu.querySelectorAll("a[data-action], a[data-code], a[data-always]")).some(function (a) {
-                return a.getAttribute("data-no-right") !== "1";
-            });
-            if (!anyVisible) item.style.display = "none";
-        });
-        // Ẩn gạch chia nhóm bị thừa (đầu/cuối menu hoặc liền nhau) khi mục bị ẩn do phân quyền
-        document.querySelectorAll(".navbar-nav .dropdown-menu-custom").forEach(function (menu) {
-            let pending = null, hasItemBefore = false;
-            Array.from(menu.children).forEach(function (el) {
-                if (el.classList.contains("menu-sep")) {
-                    el.style.display = "none";
-                    if (hasItemBefore) pending = el;
-                } else if (el.style.display !== "none") {
-                    if (pending) pending.style.display = "";
-                    pending = null;
-                    hasItemBefore = true;
-                }
-            });
-        });
+        if (typeof window.applyNavbarFunctionRights === "function")
+            window.applyNavbarFunctionRights();
 
         if (!window.__pmshRightClickBound) {
             window.__pmshRightClickBound = true;

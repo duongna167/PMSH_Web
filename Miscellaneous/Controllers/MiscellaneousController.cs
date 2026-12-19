@@ -61,26 +61,24 @@ namespace Miscellaneous.Controllers
 
         #region CardManagement
 
-        [HttpGet, RequireFunction("misc_CardManagement")]
+        [HttpGet, RequireFunction("misc_CardManagement", "admin_ICC_CardManagement")]
         public IActionResult CardManagement()
         {
-            ConnectCardReader();
             return View();
         }
 
-        [HttpGet("/Administration/CardManagement"), RequireFunction("misc_CardManagement")]
+        [HttpGet("/Administration/CardManagement"), RequireFunction("misc_CardManagement", "admin_ICC_CardManagement")]
         public IActionResult AdminCardManagement()
         {
-            ConnectCardReader();
             return PartialView("~/Views/Administration/CardManagement.cshtml");
         }
 
-        [HttpGet, RequireFunction("misc_CardManagement")]
+        [HttpGet, RequireFunction("misc_CardManagement", "admin_ICC_CardManagement")]
         public IActionResult GetCardManagement() =>
             CardAction(() => Json(CardRows(_iMiscellaneousService.Cards())));
 
         // isNew = true: thêm thẻ (quét/nhập đủ mã), false: sửa loại thẻ và trạng thái
-        [HttpPost, ValidateAntiForgeryToken, RequireFunction("misc_CardManagement")]
+        [HttpPost, ValidateAntiForgeryToken, RequireFunction("misc_CardManagement", "admin_ICC_CardManagement")]
         public IActionResult SaveCard(string? id, int cardTypeId, int status, bool isNew)
         {
             id = id?.Trim() ?? "";
@@ -101,7 +99,7 @@ namespace Miscellaneous.Controllers
             });
         }
 
-        [HttpPost, ValidateAntiForgeryToken, RequireFunction("misc_CardManagement")]
+        [HttpPost, ValidateAntiForgeryToken, RequireFunction("misc_CardManagement", "admin_ICC_CardManagement")]
         public IActionResult DeleteCard(string? id)
         {
             if (string.IsNullOrWhiteSpace(id)) return CardError("Please select a card.");

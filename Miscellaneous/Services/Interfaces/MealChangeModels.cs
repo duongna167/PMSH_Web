@@ -22,4 +22,28 @@ namespace Miscellaneous.Services.Interfaces
         public int Processed { get; set; }
         public List<string> Skipped { get; } = new();
     }
+
+    public class MealDetailDay
+    {
+        public string GuestName { get; set; } = "";
+        public DateTime Date { get; set; }
+        public int Breakfast { get; set; }
+        public int Lunch { get; set; }
+        public int Dinner { get; set; }
+    }
+
+    public class MealDailyUsingRow
+    {
+        public int Stt { get; set; }
+        public DateTime UsingDate { get; set; }
+        public int Breakfast { get; set; }
+        public int Lunch { get; set; }
+        public int Dinner { get; set; }
+    }
+
+    public class MealDetailsResult
+    {
+        public List<MealDetailDay> Details { get; } = new();
+        public List<MealDailyUsingRow> DailyUsing { get; } = new();
+    }
 }

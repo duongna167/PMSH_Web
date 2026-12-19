@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Data;
 using System.Linq;
+using BaseBusiness.Auth;
 using BaseBusiness.BO;
 using BaseBusiness.Model;
 using BaseBusiness.util;
@@ -53,6 +54,7 @@ namespace FrontDesk.Controllers
 
         #region Trace Search (frmTraceSearch)
 
+        [RequireFunction("fo_TraceSearch_web")]
         public IActionResult TraceSearch()
         {
             ViewBag.Departments = PropertyUtils.ConvertToList<DepartmentModel>(DepartmentBO.Instance.FindAll());
@@ -61,6 +63,7 @@ namespace FrontDesk.Controllers
 
         /// <summary>WinForm LoadData: spReservationTracesSearch, @Date = "" khi bỏ tick ngày, @ReservationID = "" (mode 0).</summary>
         [HttpGet]
+        [RequireFunction("fo_TraceSearch_web")]
         public IActionResult TraceSearchData(string name, string resolved, string departmentIds, int useDate, DateTime? date)
         {
             try
@@ -88,6 +91,7 @@ namespace FrontDesk.Controllers
 
         /// <summary>WinForm grdGrid_Click: nội dung trace + Arrival / Departure / Room / Status của booking.</summary>
         [HttpGet]
+        [RequireFunction("fo_TraceSearch_web")]
         public IActionResult TraceSearchDetail(int id)
         {
             try
@@ -132,6 +136,7 @@ namespace FrontDesk.Controllers
 
         /// <summary>New (frmTraces) khi id = 0, Edit (frmTracesEdit) khi id > 0.</summary>
         [HttpPost]
+        [RequireFunction("fo_TraceSearch_web")]
         public IActionResult TraceSearchSave(int id, int reservationID, DateTime fromDate, DateTime toDate, string time, int departmentID, string text)
         {
             try
@@ -193,6 +198,7 @@ namespace FrontDesk.Controllers
 
         /// <summary>WinForm btnDelete: IsDelete = 1; hết trace của booking thì tắt nút Traces (ClearButton).</summary>
         [HttpPost]
+        [RequireFunction("fo_TraceSearch_web")]
         public IActionResult TraceSearchDelete(int id)
         {
             try
@@ -217,6 +223,7 @@ namespace FrontDesk.Controllers
 
         /// <summary>WinForm btnResolve: Resolved = 1, ResolvedBy = user, ResolvedDate = giờ hệ thống.</summary>
         [HttpPost]
+        [RequireFunction("fo_TraceSearch_web")]
         public IActionResult TraceSearchResolve(List<int> ids)
         {
             try
@@ -252,6 +259,7 @@ namespace FrontDesk.Controllers
 
         #region Account Management (frmAccounts)
 
+        [RequireFunction("fo_AccountManagement_web")]
         public IActionResult AccountManagement()
         {
             return PartialView();
@@ -259,6 +267,7 @@ namespace FrontDesk.Controllers
 
         /// <summary>Danh sách chọn cho các nút ↓ (Name / Room Type / Market / Source).</summary>
         [HttpGet]
+        [RequireFunction("fo_AccountManagement_web")]
         public IActionResult AccountLookup(string kind, string q)
         {
             try
@@ -316,6 +325,7 @@ namespace FrontDesk.Controllers
 
         /// <summary>WinForm GeneralInsert: tạo booking Posting Master; Arrival = Business Date thì check in luôn + tạo Folio 1 + bật Billing.</summary>
         [HttpPost]
+        [RequireFunction("fo_AccountManagement_web")]
         public IActionResult AccountSave([FromBody] AccountSaveRequest req)
         {
             if (req == null) return Json(new { code = 1, msg = "Invalid data" });
@@ -476,9 +486,28 @@ namespace FrontDesk.Controllers
 
         #region Report of staying (frmSearchStaying, _V2, _NN, V4, V5)
 
+        private static string FdkRosCode(int form) => form switch
+        {
+            2 => "fo_ReportOfStaying2_web",
+            3 => "fo_ReportOfStaying3_web",
+            4 => "fo_ReportOfStaying4_web",
+            5 => "fo_ReportOfStaying5_web",
+            _ => "fo_ReportOfStaying1_web"
+        };
+
+        private bool FdkHas(string code)
+        {
+            var raw = HttpContext.Session.GetString("PermissionCodes") ?? "";
+            return raw.IndexOf("\"" + code + "\"", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        [RequireFunction("fo_ReportOfStaying1_web", "fo_ReportOfStaying2_web", "fo_ReportOfStaying3_web", "fo_ReportOfStaying4_web", "fo_ReportOfStaying5_web")]
         public IActionResult ReportOfStaying(int form = 1)
         {
-            ViewBag.Form = form < 1 || form > 5 ? 1 : form;
+            form = form < 1 || form > 5 ? 1 : form;
+            if (!FdkHas(FdkRosCode(form)))
+                return Redirect("/Home/Index?denied=1");
+            ViewBag.Form = form;
             return PartialView();
         }
 
@@ -488,8 +517,12 @@ namespace FrontDesk.Controllers
         /// form 4   : SearchStayingV4; form 5: SearchStayingV5
         /// </summary>
         [HttpGet]
+        [RequireFunction("fo_ReportOfStaying1_web", "fo_ReportOfStaying2_web", "fo_ReportOfStaying3_web", "fo_ReportOfStaying4_web", "fo_ReportOfStaying5_web")]
         public IActionResult ReportOfStayingData(int form, DateTime fromDate, DateTime toDate, string country)
         {
+            if (form < 1 || form > 5) form = 1;
+            if (!FdkHas(FdkRosCode(form)))
+                return Json(new { code = 403, msg = "Access Denied" });
             try
             {
                 string sp = form switch { 4 => "SearchStayingV4", 5 => "SearchStayingV5", _ => "spGuestStayOver_New1" };

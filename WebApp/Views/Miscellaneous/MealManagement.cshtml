@@ -62,7 +62,7 @@
                 <div class="mmgt-toolbar mui-card">
                     <button type="button" class="mui-button mui-button-search" id="mmgt_search">Search</button>
                     <button type="button" class="mui-button mui-button-save" id="mmgt_ok" data-code="misc_MealChangeManagerOK">OK</button>
-                    <button type="button" class="mui-button mui-button-export" id="mmgt_detail">Details</button>
+                    <button type="button" class="mui-button mui-button-export" id="mmgt_detail" data-code="misc_MealChangeManager">Details</button>
                 </div>
 
                 <div class="mmgt-main">
@@ -205,10 +205,34 @@
     </div>
 </div>
 <script src="~/js/meal-management-reader.js" asp-append-version="true"></script>
+<div class="modal fade" id="mmgt_detailsModal" tabindex="-1" aria-labelledby="mmgt_detailsTitle" aria-hidden="true" data-bs-backdrop="static">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header py-2">
+                <h5 class="modal-title" id="mmgt_detailsTitle">Meal Details</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mmgt-toolbar mb-2">
+                    <button type="button" class="mui-button mui-button-close" data-bs-dismiss="modal">Close</button>
+                </div>
+                <div class="mui-card mb-2">
+                    <div class="mmgt-card-title">Meal details</div>
+                    <div class="mmgt-grid"><div id="mmgt_detailGrid"></div></div>
+                </div>
+                <div class="mui-card">
+                    <div class="mmgt-card-title">Info meal daily using</div>
+                    <div class="mmgt-grid"><div id="mmgt_usingGrid"></div></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
 <script>
     var mmgt_Module = (function () {
         const root = '#mmgt_page';
-        let sourceGrid, targetGrid, historyGrid, searchRequest, infoRequest;
+        let sourceGrid, targetGrid, historyGrid, detailGrid, usingGrid, detailsModal;
+        let searchRequest, infoRequest;
         let targets = [], currentId = 0, processing = false;
         let reader, searchSequence = 0;
 
@@ -278,6 +302,7 @@
         }
 
         function showGuest(guest) {
+            currentId = guest ? guest.reservationid : 0;
             if (infoRequest) infoRequest.abort();
             $('#mmgt_gConf').val(guest ? guest.confirmationno : '');
             $('#mmgt_gRoom').val(guest ? guest.roomno : '');
@@ -386,6 +411,31 @@
                 .always(() => { processing = false; $('#mmgt_ok').prop('disabled', false); });
         }
 
+        function selectedGuestIds() {
+            const fromSource = sourceGrid.getSelectedRowKeys();
+            const fromTarget = targetGrid.getSelectedRowKeys();
+            if (fromSource.length) return fromSource;
+            if (fromTarget.length) return fromTarget;
+            return currentId ? [currentId] : [];
+        }
+
+        function mealFlagCol(field, caption) {
+            return col(field, caption, { width: 70, alignment: 'center' });
+        }
+
+        function openDetails() {
+            const ids = selectedGuestIds();
+            if (!ids.length) return notify('Warning', 'Please select a guest before');
+            $.ajax({ url: '/Miscellaneous/GetMealDetails', traditional: true, data: { reservationIds: ids } })
+                .done(data => {
+                    if (!detailsModal) detailsModal = bootstrap.Modal.getOrCreateInstance(document.getElementById('mmgt_detailsModal'));
+                    detailsModal.show();
+                    detailGrid.option('dataSource', data.details || []);
+                    usingGrid.option('dataSource', data.dailyusing || []);
+                })
+                .fail(xhr => notify('Error', errorText(xhr, 'Cannot load meal details.')));
+        }
+
         function init() {
             if (sourceGrid) return;
             window.initDateInputs(document.getElementById('mmgt_page'));
@@ -397,6 +447,28 @@
                 col('breakfast', 'BF', { width: 45 }), col('lunch', 'LN', { width: 45 }), col('dinner', 'DN', { width: 45 }),
                 col('type', 'Type', { width: 90 }), col('createdby', 'Created by'), date('createddate', 'Created date', { width: 100 })
             ], { columnAutoWidth: true, height: 175 });
+            detailGrid = createGrid('#mmgt_detailGrid', [
+                col('guestname', 'Guest Name'), date('date', 'Date'),
+                mealFlagCol('breakfast', 'BF'), mealFlagCol('lunch', 'LN'), mealFlagCol('dinner', 'DN')
+            ], {
+                selection: { mode: 'single' },
+                summary: {
+                    totalItems: [
+                        { column: 'guestname', summaryType: 'count', displayFormat: '{0}' },
+                        { column: 'breakfast', summaryType: 'sum', displayFormat: '{0}' },
+                        { column: 'lunch', summaryType: 'sum', displayFormat: '{0}' },
+                        { column: 'dinner', summaryType: 'sum', displayFormat: '{0}' }
+                    ]
+                }
+            });
+            usingGrid = createGrid('#mmgt_usingGrid', [
+                col('stt', 'STT', { width: 50 }), date('usingdate', 'Using Date'),
+                mealFlagCol('breakfast', 'BF'), mealFlagCol('lunch', 'LN'), mealFlagCol('dinner', 'DN')
+            ]);
+            $('#mmgt_detailsModal').on('shown.bs.modal', () => {
+                detailGrid && detailGrid.updateDimensions();
+                usingGrid && usingGrid.updateDimensions();
+            });
 
             $(root).off('.mmgt')
                 .on('click.mmgt', '#mmgt_search', search)
@@ -406,8 +478,7 @@
                         notify('Warning', $('#mmgt_readerConnect').attr('title'));
                 })
                 .on('click.mmgt', '#mmgt_ok', process)
-                // frmMealDetails không có trong code mẫu nên chưa dựng được
-                .on('click.mmgt', '#mmgt_detail', () => notify('Warning', currentId ? 'Meal details screen is not available yet.' : 'Please select a guest before'))
+                .on('click.mmgt', '#mmgt_detail', openDetails)
                 .on('click.mmgt', '#mmgt_add', () => add(sourceGrid.getSelectedRowsData()))
                 .on('click.mmgt', '#mmgt_addAll', () => add(sourceGrid.getDataSource().items().slice()))
                 .on('click.mmgt', '#mmgt_remove', () => remove(false))
@@ -425,5 +496,5 @@
         return { init: init };
     })();
     // Chạy sau khi layout nạp xong site.js (initDateInputs)
-    $(function () { mmgt_Module.init(); });
+    $(function () { try { mmgt_Module.init(); } catch (e) { console.error(e); } });
 </script>

@@ -147,6 +147,7 @@
         const CARD_ID_LENGTH = 8;
         let grid, searchRequest, processing = false;
         let rows = [], pending = 0, scanQueue = Promise.resolve();
+        const readerState = { socket: null, timer: null, stopped: true };
 
         const col = (field, caption, width, extra) => Object.assign({ dataField: field, caption: caption, width: width }, extra);
         const date = (field, caption) => col(field, caption, 90, { dataType: 'date', format: 'dd/MM/yy' });
@@ -215,6 +216,62 @@
             scanQueue = scanQueue.then(() => assignCard(code));
         }
 
+        function onAgentCard(cardNumber) {
+            if (processing) return;
+            cardNumber = String(cardNumber || '').trim();
+            if (!/^[0-9]{8}$/.test(cardNumber)) return;
+            $('#igc_scan').val(cardNumber);
+            if (checked('igc_byReader')) {
+                receiveCard(cardNumber);
+                return;
+            }
+            const selected = grid.getSelectedRowsData();
+            if (selected.length !== 1 || selected[0].cardid) {
+                notify('Please select one guest');
+                return;
+            }
+            scanQueue = scanQueue.then(() => assignCard(cardNumber));
+        }
+
+        function stopAgentReader() {
+            readerState.stopped = true;
+            clearTimeout(readerState.timer);
+            const socket = readerState.socket;
+            readerState.socket = null;
+            if (socket) socket.close();
+        }
+
+        function startAgentReader() {
+            stopAgentReader();
+            readerState.stopped = false;
+            function connect() {
+                if (readerState.stopped) return;
+                const station = window.oneSPmsCardReaderStation?.get() || '';
+                if (!station) {
+                    $('#igc_scan').attr('title', 'Open PMS from CardReaderAgent on the computer connected to the reader.');
+                    return;
+                }
+                $('#igc_scan').attr('title', 'Reader station: ' + station);
+                const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+                const socket = new WebSocket(protocol + '//' + window.location.host + '/Billing/PaymentCardReader?station=' + encodeURIComponent(station));
+                // Agent dùng chung chỉ gửi thẻ cho màn đang claim reader
+                window.oneSSharedReader?.lease(socket, () => !processing);
+                readerState.socket = socket;
+                socket.onmessage = function (event) {
+                    if (socket !== readerState.socket) return;
+                    let data; try { data = JSON.parse(event.data); } catch (_) { return; }
+                    if (data.type !== 'card') return;
+                    if (window.oneSSharedReader && !window.oneSSharedReader.accept(data)) return;
+                    onAgentCard(data.cardNumber);
+                };
+                socket.onclose = function () {
+                    if (!readerState.stopped && readerState.socket === socket)
+                        readerState.timer = setTimeout(connect, 3000);
+                };
+            }
+            connect();
+        }
+
         function showResult(res, successTitle) {
             const skipped = res.skipped || [];
             return Swal.fire({
@@ -279,13 +336,6 @@
             search();
         }
 
-        // Đầu đọc thẻ gắn vào server gửi mã về qua SignalR
-        function listenCardReader() {
-            const connection = new signalR.HubConnectionBuilder().withUrl('/tagScanHub').build();
-            connection.on('ReceiveCode', receiveCard);
-            connection.start().catch(err => console.error('Card reader connection failed:', err));
-        }
-
         function init() {
             window.initDateInputs(document.getElementById('igc_page'));
             initTomSelect('#igc_zone');
@@ -331,12 +381,12 @@
                 receiveCard(code);
             });
 
-            listenCardReader();
+            startAgentReader();
             search();
         }
 
         return { init: init };
     })();
     // Chạy sau khi layout nạp xong site.js (initDateInputs)
-    $(function () { igc_Module.init(); });
+    $(function () { try { igc_Module.init(); } catch (e) { console.error(e); } });
 </script>
