@@ -28,6 +28,8 @@ $('inAt').value=localDate(new Date());$('outAt').value=localDate(new Date(Date.n
 const booking=new URLSearchParams(location.search);
 
 for(const [key,id] of [['arrival','inAt'],['departure','outAt']]){const v=booking.get(key);if(v&&!Number.isNaN(new Date(v).getTime()))$(id).value=localDate(new Date(v))}
+// Issue a current guest key instead of copying a past hotel business date.
+if(new Date($('inAt').value)<new Date())$('inAt').value=localDate(new Date());
 function canWrite(){return !!snapshot&&roomReady&&!busy}
 async function loadRoom(){
  const r=await api('room?room='+encodeURIComponent(bookingRoom));
@@ -54,6 +56,7 @@ $('result').textContent=write?'Writing and verifying. Keep the card on the encod
 try{if(write&&(!old||!roomReady))throw Error('Read the card and resolve the reservation room address before writing.');const d={com:Number($('com').value),simulation:$('simulation').checked,expectedSn:old?.serial||'',cardNo:Number($('cardNo').value),bookingRoom:bookingRoom,address:$('address').value.trim(),roomPass:$('roomPass').value.trim(),inAt:$('inAt').value,outAt:$('outAt').value};
 const r=await api(write?'write':'read',d);
 $('result').textContent=(r.simulation?'[SIMULATION] ':'[PHYSICAL CARD] ')+r.message+(r.card?'\nSerial: '+r.card.serial+'\nCard Number: '+r.card.cardNo+'\nAddress: '+r.card.address+'\nExpiry: '+r.card.timeData:'')+(r.note?'\n'+r.note:'');
+if(!write&&r.ok&&r.card?.cardNo>0)$('cardNo').value=r.card.cardNo;
 snapshot=!write&&r.ok?r.card:null;$('serial').value=snapshot?.serial||r.card?.serial||'';
 }catch(e){snapshot=null;$('result').textContent=e.message+' If a write was in progress, keep the card for readback before retrying.'}
 finally{busy=false;document.querySelectorAll('button,input,select').forEach(e=>e.disabled=false);$('serial').readOnly=true;$('write').disabled=!canWrite()}

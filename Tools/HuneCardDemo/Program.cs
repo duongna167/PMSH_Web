@@ -1,3 +1,4 @@
+using Microsoft.Data.SqlClient;
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.Runtime.InteropServices;
@@ -19,6 +20,7 @@ var options = File.Exists(configPath)
     ? JsonSerializer.Deserialize<Options>(File.ReadAllText(configPath), new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? new()
     : new Options();
 var device = new Device(options);
+if(args.Contains("--check-hdata")){Console.WriteLine(JsonSerializer.Serialize(device.CheckHDataReadOnly("102")));return;}
 if (args.Contains("--verify-log")) {
  var idx=Array.IndexOf(args,"--verify-log");
  if(idx+1>=args.Length)throw new ArgumentException("Pass the operation log path.");
@@ -77,6 +79,10 @@ sealed class Options {
  public string[] AllowedPmsOrigins {get;set;} = ["http://192.168.0.139:8024", "http://192.168.0.139:8022", "http://localhost:5012", "http://127.0.0.1:5012"];
  public Dictionary<string,string> RoomAddresses {get;set;} = new(StringComparer.OrdinalIgnoreCase);
  public string[] DemoRooms {get;set;} = [];
+ public Dictionary<string,string> RoomPasswords {get;set;} = new(StringComparer.OrdinalIgnoreCase);
+ public bool RequireConfiguredRoom {get;set;}
+ public string HDataConnectionString {get;set;}="";
+ public bool PreserveAgentSystemConfiguration {get;set;}
  public int Com {get;set;}=5; public int NBlock {get;set;}=4; public int Encrypt {get;set;}=1;
  public string CardPass {get;set;}=""; public string SystemCode {get;set;}=""; public string HotelCode {get;set;}="";
  public int ValidTimes {get;set;}=255; public int TimeMode {get;set;}
@@ -113,6 +119,7 @@ sealed class Device {
   room=(room??"").Trim();
   if(room.Length==0 || room.Length>32)return "";
   var mapped=o.RoomAddresses.FirstOrDefault(x=>string.Equals(x.Key,room,StringComparison.OrdinalIgnoreCase)).Value;
+  if(o.RequireConfiguredRoom && string.IsNullOrWhiteSpace(mapped))return "";
   var address=string.IsNullOrWhiteSpace(mapped)?room:mapped.Trim();
   return IsSingleRoomAddress(address)?address:"";
  }
@@ -156,12 +163,32 @@ sealed class Device {
     message=data.SnCode!=0 ? $"Cannot read the card (code {data.SnCode}). Check the card, COM port and driver."
     : data.DataCode!=0 ? $"Card serial read successfully; Hune data could not be read (code {data.DataCode})." : "Card read successfully." };
  }
+ internal object CheckHDataReadOnly(string room) {
+  var address=RoomAddress(room);if(address.Length==0)throw new InvalidOperationException("Room mapping missing.");
+  RefreshRoomConfiguration(address);
+  return new {room,address,refreshed=true,roomPasswordConfigured=!string.IsNullOrWhiteSpace(o.RoomPasswords[room])};
+ }
+ void RefreshRoomConfiguration(string address) {
+  if(string.IsNullOrWhiteSpace(o.HDataConnectionString))return;
+  try {
+   using var connection=new SqlConnection(o.HDataConnectionString);connection.Open();
+   using var command=connection.CreateCommand();command.CommandTimeout=8;
+   command.CommandText="SELECT TOP(1) r.RPass,m.CardPass,m.SystemCode,m.HotelCode,m.nBlock,m.Encrypted FROM dbo.H_Room r CROSS JOIN dbo.H_MSC m WHERE r.RoomAddr=@address ORDER BY m.id";
+   command.Parameters.Add("@address",System.Data.SqlDbType.NVarChar,32).Value=address;
+   using var row=command.ExecuteReader();if(!row.Read())throw new Exception();
+   var password=Convert.ToString(row[0])?.Trim();if(string.IsNullOrWhiteSpace(password))throw new Exception();
+   if(!o.PreserveAgentSystemConfiguration) { o.CardPass=Convert.ToString(row[1])!.Trim();o.SystemCode=Convert.ToString(row[2])!.Trim();o.HotelCode=Convert.ToString(row[3])!.Trim();o.NBlock=Convert.ToInt32(row[4]);o.Encrypt=Convert.ToInt32(row[5]); }
+   foreach(var key in o.RoomAddresses.Where(x=>x.Value==address).Select(x=>x.Key).ToArray())o.RoomPasswords[key]=password;
+  }catch { throw new InvalidOperationException("Cannot refresh current room configuration from HData. Card was not written. Check the HData connection."); }
+ }
  public object Write(CardRequest r) {
   Validate(r);
   if (string.IsNullOrWhiteSpace(r.BookingRoom)) throw new InvalidOperationException("Please select a reservation with an assigned room before writing.");
   var roomAddress=RoomAddress(r.BookingRoom);
   if (roomAddress.Length==0) throw new InvalidOperationException("No Hune lock address is configured for room "+r.BookingRoom+".");
-  r=r with { Address=roomAddress };
+  if(!r.Simulation) RefreshRoomConfiguration(roomAddress);
+  var configuredPass=o.RoomPasswords.FirstOrDefault(x=>string.Equals(x.Key,r.BookingRoom.Trim(),StringComparison.OrdinalIgnoreCase)).Value;
+  r=r with { Address=roomAddress, RoomPass=string.IsNullOrWhiteSpace(configuredPass)?r.RoomPass:configuredPass };
   if (string.IsNullOrWhiteSpace(r.ExpectedSn)) throw new InvalidOperationException("Read the card before writing.");
   if (r.CardNo<1 || !IsSingleRoomAddress(r.Address??"") || !Regex.IsMatch(r.RoomPass??"", "^[0-9A-Fa-f]{1,32}$"))
    throw new InvalidOperationException("Enter a valid card number, configured Hune address and RoomPass.");
@@ -194,7 +221,7 @@ sealed class Device {
    }
   }
   var after=ReadData(r);
-  bool verified=code==0 && after.SnCode==0 && after.DataCode==0 && after.Serial==before.Serial && after.CardNo==r.CardNo && HuneCardLayout.Matches(after.Memory,r.CardNo,r.Address!,r.OutAt,o.TimeMode);
+  bool verified=code==0 && (o.TimeMode!=2 || after.Memory?.StartsAt==HuneCardLayout.WindowTime(r.InAt)) && after.SnCode==0 && after.DataCode==0 && after.Serial==before.Serial && after.CardNo==r.CardNo && HuneCardLayout.Matches(after.Memory,r.CardNo,r.Address!,r.OutAt,o.TimeMode);
   try { File.AppendAllText(Path.Combine(AppContext.BaseDirectory,"operations.log"),
    JsonSerializer.Serialize(new { at=DateTime.Now, simulation=r.Simulation, sdkCode=code, verified, requestedCard=r.CardNo, requestedAddress=r.Address, r.InAt,r.OutAt })+Environment.NewLine); } catch { }
   return new { ok=verified, simulation=r.Simulation, sdkCode=code, card=after,

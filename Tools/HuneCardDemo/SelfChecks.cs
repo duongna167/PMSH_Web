@@ -10,6 +10,11 @@ static class SelfChecks {
   Assert(!HuneCardLayout.Matches(decoded,1,"01010110301",new DateTime(2026,12,16),0),"wrong room rejected");
   Assert(!HuneCardLayout.Matches(decoded,2,"01010110201",new DateTime(2026,12,16),0),"wrong card number rejected");
   Assert(!HuneCardLayout.Matches(decoded,1,"01010110201",new DateTime(2026,12,17),0),"wrong expiry rejected");
+  var window=new byte[48];window[3]=76;window[7]=1;window[9]=53;window[10]=146;window[11]=88;window[12]=53;window[13]=147;window[14]=8;window[18]=2;
+  var windowCard=HuneCardLayout.Decode(window);
+  Assert(windowCard.StartsAt==new DateTime(2026,12,18,11,0,0),"mode 2 arrival decoded");
+  Assert(HuneCardLayout.Matches(windowCard,1,"01010100200",new DateTime(2026,12,19,1,7,0),2),"mode 2 expiry and eight-minute precision");
+  Assert(!HuneCardLayout.Matches(windowCard,1,"01010100200",new DateTime(2026,12,19,1,8,0),2),"mode 2 wrong expiry rejected");
   var options=new Options { RoomAddresses = new() { ["C300"]="01010130001" } };
   var device=new Device(options);
   void Assert(bool condition,string name){if(!condition)throw new Exception(name);Console.WriteLine("PASS "+name);}
