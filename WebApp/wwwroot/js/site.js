@@ -904,6 +904,7 @@ window.logoutPms = function () {
 $(document).ajaxError(function (_event, jqxhr) {
     if (!jqxhr) return;
     if (jqxhr.status === 401) {
+        if (window.OneSLoginSession) { window.OneSLoginSession.expired(); return; }
         window.location.href = "/User/Index";
         return;
     }

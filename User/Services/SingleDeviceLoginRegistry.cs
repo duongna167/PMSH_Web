@@ -10,43 +10,14 @@ public sealed class SingleDeviceLoginRegistry(TimeProvider clock)
     public const string LeaseUserKey = "PMS.Login.UserId";
     public const string LeaseTokenKey = "PMS.Login.Token";
     public static readonly TimeSpan IdleTimeout = TimeSpan.FromMinutes(30);
-    private readonly object gate = new();
-    private readonly Dictionary<int, Entry> entries = new();
-    private sealed record Entry(string Device, string Machine, string Token, DateTimeOffset Seen);
-
-    public bool TryAcquire(int userId, string device, string machine, out string token, out string occupiedMachine)
-    {
-        lock (gate)
-        {
-            var now = clock.GetUtcNow();
-            foreach (var id in entries.Where(p => now - p.Value.Seen >= IdleTimeout).Select(p => p.Key).ToArray()) entries.Remove(id);
-            if (entries.TryGetValue(userId, out var existing))
-            {
-                token = existing.Token; occupiedMachine = existing.Machine;
-                if (existing.Device != device) return false;
-                entries[userId] = existing with { Seen = now };
-                return true;
-            }
-            token = Guid.NewGuid().ToString("N"); occupiedMachine = "";
-            entries[userId] = new Entry(device, machine, token, now);
-            return true;
-        }
-    }
-    public bool ValidateAndTouch(int userId, string? device, string? token)
-    {
-        lock (gate)
-        {
-            if (!entries.TryGetValue(userId, out var entry) || entry.Device != device || entry.Token != token) return false;
-            var now = clock.GetUtcNow();
-            if (now - entry.Seen >= IdleTimeout) { entries.Remove(userId); return false; }
-            entries[userId] = entry with { Seen = now }; return true;
-        }
-    }
-    public void Release(int userId, string? token)
-    {
-        lock (gate)
-            if (entries.TryGetValue(userId, out var entry) && entry.Token == token) entries.Remove(userId);
-    }
+    private readonly OneS.Login.BrowserLoginRegistry policy = new(() => clock.GetUtcNow());
+    public bool TryAcquire(int userId, string device, string machine, out string token, out string occupiedMachine) =>
+        policy.TryAcquire(userId, device, machine, out token, out occupiedMachine, out _);
+    public bool ValidateAndTouch(int userId, string? device, string? token, bool touch = true) => policy.Validate(userId, device, token, touch);
+    public string? BeginNavigation(int userId, string? device, string? token) => policy.BeginNavigation(userId, device, token);
+    public void EndNavigation(int userId, string? device, string? token, string tabId, bool rendered) => policy.EndNavigation(userId, device, token, tabId, rendered);
+    public bool UpdateTab(int userId, string? device, string? token, string tabId, bool open) => policy.UpdateTab(userId, device, token, tabId, open);
+    public void Release(int userId, string? token) => policy.Release(userId, token);
     public static string GetDevice(HttpContext context)
     {
         var value = context.Request.Cookies[DeviceCookie];

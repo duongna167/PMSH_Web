@@ -257,6 +257,18 @@ namespace User.Controllers
             return Json(new { code = 0 });
         }
 
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public IActionResult TabPresence(string tabId, bool open)
+        {
+            if (!Guid.TryParseExact(tabId, "N", out _)) return BadRequest();
+            var id = HttpContext.Session.GetInt32(SingleDeviceLoginRegistry.LeaseUserKey);
+            if (!id.HasValue) return Unauthorized();
+            return _loginRegistry.UpdateTab(id.Value, Request.Cookies[SingleDeviceLoginRegistry.DeviceCookie],
+                HttpContext.Session.GetString(SingleDeviceLoginRegistry.LeaseTokenKey), tabId, open)
+                ? NoContent() : Unauthorized();
+        }
+
         private void ReleaseLogin()
         {
             var userId = HttpContext.Session.GetInt32(SingleDeviceLoginRegistry.LeaseUserKey);
