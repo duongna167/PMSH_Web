@@ -18,18 +18,29 @@ namespace MyTv
             _options = options.Value;
         }
 
-        public async Task<(int HttpStatus, int MyTvCode, string SendJson, string ResBody)> UpdateCheckinInfoAsync(
+        public Task<(int HttpStatus, int MyTvCode, string SendJson, string ResBody)> UpdateCheckinInfoAsync(
             MyTvCheckinRequest request,
+            string hotelId,
+            CancellationToken cancellationToken) =>
+            PostAsync("api/IPTV/updateCheckinInfo", SerializeRequest(request), hotelId, cancellationToken);
+
+        public Task<(int HttpStatus, int MyTvCode, string SendJson, string ResBody)> UpdateMessageInfoAsync(
+            MyTvMessageRequest request,
+            string hotelId,
+            CancellationToken cancellationToken) =>
+            PostAsync("api/IPTV/updateMessageInfo", SerializeRequest(request), hotelId, cancellationToken);
+
+        private async Task<(int HttpStatus, int MyTvCode, string SendJson, string ResBody)> PostAsync(
+            string path,
+            string json,
             string hotelId,
             CancellationToken cancellationToken)
         {
             var client = _httpClientFactory.CreateClient("MyTvIptv");
-            using var httpRequest = new HttpRequestMessage(HttpMethod.Post, "api/IPTV/updateCheckinInfo");
+            using var httpRequest = new HttpRequestMessage(HttpMethod.Post, path);
             httpRequest.Headers.TryAddWithoutValidation("pms-token", _options.Token ?? "");
             httpRequest.Headers.TryAddWithoutValidation("hotel-id", hotelId ?? "");
             httpRequest.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
-
-            var json = SerializeRequest(request);
             httpRequest.Content = new StringContent(json, Encoding.UTF8, "application/json");
 
             using var response = await client.SendAsync(httpRequest, cancellationToken);
@@ -47,6 +58,9 @@ namespace MyTv
         internal static string SerializeRequest(MyTvCheckinRequest request) =>
             JsonSerializer.Serialize(request, JsonUtf8);
 
+        internal static string SerializeRequest(MyTvMessageRequest request) =>
+            JsonSerializer.Serialize(request, JsonUtf8);
+
         internal static int? ParseMyTvCode(string? body)
         {
             if (string.IsNullOrWhiteSpace(body))
@@ -56,15 +70,20 @@ namespace MyTv
             {
                 using var doc = JsonDocument.Parse(body);
                 var root = doc.RootElement;
-                if (root.ValueKind == JsonValueKind.Number && root.TryGetInt32(out var n))
-                    return n;
+                var asInt = ReadInt32(root);
+                if (asInt.HasValue)
+                    return asInt;
+
                 if (root.ValueKind == JsonValueKind.Object)
                 {
                     foreach (var name in new[] { "result", "Result", "code", "Code", "resultCode", "ResultCode" })
                     {
-                        if (root.TryGetProperty(name, out var p)
-                            && p.ValueKind == JsonValueKind.Number && p.TryGetInt32(out var c))
-                            return c;
+                        if (root.TryGetProperty(name, out var p))
+                        {
+                            var c = ReadInt32(p);
+                            if (c.HasValue)
+                                return c;
+                        }
                     }
                 }
             }
@@ -74,6 +93,15 @@ namespace MyTv
                     return plain;
             }
 
+            return null;
+        }
+
+        private static int? ReadInt32(JsonElement p)
+        {
+            if (p.ValueKind == JsonValueKind.Number && p.TryGetInt32(out var n))
+                return n;
+            if (p.ValueKind == JsonValueKind.String && int.TryParse(p.GetString(), out var s))
+                return s;
             return null;
         }
     }
