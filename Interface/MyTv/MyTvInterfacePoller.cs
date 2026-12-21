@@ -22,6 +22,7 @@ namespace MyTv
         private readonly string _contentRoot;
         private readonly SemaphoreSlim _tick = new(1, 1);
         private readonly MyTvRetryQueue _retries;
+        private readonly MyTvBirthdaySent _birthdays;
 
         public MyTvInterfacePoller(
             IMyTvIptvService iptv,
@@ -36,6 +37,7 @@ namespace MyTv
                 ? AppContext.BaseDirectory
                 : env.ContentRootPath;
             _retries = new MyTvRetryQueue(RetryFilePath(), FileLog);
+            _birthdays = new MyTvBirthdaySent(BirthdaySentPath(), FileLog);
         }
 
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -93,6 +95,7 @@ namespace MyTv
             }
 
             await ProcessRetriesAsync(hotelId, stoppingToken);
+            await ProcessBirthdaysAsync(hotelId, stoppingToken);
 
             var cursorRow = TextUtils.Select(
                 "SELECT TOP 1 KeyValue FROM ConfigSystem WITH (NOLOCK) WHERE KeyName = 'IF_IPTV'");
@@ -209,6 +212,130 @@ namespace MyTv
             }
         }
 
+        private async Task ProcessBirthdaysAsync(string hotelId, CancellationToken stoppingToken)
+        {
+            DateTime biz;
+            try
+            {
+                var bizRow = TextUtils.Select("SELECT TOP 1 BusinessDate FROM BusinessDate WITH (NOLOCK)");
+                if (bizRow.Rows.Count == 0 || !DateTime.TryParse(Convert.ToString(bizRow.Rows[0][0]), out biz) || biz.Year <= 1900)
+                {
+                    FileLog("BDAY skip: BusinessDate missing");
+                    return;
+                }
+            }
+            catch (Exception ex)
+            {
+                FileLog("BDAY BusinessDate error: " + ex.Message);
+                return;
+            }
+
+            var dateKey = biz.ToString("yyyy-MM-dd");
+            DataTable dt;
+            try
+            {
+                dt = TextUtils.Select(
+                    "SELECT r.RoomNo, r.Title, r.LastName, r.FirstName, r.ID " +
+                    "FROM Reservation r WITH (NOLOCK) " +
+                    "INNER JOIN Profile p WITH (NOLOCK) ON p.ID = r.ProfileIndividualID " +
+                    "WHERE r.Status = 1 AND ISNULL(r.RoomNo,'') <> '' " +
+                    "AND p.DateOfBirth IS NOT NULL AND p.DateOfBirth > '19000101' " +
+                    "AND DAY(p.DateOfBirth) = " + biz.Day + " AND MONTH(p.DateOfBirth) = " + biz.Month + " " +
+                    "ORDER BY r.RoomNo, CASE WHEN r.MainGuest = 1 THEN 0 ELSE 1 END, r.ID");
+            }
+            catch (Exception ex)
+            {
+                FileLog("BDAY select error: " + ex.Message);
+                return;
+            }
+
+            var byRoom = new Dictionary<string, List<MyTvMessageDto>>(StringComparer.OrdinalIgnoreCase);
+            var enterTime = DateTime.Now.ToString("yyyy/MM/dd HH:mm:ss");
+            for (var i = 0; i < dt.Rows.Count; i++)
+            {
+                var room = (Convert.ToString(dt.Rows[i]["RoomNo"]) ?? "").Trim();
+                if (string.IsNullOrEmpty(room))
+                    continue;
+                var display = FormatBirthdayDisplay(
+                    Convert.ToString(dt.Rows[i]["Title"]),
+                    Convert.ToString(dt.Rows[i]["LastName"]),
+                    Convert.ToString(dt.Rows[i]["FirstName"]));
+                if (string.IsNullOrEmpty(display))
+                    continue;
+                if (!byRoom.TryGetValue(room, out var list))
+                {
+                    list = new List<MyTvMessageDto>();
+                    byRoom[room] = list;
+                }
+
+                list.Add(new MyTvMessageDto
+                {
+                    Title = "Happy birthday",
+                    Message = "Happy birthday, " + display,
+                    MessagesEnterTime = enterTime
+                });
+            }
+
+            foreach (var kv in byRoom)
+            {
+                if (stoppingToken.IsCancellationRequested)
+                    break;
+
+                var room = kv.Key;
+                var prefix = "BDAY room=" + room;
+                if (_birthdays.WasSent(room, dateKey))
+                {
+                    FileLog(prefix + " skip already sent " + dateKey);
+                    continue;
+                }
+
+                var request = new MyTvMessageRequest { Room = room, Messages = kv.Value };
+                try
+                {
+                    FileLogTo(SendLogPath(), prefix + " " + OneLine(MyTvIptvService.SerializeRequest(request)));
+                    var (httpStatus, myTvCode, _, resBody) =
+                        await _iptv.UpdateMessageInfoAsync(request, hotelId, stoppingToken);
+                    FileLogTo(ResLogPath(), prefix + " HTTP=" + httpStatus + " MyTvCode=" + myTvCode
+                        + " " + OneLine(PrettyUtf8Json(resBody)));
+
+                    if (httpStatus >= 200 && httpStatus <= 299 && myTvCode == 1)
+                    {
+                        _birthdays.MarkSent(room, dateKey);
+                        FileLog(prefix + " POST ok guests=" + kv.Value.Count);
+                    }
+                    else if (httpStatus is 0 or 408 or 429 || httpStatus >= 500
+                        || (httpStatus >= 200 && httpStatus <= 299 && MyTvIptvService.ParseMyTvCode(resBody) is null))
+                    {
+                        LogBirthdayFail(room, dateKey, prefix,
+                            "POST transient HTTP=" + httpStatus + " MyTvCode=" + myTvCode);
+                    }
+                    else
+                    {
+                        LogBirthdayFail(room, dateKey, prefix,
+                            "POST business HTTP=" + httpStatus + " MyTvCode=" + myTvCode);
+                    }
+                }
+                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    LogBirthdayFail(room, dateKey, prefix, "err=" + ex.Message);
+                }
+            }
+        }
+
+        internal static string FormatBirthdayDisplay(string? title, string? pmsLastName, string? pmsFirstName)
+        {
+            var (firstName, lastName) = ToMyTvName(pmsLastName, pmsFirstName);
+            var name = (firstName + " " + lastName).Trim();
+            if (string.IsNullOrEmpty(name))
+                return "";
+            var t = (title ?? "").Trim().TrimEnd('.');
+            return t.Length > 0 ? t + ". " + name : name;
+        }
+
         private async Task SyncRoomAsync(
             string interfaceId,
             string key,
@@ -305,6 +432,15 @@ namespace MyTv
         private int MaxAttempts() => _options.RetryMaxAttempts > 0 ? _options.RetryMaxAttempts : 3;
         private int BackoffSeconds() => _options.RetryBackoffSeconds > 0 ? _options.RetryBackoffSeconds : 30;
 
+        private void LogBirthdayFail(string room, string dateKey, string prefix, string detail)
+        {
+            var max = MaxAttempts();
+            var n = _birthdays.NoteFailure(room, dateKey, max);
+            FileLog(prefix + " " + detail + " attempt=" + n + "/" + max);
+            if (n >= max)
+                FileLog(prefix + " retry drop attempt=" + n + "/" + max);
+        }
+
         internal static List<MyTvGuestDto> HydrateGuests(string roomNo, string? interfaceKey = null)
         {
             var guests = new List<MyTvGuestDto>();
@@ -346,8 +482,9 @@ namespace MyTv
         }
 
         /// <summary>
-        /// PMS stores Reservation.LastName as "Họ Đệm, Tên" and FirstName as "Tên";
-        /// MyTV expects firstName = "Họ Đệm", lastName = "Tên". Names without a comma pass through unchanged.
+        /// PMS LastName is "Họ Đệm, Tên"; FirstName is "Tên".
+        /// MyTV check-in / birthday: firstName = họ đệm (trước phẩy), lastName = tên (sau phẩy).
+        /// Comma is not sent. Title dots stripped at check-in. No comma: FirstName / LastName as stored.
         /// </summary>
         internal static (string FirstName, string LastName) ToMyTvName(string? pmsLastName, string? pmsFirstName)
         {
@@ -480,6 +617,7 @@ namespace MyTv
         private string SendLogPath() => DailyLogPath("log_send");
         private string ResLogPath() => DailyLogPath("log_res");
         private string RetryFilePath() => Path.Combine(LogRoot(), "mytv_retry.json");
+        private string BirthdaySentPath() => Path.Combine(LogRoot(), "mytv_birthday_sent.json");
 
         private string LogRoot()
         {
