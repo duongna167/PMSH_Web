@@ -43,6 +43,13 @@ public partial class FrontDeskController
                 new SqlParameter("@TypeSearch", SqlDbType.Int) { Value = typeSearch });
             var rows = dt.AsEnumerable().Select(row => dt.Columns.Cast<DataColumn>().ToDictionary(
                 col => col.ColumnName, col => row[col] == DBNull.Value ? null : row[col])).ToList();
+            using(var connection=new SqlConnection(DBUtils.GetDBConnectionString())) {
+                connection.Open();using var command=connection.CreateCommand();
+                command.CommandText="IF OBJECT_ID(N'dbo.HuneReservationKeyIssue',N'U') IS NOT NULL SELECT k.ReservationID,CASE WHEN EXISTS(SELECT 1 FROM dbo.HuneReservationKeyIssue replacementKey WHERE replacementKey.RoomNo=k.RoomNo AND replacementKey.TerminateOld=1 AND replacementKey.ID>k.ID) THEN N'' ELSE k.Serial END AS Serial FROM dbo.HuneReservationKeyIssue k JOIN(SELECT ReservationID,MAX(ID) ID FROM dbo.HuneReservationKeyIssue GROUP BY ReservationID) lastKey ON lastKey.ID=k.ID";
+                using var reader=command.ExecuteReader();var latest=new Dictionary<int,string>();
+                while(reader.Read())latest[reader.GetInt32(0)]=reader.GetString(1);
+                foreach(var item in rows)if(item.TryGetValue("ReservationID",out var id)&&id!=null&&latest.TryGetValue(Convert.ToInt32(id),out var serial))item["HuneCardSerial"]=serial;
+            }
             return Json(rows);
         }
         catch (Exception ex)

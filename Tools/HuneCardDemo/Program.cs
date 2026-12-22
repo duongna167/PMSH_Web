@@ -20,6 +20,24 @@ var options = File.Exists(configPath)
     ? JsonSerializer.Deserialize<Options>(File.ReadAllText(configPath), new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? new()
     : new Options();
 var device = new Device(options);
+if(args.Contains("--test-card-number-allocation")){
+ using var connection=CardNumberAllocator.Open(options.HDataConnectionString);using var transaction=connection.BeginTransaction(System.Data.IsolationLevel.Serializable);
+ var firstOperation=Guid.NewGuid();
+ var first=CardNumberAllocator.Reserve(connection,transaction,firstOperation,"TEST-NOT-A-PHYSICAL-CARD","TEST");
+ var second=CardNumberAllocator.Reserve(connection,transaction,Guid.NewGuid(),"TEST-NOT-A-PHYSICAL-CARD","TEST");
+ bool terminateTest=args.Contains("--test-terminate-old"),openBoltTest=args.Contains("--test-open-bolt");string? previousPass=null;
+ if(terminateTest||openBoltTest){using var get=connection.CreateCommand();get.Transaction=transaction;get.CommandText="SELECT RPass FROM dbo.H_Room WHERE RoomAddr=N'01010100700'";previousPass=Convert.ToString(get.ExecuteScalar());}
+ var testPass=terminateTest?Device.NewRoomPass(previousPass):"000000";
+ CardNumberAllocator.RegisterVerified(connection,transaction,firstOperation,new CardRequest(5,false,null,first,"01010100700",testPass,DateTime.Now,DateTime.Now.AddDays(1),"107",GuestName:"TEST ROLLBACK",TerminateOld:terminateTest,PreviousRoomPass:previousPass,OpenBolt:openBoltTest),0);
+ if(terminateTest){using var check=connection.CreateCommand();check.Transaction=transaction;check.CommandText="SELECT COUNT(*) FROM dbo.H_Room WHERE RoomAddr=N'01010100700' AND RPass=@next AND Roldpass=@old";check.Parameters.AddWithValue("@next",testPass);check.Parameters.AddWithValue("@old",previousPass!);if(Convert.ToInt32(check.ExecuteScalar())!=1)throw new Exception("Room credential update failed");
+ using var history=connection.CreateCommand();history.Transaction=transaction;history.CommandText="SELECT TerminateOldCard FROM dbo.H_IssueCard WHERE CardNo=@card";history.Parameters.AddWithValue("@card",first.ToString());if(Convert.ToInt32(history.ExecuteScalar())!=1)throw new Exception("Terminate old flag was not stored");}
+ using(var checkBolt=connection.CreateCommand()){checkBolt.Transaction=transaction;checkBolt.CommandText="SELECT OpenBolt FROM dbo.H_IssueCard WHERE CardNo=@card";checkBolt.Parameters.AddWithValue("@card",first.ToString());if(Convert.ToInt32(checkBolt.ExecuteScalar())!=(openBoltTest?1:0))throw new Exception("Open bolt history flag mismatch");}
+ if(openBoltTest&&!terminateTest){using var unchanged=connection.CreateCommand();unchanged.Transaction=transaction;unchanged.CommandText="SELECT RPass FROM dbo.H_Room WHERE RoomAddr=N'01010100700'";if(Convert.ToString(unchanged.ExecuteScalar())!=previousPass)throw new Exception("Open bolt unexpectedly changed the room credential");}
+ bool replayBlocked=false;try{CardNumberAllocator.Reserve(connection,transaction,firstOperation,"TEST-NOT-A-PHYSICAL-CARD","TEST");}catch(SqlException error)when(error.Number==50000){replayBlocked=true;}
+ transaction.Rollback();if(second<=first||!replayBlocked)throw new Exception("CardNo allocation or replay guard failed");
+ if(terminateTest||openBoltTest){using var check=connection.CreateCommand();check.CommandText="SELECT RPass FROM dbo.H_Room WHERE RoomAddr=N'01010100700'";if(Convert.ToString(check.ExecuteScalar())!=previousPass)throw new Exception("Test rollback failed to restore room credential");}
+ Console.WriteLine("PASS unique numbers, replay guard and registration; transaction rolled back; no card written.");if(terminateTest)Console.WriteLine("PASS terminate-old credential rotation and Hune history flag; rollback restored original credential.");Console.WriteLine("PASS OpenBolt="+openBoltTest+" registration; no physical card written.");return;
+}
 if(args.Contains("--check-hdata")){Console.WriteLine(JsonSerializer.Serialize(device.CheckHDataReadOnly("102")));return;}
 if (args.Contains("--verify-log")) {
  var idx=Array.IndexOf(args,"--verify-log");
@@ -51,7 +69,7 @@ app.Use(async (ctx, next) =>
     { ctx.Response.StatusCode = 403; return; }
     await next();
 });
-app.MapGet("/", () => Results.Content(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "index.html")).Replace("__SESSION__", session), "text/html; charset=utf-8"));
+app.MapGet("/", () => Results.Content(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "index.html")).Replace("__SESSION__", session).Replace("__PMS_ORIGINS__", JsonSerializer.Serialize(options.AllowedPmsOrigins)), "text/html; charset=utf-8"));
 app.MapGet("/api/status", () => {
     var ports = new List<string>();
     try { using var key = Registry.LocalMachine.OpenSubKey(@"HARDWARE\DEVICEMAP\SERIALCOMM");
@@ -63,7 +81,9 @@ app.MapGet("/api/status", () => {
 });
 app.MapGet("/api/room", (string room) => Results.Json(device.ResolveRoom(room)));
 app.MapPost("/api/read", async (CardRequest r) => await Execute(() => device.Read(r)));
-app.MapPost("/api/write", async (CardRequest r) => await Execute(() => device.Write(r)));
+app.MapPost("/api/write", async (CardRequest r) => await Execute(() => device.WriteOnce(r)));
+app.MapPost("/api/present", async (CardRequest r) => await Execute(() => device.Present(r)));
+app.MapPost("/api/cancel", (CancelRequest r) => {device.Cancel(r.OperationId);return Results.Json(new {ok=true});});
 async Task<IResult> Execute(Func<object> action) {
     if (!device.TryStart()) return Results.Json(new { ok = false, message = "The encoder is busy. Wait for the current operation to finish." }, statusCode:409);
     try { return Results.Json(await device.Invoke(action)); }
@@ -89,9 +109,16 @@ sealed class Options {
  public int V8 {get;set;}=255; public int V16 {get;set;}=255; public int V24 {get;set;}=255;
  public string DateFormat {get;set;}="yy-MM-dd"; public string TimeFormat {get;set;}="HH:mm:ss";
 }
-sealed record CardRequest(int Com, bool Simulation, string? ExpectedSn, int CardNo, string? Address, string? RoomPass, DateTime InAt, DateTime OutAt, string? BookingRoom = null);
-sealed record CardData(int SnCode, int DataCode, string Serial, int CardNo, string Address, string TimeData, HuneMemory? Memory = null, int? BlockReadCode = null);
+sealed record CardRequest(int Com, bool Simulation, string? ExpectedSn, int CardNo, string? Address, string? RoomPass, DateTime InAt, DateTime OutAt, string? BookingRoom = null, DateTime? DeadlineUtc = null, Guid? OperationId = null, string? GuestName = null, bool TerminateOld = false, string? PreviousRoomPass = null, bool OpenBolt = false);
+sealed record CancelRequest(Guid OperationId);
+sealed record CardData(int SnCode, int DataCode, string Serial, int CardNo, string Address, string TimeData, HuneMemory? Memory = null, int? BlockReadCode = null, bool? RoomPassMatches = null);
 sealed class Device {
+ readonly ConcurrentDictionary<Guid,object> outcomes=new();
+ readonly ConcurrentDictionary<Guid,bool> cancelled=new();
+ public void Cancel(Guid id)=>cancelled.TryAdd(id,true);
+ void CheckDeadline(CardRequest r){if(r.OperationId is Guid id&&cancelled.ContainsKey(id))throw new InvalidOperationException("Key operation cancelled; no card was written.");if(r.DeadlineUtc is DateTime deadline&&DateTime.UtcNow>=deadline.ToUniversalTime())throw new InvalidOperationException("The card placement window expired; no card was written.");}
+ public object WriteOnce(CardRequest r){if(r.OperationId is Guid id){if(outcomes.TryGetValue(id,out var old))return old;var result=Write(r);outcomes[id]=result;return result;}return Write(r);}
+ public object Present(CardRequest r){Validate(r);CheckDeadline(r);var sn=new StringBuilder(128);int code=Native.ReadCardSN(r.Com,sn);return new{ok=code==0&&sn.Length>0,serial=code==0?sn.ToString().Trim():"",sdkCode=code};}
  readonly Options o; readonly BlockingCollection<Action> queue=new(); int busy;
  CardData simulated = new(0,0,"DEMO-09MF",1,"0101","");
  public Device(Options options) {
@@ -129,6 +156,20 @@ sealed class Device {
   long packed=(((long)a-1)*32+b-1)*100+c;
   return a>0 && b>0 && packed>=0 && packed<=ushort.MaxValue;
  }
+ internal string RoomLabel(HuneMemory memory) {
+  var matches=o.RoomAddresses.Where(pair=>IsSingleRoomAddress(pair.Value)).Where(pair=>{
+   var expected=HuneCardLayout.Expected(1,pair.Value,new DateTime(2000,1,1));
+   return expected.PackedRoom==memory.PackedRoom&&expected.Door==memory.Door;
+  }).ToArray();
+  var addresses=matches.Select(pair=>pair.Value).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+  if(addresses.Length==1){
+   var numbers=matches.Where(pair=>Regex.IsMatch(pair.Key,"^[0-9]{1,10}$")).Select(pair=>pair.Key).Distinct().ToArray();
+   if(numbers.Length==1)return "Room "+numbers[0];
+   var names=matches.Select(pair=>pair.Key).Where(name=>!Regex.IsMatch(name,"^[0-9]+$")).Distinct().ToArray();
+   if(names.Length==1)return "Room "+names[0];
+  }
+  return $"Hune room code {memory.PackedRoom}, door {memory.Door} ("+(addresses.Length>1?"ambiguous mapping":"unmapped")+")";
+ }
  CardData ReadData(CardRequest r) {
   if(r.Simulation) return simulated;
   var sn=new StringBuilder(128);
@@ -138,7 +179,7 @@ sealed class Device {
   var pass=new StringBuilder(o.CardPass,256); var sys=new StringBuilder(o.SystemCode,256);
   var address=new StringBuilder(1024); var time=new StringBuilder(256);
   int dataCode=Native.ReadMessage(r.Com,o.NBlock,o.Encrypt,ref cardNo,ref type,ref level,pass,sys,address,time);
-  HuneMemory? memory=null;
+  HuneMemory? memory=null;bool? roomPassMatches=null;
   int? blockCode=null;
   if(dataCode==0) {
    try {
@@ -149,17 +190,17 @@ sealed class Device {
      if(blockCode!=0||hex.Length!=32)break;
      payload.AddRange(Convert.FromHexString(hex.ToString()));
     }
-    if(payload.Count==48)memory=HuneCardLayout.Decode(payload.ToArray());
+    if(payload.Count==48){memory=HuneCardLayout.Decode(payload.ToArray());if(int.TryParse(r.RoomPass,NumberStyles.HexNumber,CultureInfo.InvariantCulture,out var expectedPass))roomPassMatches=((payload[15]<<16)|(payload[16]<<8)|payload[17])==(expectedPass&0xFFFFFF);}
    } catch { blockCode=-1; }
   }
-  var actualAddress=memory is { AddressMode:0 }?$"Room {memory.PackedRoom}, door {memory.Door}":address.ToString().Trim();
+  var actualAddress=memory is { AddressMode:0 }?RoomLabel(memory):address.ToString().Trim();
   var actualTime=memory?.ExpiresAt?.ToString("dd/MM/yyyy HH:mm:ss")??time.ToString().Trim();
-  return new(code,dataCode,sn.ToString().Trim(),cardNo,actualAddress,actualTime,memory,blockCode);
+  return new(code,dataCode,sn.ToString().Trim(),cardNo,actualAddress,actualTime,memory,blockCode,roomPassMatches);
  }
  internal CardData InspectReadOnly(CardRequest r) { Validate(r); return ReadData(r); }
  public object Read(CardRequest r) {
   Validate(r); var data=ReadData(r);
-  return new { ok=data.SnCode==0 && data.Serial.Length>0, simulation=r.Simulation, card=data,
+  return new { ok=data.SnCode==0 && data.Serial.Length>0 && data.DataCode==0, serialRead=data.SnCode==0 && data.Serial.Length>0, simulation=r.Simulation, card=data,
     message=data.SnCode!=0 ? $"Cannot read the card (code {data.SnCode}). Check the card, COM port and driver."
     : data.DataCode!=0 ? $"Card serial read successfully; Hune data could not be read (code {data.DataCode})." : "Card read successfully." };
  }
@@ -181,14 +222,16 @@ sealed class Device {
    foreach(var key in o.RoomAddresses.Where(x=>x.Value==address).Select(x=>x.Key).ToArray())o.RoomPasswords[key]=password;
   }catch { throw new InvalidOperationException("Cannot refresh current room configuration from HData. Card was not written. Check the HData connection."); }
  }
+ internal static string NewRoomPass(string? previous){string value;do{value=Convert.ToHexString(RandomNumberGenerator.GetBytes(3));}while(value=="000000"||value=="FFFFFF"||string.Equals(value,previous,StringComparison.OrdinalIgnoreCase));return value;}
  public object Write(CardRequest r) {
-  Validate(r);
+  Validate(r);CheckDeadline(r);
   if (string.IsNullOrWhiteSpace(r.BookingRoom)) throw new InvalidOperationException("Please select a reservation with an assigned room before writing.");
   var roomAddress=RoomAddress(r.BookingRoom);
   if (roomAddress.Length==0) throw new InvalidOperationException("No Hune lock address is configured for room "+r.BookingRoom+".");
   if(!r.Simulation) RefreshRoomConfiguration(roomAddress);
   var configuredPass=o.RoomPasswords.FirstOrDefault(x=>string.Equals(x.Key,r.BookingRoom.Trim(),StringComparison.OrdinalIgnoreCase)).Value;
-  r=r with { Address=roomAddress, RoomPass=string.IsNullOrWhiteSpace(configuredPass)?r.RoomPass:configuredPass };
+  var previousPass=string.IsNullOrWhiteSpace(configuredPass)?r.RoomPass:configuredPass;
+  r=r with { Address=roomAddress, RoomPass=r.TerminateOld?NewRoomPass(previousPass):previousPass, PreviousRoomPass=r.TerminateOld?previousPass:null };
   if (string.IsNullOrWhiteSpace(r.ExpectedSn)) throw new InvalidOperationException("Read the card before writing.");
   if (r.CardNo<1 || !IsSingleRoomAddress(r.Address??"") || !Regex.IsMatch(r.RoomPass??"", "^[0-9A-Fa-f]{1,32}$"))
    throw new InvalidOperationException("Enter a valid card number, configured Hune address and RoomPass.");
@@ -200,13 +243,18 @@ sealed class Device {
   if(before.SnCode!=0 || before.Serial!=r.ExpectedSn)
    throw new InvalidOperationException("The card has changed or cannot be read. Read the card again.");
   int code;
-  if(r.Simulation) { simulated=new(0,0,before.Serial,r.CardNo,r.Address!,r.InAt.ToString("s")+"/"+r.OutAt.ToString("s"),HuneCardLayout.Expected(r.CardNo,r.Address!,r.OutAt,o.TimeMode),0); code=0; }
+  if(r.Simulation) { simulated=new(0,0,before.Serial,r.CardNo,r.Address!,r.InAt.ToString("s")+"/"+r.OutAt.ToString("s"),HuneCardLayout.Expected(r.CardNo,r.Address!,r.OutAt,o.TimeMode),0,true); code=0; }
   else {
+   CheckDeadline(r);
+   var allocation=r.OperationId??Guid.NewGuid();
+   r=r with {OperationId=allocation,CardNo=CardNumberAllocator.Reserve(o.HDataConnectionString,allocation,before.Serial,r.BookingRoom!)};
+   CheckDeadline(r);CardNumberAllocator.StartWrite(o.HDataConnectionString,allocation);CheckDeadline(r);
    try { code=Native.KeyCard(r.Com,r.CardNo,o.NBlock,o.Encrypt,o.CardPass,o.SystemCode,o.HotelCode,
    r.RoomPass!,r.Address!,r.InAt.ToString(o.DateFormat,CultureInfo.InvariantCulture),r.InAt.ToString(o.TimeFormat,CultureInfo.InvariantCulture),
    r.OutAt.ToString(o.DateFormat,CultureInfo.InvariantCulture),r.OutAt.ToString(o.TimeFormat,CultureInfo.InvariantCulture),
-   3,2,0,1,o.TimeMode,o.V8,o.V16,o.V24,0,0,0,o.ValidTimes); }
+   3,2,0,1,o.TimeMode,o.V8,o.V16,o.V24,0,r.OpenBolt?1:0,r.TerminateOld?1:0,o.ValidTimes); }
    catch(Exception error) {
+    CardNumberAllocator.Finish(o.HDataConnectionString,r.OperationId!.Value,false,r,before.CardNo);
     var trace=Guid.NewGuid().ToString("N");
     CardData? observed=null;
     try { observed=ReadData(r); } catch { }
@@ -217,16 +265,35 @@ sealed class Device {
        inDate=r.InAt.ToString(o.DateFormat,CultureInfo.InvariantCulture),
        outDate=r.OutAt.ToString(o.DateFormat,CultureInfo.InvariantCulture) })+Environment.NewLine); } catch { }
     return new { ok=false, simulation=false, outcome="Unknown", traceId=trace, card=observed,
-     message="The Hune DLL raised an exception while writing. The card state is unknown; read it before retrying. Diagnostic ID: "+trace };
+     message="The Hune DLL raised an exception while writing. The card state is unknown; read it before retrying. Diagnostic ID: "+trace+(r.TerminateOld?" Do not use this replacement at the door until its write and HData room update are confirmed.":"") };
    }
   }
-  var after=ReadData(r);
-  bool verified=code==0 && (o.TimeMode!=2 || after.Memory?.StartsAt==HuneCardLayout.WindowTime(r.InAt)) && after.SnCode==0 && after.DataCode==0 && after.Serial==before.Serial && after.CardNo==r.CardNo && HuneCardLayout.Matches(after.Memory,r.CardNo,r.Address!,r.OutAt,o.TimeMode);
+  bool Matches(CardData data)=>code==0 && (!r.TerminateOld||data.RoomPassMatches==true) && (o.TimeMode!=2 || data.Memory?.StartsAt==HuneCardLayout.WindowTime(r.InAt)) && data.SnCode==0 && data.DataCode==0 && data.Serial==before.Serial && data.CardNo==r.CardNo && HuneCardLayout.Matches(data.Memory,r.CardNo,r.Address!,r.OutAt,o.TimeMode);
+  CardData ReadBack(){try{return ReadData(r);}catch{return new(-1,-1,"",0,"","");}}
+  var after=ReadBack();
+  // Retry reads only. KeyCard is never called again for verification.
+  for(int attempt=0;code==0&&!r.Simulation&&!Matches(after)&&attempt<2;attempt++){
+   if(after.Serial.Length>0&&after.Serial!=before.Serial)break;
+   Thread.Sleep(250);after=ReadBack();
+  }
+  bool verified=Matches(after);
+  bool journalSaved=r.Simulation||CardNumberAllocator.Finish(o.HDataConnectionString,r.OperationId!.Value,verified,r,before.CardNo);
+  var mismatch=new List<string>();
+  if(!journalSaved){verified=false;mismatch.Add("card allocation journal save failed; keep this card for inspection");}
+  if(r.TerminateOld&&after.RoomPassMatches!=true)mismatch.Add("replacement room credential");
+  if(code!=0)mismatch.Add("write rejected ("+code+")");
+  if(after.SnCode!=0)mismatch.Add("serial read ("+after.SnCode+")");
+  if(after.DataCode!=0)mismatch.Add("Hune data read ("+after.DataCode+")");
+  if(after.Serial!=before.Serial)mismatch.Add("card serial");
+  if(after.CardNo!=r.CardNo)mismatch.Add("card number");
+  if(!HuneCardLayout.Matches(after.Memory,r.CardNo,r.Address!,r.OutAt,o.TimeMode))mismatch.Add("room/door/expiry or data layout");
+  if(o.TimeMode==2&&after.Memory?.StartsAt!=HuneCardLayout.WindowTime(r.InAt))mismatch.Add("check-in time");
+
   try { File.AppendAllText(Path.Combine(AppContext.BaseDirectory,"operations.log"),
-   JsonSerializer.Serialize(new { at=DateTime.Now, simulation=r.Simulation, sdkCode=code, verified, requestedCard=r.CardNo, requestedAddress=r.Address, r.InAt,r.OutAt })+Environment.NewLine); } catch { }
-  return new { ok=verified, simulation=r.Simulation, sdkCode=code, card=after,
-   message=verified ? (r.Simulation?"Simulation completed successfully.":"Card written successfully; serial, card number, room/door and expiry verified by readback.")
-    : $"Write verification is incomplete (write code {code}, read code {after.DataCode}). Keep the card for inspection; do not automatically retry.",
+   JsonSerializer.Serialize(new { at=DateTime.Now, simulation=r.Simulation, sdkCode=code, operationId=r.OperationId, terminateOld=r.TerminateOld, openBolt=r.OpenBolt, verified, verificationDetails=mismatch, readSnCode=after.SnCode, readDataCode=after.DataCode, blockReadCode=after.BlockReadCode, serialMatches=after.Serial==before.Serial, observedCardNo=after.CardNo, requestedCard=r.CardNo, requestedAddress=r.Address, r.InAt,r.OutAt })+Environment.NewLine); } catch { }
+  return new { ok=verified, simulation=r.Simulation, sdkCode=code, terminateOld=r.TerminateOld, openBolt=r.OpenBolt, card=after,
+   message=verified ? (r.Simulation?"Simulation completed successfully.":(r.TerminateOld?"Replacement card written and verified. Take it to the room lock to activate termination of previous guest cards. All roommates may need replacement cards.":"Card written successfully; serial, card number, room/door and expiry verified by readback."))
+    : $"Card could not be confirmed: {string.Join(", ",mismatch)}. Keep the card on the encoder and use Verify. Do not write it again automatically."+(r.TerminateOld?" Do not use this replacement at the door until its write and HData room update are confirmed.":""),
    note=(after.Memory?.ExpiresAt <= DateTime.Now ? "Warning: this card has expired. " : "") + "Physical door unlocking has not been tested." };
  }
 }

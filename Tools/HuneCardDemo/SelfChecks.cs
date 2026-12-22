@@ -24,12 +24,25 @@ static class SelfChecks {
   Assert(!Ready("102"),"short PMS room number rejected before native call");
   Assert(Ready("01010110201"),"11-digit native room address accepted");
   Assert(Ready("c300"),"configured room mapping ignores case");
+  var labels=new Device(new Options {RoomAddresses=new(){["114"]="01010101300",["A -114"]="01010101300",["115"]="01010101400",["A -115"]="01010101400"}});
+  Assert(labels.RoomLabel(new HuneMemory(1,0,0,3,13,0,null))=="Room 114","internal room code 13 displays PMS room 114");
+  Assert(labels.RoomLabel(new HuneMemory(1,0,0,3,14,0,null))=="Room 115","internal room code 14 displays PMS room 115");
+  Assert(labels.RoomLabel(new HuneMemory(1,0,0,3,99,0,null)).Contains("unmapped"),"unmapped internal code is not presented as a PMS room");
   var request=new CardRequest(0,true,"DEMO-09MF",8,"9999","000000",DateTime.Now,DateTime.Now.AddDays(1),"C300");
   var result=JsonSerializer.SerializeToElement(device.Write(request));
   Assert(result.GetProperty("ok").GetBoolean(),"simulated write/readback");
   Assert(result.GetProperty("card").GetProperty("Address").GetString()=="01010130001","booking mapping replaces user supplied address");
+  Assert(!request.TerminateOld,"terminate old defaults to off");
+  var replacement=JsonSerializer.SerializeToElement(device.Write(request with {TerminateOld=true,CardNo=9}));
+  Assert(replacement.GetProperty("ok").GetBoolean()&&replacement.GetProperty("terminateOld").GetBoolean(),"explicit terminate old simulation verifies replacement");
+  var fresh=Device.NewRoomPass("ABCDEF");Assert(fresh.Length==6&&fresh!="ABCDEF"&&fresh!="000000"&&fresh!="FFFFFF","replacement uses a fresh non-default room credential");
   try{device.Write(request with { BookingRoom=null });throw new Exception("missing-room check failed");}
   catch(InvalidOperationException){Console.WriteLine("PASS write without booking room rejected");}
+  try{device.Write(request with {DeadlineUtc=DateTime.UtcNow.AddSeconds(-1)});throw new Exception("expired placement window accepted");}
+  catch(InvalidOperationException){Console.WriteLine("PASS expired placement window blocks writing");}
+  var cancelled=Guid.NewGuid();device.Cancel(cancelled);
+  try{device.Write(request with {OperationId=cancelled});throw new Exception("cancelled write accepted");}
+  catch(InvalidOperationException){Console.WriteLine("PASS cancelled job blocks writing");}
   try{device.Write(request with {ExpectedSn="OTHER"});throw new Exception("serial check failed");}
   catch(InvalidOperationException){Console.WriteLine("PASS changed card rejected");}
  }

@@ -1,5 +1,11 @@
 <!doctype html><html lang="en-GB"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HUNE — Room Card Demo</title>
-<style>*{box-sizing:border-box}body{margin:0;background:white;font:13px Arial,sans-serif;color:#253746}main{width:100%;max-width:none;margin:0;background:white;border:0;border-radius:0;overflow:hidden}header{background:#027c75;color:white;padding:12px 20px;font-size:17px}section{padding:4px 10px 10px}p{line-height:1.5}.status{padding:10px 12px;background:#f3f7f6;border:1px solid #dce6e3;margin:0 0 16px;line-height:1.5}.row{display:grid;grid-template-columns:160px 1fr;align-items:center;gap:10px;margin:10px 0}input,select,button{font:inherit}input:not([type=checkbox]),select{height:32px;border:1px solid #cbd5dd;border-radius:3px;padding:5px 8px;width:100%}button{background:white;border:1px solid #027c75;border-radius:3px;padding:8px 17px;cursor:pointer}button.primary{background:#027c75;color:white}button:disabled{opacity:.5;cursor:wait}.actions{display:flex;gap:8px;margin:18px 0}pre{background:#f5f7f7;border:1px solid #dce3e3;padding:12px;white-space:pre-wrap;min-height:110px;line-height:1.6}.hint{font-size:12px;color:#5c6c76}label.mode{display:flex;gap:8px;align-items:center}.warn{color:#9b5915}@media(max-width:600px){main{margin:0}.row{grid-template-columns:120px 1fr}section{padding:4px 10px 10px}}</style>
+<style>[hidden]{display:none!important}*{box-sizing:border-box}body{margin:0;background:white;font:13px Arial,sans-serif;color:#253746}main{width:100%;max-width:none;margin:0;background:white;border:0;border-radius:0;overflow:hidden}header{background:#027c75;color:white;padding:12px 20px;font-size:17px}section{padding:4px 10px 10px}p{line-height:1.5}.status{padding:10px 12px;background:#f3f7f6;border:1px solid #dce6e3;margin:0 0 16px;line-height:1.5}.row{display:grid;grid-template-columns:160px 1fr;align-items:center;gap:10px;margin:10px 0}input,select,button{font:inherit}input:not([type=checkbox]),select{height:32px;border:1px solid #cbd5dd;border-radius:3px;padding:5px 8px;width:100%}button{background:white;border:1px solid #027c75;border-radius:3px;padding:8px 17px;cursor:pointer}button.primary{background:#027c75;color:white}button:disabled{opacity:.5;cursor:wait}.actions{display:flex;gap:8px;margin:18px 0}pre{background:#f5f7f7;border:1px solid #dce3e3;padding:12px;white-space:pre-wrap;min-height:110px;line-height:1.6}.hint{font-size:12px;color:#5c6c76}label.mode{display:flex;gap:8px;align-items:center}.warn{color:#9b5915}@media(max-width:600px){main{margin:0}.row{grid-template-columns:120px 1fr}section{padding:4px 10px 10px}}</style>
+<style>
+html.hune-compact .row,html.hune-compact .mode,html.hune-compact .actions,html.hune-compact .status{display:none!important}
+html.hune-compact section{padding:0}
+html.hune-compact #result{margin:0;min-height:88px;padding:12px;font-size:12px;overflow-wrap:anywhere}
+</style>
+<script>if(['batch','verify'].some(key=>new URLSearchParams(location.search).get(key)==='1'))document.documentElement.classList.add('hune-compact');</script>
 <main><section>
 
 <div class="status" id="status" role="status" hidden>Checking configuration...</div>
@@ -21,7 +27,7 @@
 <script>
 const token='__SESSION__', $=id=>document.getElementById(id);
 let snapshot=null,busy=false,roomReady=false;
-const bookingRoom=(new URLSearchParams(location.search).get("room")||"").trim();
+let bookingRoom=(new URLSearchParams(location.search).get("room")||"").trim();
 $("room").value=bookingRoom;
 const localDate=d=>new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16);
 $('inAt').value=localDate(new Date());$('outAt').value=localDate(new Date(Date.now()+86400000));
@@ -29,7 +35,7 @@ const booking=new URLSearchParams(location.search);
 
 for(const [key,id] of [['arrival','inAt'],['departure','outAt']]){const v=booking.get(key);if(v&&!Number.isNaN(new Date(v).getTime()))$(id).value=localDate(new Date(v))}
 // Issue a current guest key instead of copying a past hotel business date.
-if(new Date($('inAt').value)<new Date())$('inAt').value=localDate(new Date());
+// Reservation dates are preserved exactly; do not replace them with the workstation date.
 function canWrite(){return !!snapshot&&roomReady&&!busy}
 async function loadRoom(){
  const r=await api('room?room='+encodeURIComponent(bookingRoom));
@@ -62,7 +68,61 @@ snapshot=!write&&r.ok?r.card:null;$('serial').value=snapshot?.serial||r.card?.se
 finally{busy=false;document.querySelectorAll('button,input,select').forEach(e=>e.disabled=false);$('serial').readOnly=true;$('write').disabled=!canWrite()}
 }
 $('read').onclick=()=>run(false);$('write').onclick=()=>run(true);
-status().catch(e=>$('status').textContent=e.message);
+const statusReady=status();statusReady.catch(e=>$('status').textContent=e.message);
+
+const batchMode=booking.get('batch')==='1',batchOperation=booking.get('operation'),parentOrigin=booking.get('parentOrigin');
+const allowedParents=__PMS_ORIGINS__;
+let batchStarted=false,batchCancelled=false,batchWriting=false;
+function batchMessage(type,extra={}){if(allowedParents.includes(parentOrigin)&&window.parent!==window)window.parent.postMessage({type,operationId:batchOperation,...extra},parentOrigin)}
+function stopBatchCard(message){batchCancelled=true;$('result').textContent=message;batchMessage('pmsh-hune-batch-stopped',{message})}
+function batchRequest(job,deadline){return {com:Number($('com').value),simulation:false,cardNo:Number($('cardNo').value)||1,bookingRoom:job.room,guestName:job.guest,terminateOld:job.terminateOld===true,openBolt:job.openBolt===true,inAt:job.inAt,outAt:job.outAt,deadlineUtc:deadline.toISOString(),operationId:batchOperation}}
+async function runBatchCard(job,previousSerial){
+ try{
+  await statusReady;if(batchCancelled)return;
+  bookingRoom=job.room;$('room').value=job.room;$('inAt').value=job.inAt.slice(0,16);$('outAt').value=job.outAt.slice(0,16);
+  if(new Date(job.outAt)<=new Date(job.inAt)||new Date(job.outAt)<=new Date())throw Error('Reservation dates are invalid or expired. Correct the reservation before cutting keys.');
+  await loadRoom();if(!roomReady)throw Error('No Hune address is configured for room '+job.room);
+  if(!Number($('com').value))throw Error('The configured encoder COM port is not available.');
+  const deadline=new Date(Date.now()+60000),request=batchRequest(job,deadline);
+  let found=null;
+  const countdown=setInterval(()=>{if(!batchWriting&&!batchCancelled)$('result').textContent='Room '+job.room+' - '+job.guest+'\n'+(previousSerial?'Remove the previous card and place a different card.':'Place a card on the encoder.')+'\nWaiting: '+Math.max(0,Math.ceil((deadline-Date.now())/1000))+' seconds';},200);
+  try{
+   while(!batchCancelled&&Date.now()<deadline){
+    const seen=await api('present',request);
+    if(Date.now()>=deadline)break;
+    if(seen.ok&&seen.serial&&seen.serial!==previousSerial){found=seen;break;}
+    await new Promise(resolve=>setTimeout(resolve,250));
+   }
+  }finally{clearInterval(countdown)}
+  if(batchCancelled)return;
+  if(!found)throw Error('No new card was placed within 60 seconds. The batch has stopped.');
+  // The timeout covers card placement, not the subsequent SDK write/readback.
+  request.deadlineUtc=null;
+  $('result').textContent='Card detected. Verifying room '+job.room+'...';
+  const read=await api('read',request);
+  if(!read.ok||read.card?.serial!==found.serial)throw Error('The card changed or could not be read. The batch has stopped without writing.');
+  if(read.card.dataCode!==0)throw Error('Only the card serial could be read; Hune data read failed (code '+read.card.dataCode+'). No card was written. Check this card in HUNELOCK before retrying.');
+  if(batchCancelled)throw Error('The key operation was cancelled. No card was written.');
+  request.expectedSn=read.card.serial;request.cardNo=read.card.cardNo>0?read.card.cardNo:1;
+  $('serial').value=request.expectedSn;$('cardNo').value=request.cardNo;
+  batchWriting=true;batchMessage('pmsh-hune-batch-writing');$('result').textContent='Writing room '+job.room+'. Keep the card on the encoder...';
+  const result=await api('write',request);
+  if(!result.ok||result.simulation)throw Error(result.message||'Write outcome is unknown. Keep the card for inspection; do not retry automatically.');
+  $('result').textContent=result.message+'\nCard: '+result.card.cardNo+'\nSaving Key to reservation...';
+  batchMessage('pmsh-hune-batch-result',{serial:result.card.serial,cardNo:result.card.cardNo});
+ }catch(error){stopBatchCard(error.message)}finally{batchWriting=false}
+}
+if(batchMode){
+ document.querySelector('.actions').hidden=true;document.querySelector('label.mode').hidden=true;
+ document.querySelectorAll('input,select').forEach(el=>{el.disabled=true});
+ window.addEventListener('message',event=>{
+  if(event.source!==window.parent||event.origin!==parentOrigin||!allowedParents.includes(event.origin)||event.data?.type!=='pmsh-hune-batch-start'||event.data.operationId!==batchOperation||batchStarted)return;
+  batchStarted=true;runBatchCard(event.data.job,event.data.previousSerial||'');
+ });
+ window.addEventListener('pagehide',()=>{batchCancelled=true;fetch('/api/cancel',{method:'POST',keepalive:true,headers:{'X-Hune-Session':token,'Content-Type':'application/json'},body:JSON.stringify({operationId:batchOperation})}).catch(()=>{});});
+ batchMessage('pmsh-hune-batch-ready');
+}
+if(booking.get('verify')==='1'){document.querySelector('label.mode').hidden=true;$('write').hidden=true;statusReady.then(()=>run(false)).catch(()=>{});}
 
 (function(){
  function reportSize(){
