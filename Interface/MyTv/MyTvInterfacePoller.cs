@@ -482,9 +482,9 @@ namespace MyTv
         }
 
         /// <summary>
-        /// PMS LastName is "Họ Đệm, Tên"; FirstName is "Tên".
-        /// MyTV check-in / birthday: firstName = họ đệm (trước phẩy), lastName = tên (sau phẩy).
-        /// Comma is not sent. Title dots stripped at check-in. No comma: FirstName / LastName as stored.
+        /// PMS Full Name / Reservation.LastName is "LastName MiddleName, FirstName".
+        /// MyTV: lastName = trước phẩy (họ), firstName = sau phẩy (tên). Comma is not sent.
+        /// No comma: Profile FirstName / LastName as stored.
         /// </summary>
         internal static (string FirstName, string LastName) ToMyTvName(string? pmsLastName, string? pmsFirstName)
         {
@@ -496,7 +496,7 @@ namespace MyTv
 
             var family = full.Substring(0, comma).Trim();
             var afterComma = full.Substring(comma + 1).Trim();
-            return (family, afterComma.Length > 0 ? afterComma : given);
+            return (afterComma.Length > 0 ? afterComma : given, family);
         }
 
         private bool LaterEventTouchesRoom(DataTable dt, int index, string room)
