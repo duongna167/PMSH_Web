@@ -512,7 +512,7 @@ namespace FrontDesk.Controllers
         }
 
         /// <summary>
-        /// form 1, 2: spGuestStayOver_New1 (@FromDate, @ToDate)
+        /// form 1, 2: spGuestStayOver_New1 (@FromDate, @ToDate, @Country = ALL)
         /// form 3   : spGuestStayOver_New1 + @Country (ALL / VNM / NG) — frmSearchStaying_NN
         /// form 4   : SearchStayingV4; form 5: SearchStayingV5
         /// </summary>
@@ -523,6 +523,8 @@ namespace FrontDesk.Controllers
             if (form < 1 || form > 5) form = 1;
             if (!FdkHas(FdkRosCode(form)))
                 return Json(new { code = 403, msg = "Access Denied" });
+            if (fromDate == default || toDate == default || fromDate.Date > toDate.Date)
+                return Json(new { code = 1, msg = "Please select a valid From Date / To Date range." });
             try
             {
                 string sp = form switch { 4 => "SearchStayingV4", 5 => "SearchStayingV5", _ => "spGuestStayOver_New1" };
@@ -531,7 +533,7 @@ namespace FrontDesk.Controllers
                     new SqlParameter("@FromDate", fromDate.Date),
                     new SqlParameter("@ToDate", toDate.Date)
                 };
-                if (form == 3) prm.Add(new SqlParameter("@Country", string.IsNullOrEmpty(country) ? "ALL" : country));
+                if (form <= 3) prm.Add(new SqlParameter("@Country", form == 3 && !string.IsNullOrEmpty(country) ? country : "ALL"));
                 DataTable dt = DataTableHelper.getTableData(sp, prm.ToArray());
                 return Json(new
                 {

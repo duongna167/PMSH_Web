@@ -55,6 +55,11 @@ using static BaseBusiness.Global;
 
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Configuration.AddJsonFile("hune.agent.server.json",optional:true,reloadOnChange:true);
+builder.Services.AddDataProtection();
+builder.Services.AddSingleton<FrontDesk.Hune.HuneAgentOperations>();
+builder.Services.AddSingleton<FrontDesk.Hune.IHuneAgentResultSink>(services=>services.GetRequiredService<FrontDesk.Hune.HuneAgentOperations>());
+builder.Services.AddSingleton<FrontDesk.Hune.HuneAgentBroker>();
 
 // Add services to the container.
 builder.Services.AddResponseCompression(options =>
@@ -313,6 +318,7 @@ app.UseRouting();
 app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(30) });
 // Đặt trước UseSession để việc hỏi trạng thái định kỳ không kéo dài phiên đăng nhập
 app.Use(WebApp.Infrastructure.NightAuditLock.StatusEndpoint);
+app.Map("/locker-device/ws", async context => await context.RequestServices.GetRequiredService<FrontDesk.Hune.HuneAgentBroker>().HandleAsync(context));
 app.UseSession();
 app.UseAuthentication();
 app.Use(WebApp.Infrastructure.SingleDeviceLoginGuard.Enforce);

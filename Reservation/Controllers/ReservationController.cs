@@ -8756,14 +8756,14 @@ namespace Reservation.Controllers
                 #region Phòng mới đang có / sẽ có booking khác (không phải room sharer) trong thời gian ở → chặn
                 DateTime moveFrom = DateTime.TryParse(Request.Form["moveDate"].ToString(), out DateTime mvd) ? mvd.Date : rsv.ArrivalDate.Date;
                 if (moveFrom < rsv.ArrivalDate.Date) moveFrom = rsv.ArrivalDate.Date;
-                DataTable dtBusy = TextUtils.Select(
+                DataTable dtBusy = pt.Select(
                     "SELECT TOP 1 ConfirmationNo, Status FROM dbo.Reservation WITH (NOLOCK) " +
                     "WHERE RoomID = " + roomNew[0].ID + " AND ID <> " + rsv.ID + " AND ShareRoom <> " + rsv.ShareRoom + " " +
-                    "AND (Status = 1 OR (Status IN (0,5) AND ArrivalDate < '" + rsv.DepartureDate.ToString("yyyy/MM/dd") + "' " +
+                    "AND (Status IN (1,6) OR (Status IN (0,5) AND ArrivalDate < '" + rsv.DepartureDate.ToString("yyyy/MM/dd") + "' " +
                     "AND DepartureDate > '" + moveFrom.ToString("yyyy/MM/dd") + "'))");
                 if (dtBusy.Rows.Count > 0)
                 {
-                    string inHouse = dtBusy.Rows[0]["Status"].ToString() == "1" ? "occupied by" : "assigned to";
+                    string inHouse = dtBusy.Rows[0]["Status"].ToString() is "1" or "6" ? "occupied by" : "assigned to";
                     return Json(new { code = 1, msg = " Room " + roomNew[0].RoomNo + " is " + inHouse + " Conf.No " + dtBusy.Rows[0]["ConfirmationNo"] + ". Please choose another room or use Share." });
                 }
                 #endregion
@@ -8825,6 +8825,25 @@ namespace Reservation.Controllers
                             + "; Reason: " + reason.Description
                     });
                 }
+                pt.UpdateCommand(RoomMoveRoomStatus.BuildUpdateSql(roomCurrent.ID, roomNew[0].ID, moveUserID));
+                var updatedSourceRoom = (RoomModel)pt.FindByPK("Room", roomCurrent.ID);
+                if (updatedSourceRoom.HKStatusID != roomCurrent.HKStatusID)
+                {
+                    pt.Insert(new RoomStatusHistoryModel
+                    {
+                        ObjectID = roomCurrent.ID,
+                        TableName = "Room",
+                        UserName = Request.Form["userName"].ToString(),
+                        ChangeDate = movedAt,
+                        OldValue = roomCurrent.HKStatusID.ToString(),
+                        NewValue = updatedSourceRoom.HKStatusID.ToString(),
+                        Action = "Room Move",
+                        RoomNo = roomCurrent.RoomNo,
+                        ComputerName = Environment.MachineName
+                    });
+                }
+                ReservationBO.UpdateReservationStatus(pt, roomCurrent.ID);
+                ReservationBO.UpdateReservationStatus(pt, roomNew[0].ID);
                 pt.CommitTransaction();
                 foreach (var member in group)
                 {

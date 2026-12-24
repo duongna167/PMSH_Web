@@ -29,18 +29,8 @@ public partial class FrontDeskController
             return BadRequest(new { message = "Invalid guest filter." });
         try
         {
-            var date = TextUtils.GetBusinessDate().ToString("yyyy/MM/dd");
-            var dt = TextUtils.getTable("spSearchGuestCreateKey",
-                new SqlParameter("@Room", room ?? ""), new SqlParameter("@Name", name ?? ""),
-                new SqlParameter("@Group", group ?? ""), new SqlParameter("@Company", company ?? ""),
-                new SqlParameter("@Block", ""), new SqlParameter("@Party", ""),
-                new SqlParameter("@ArrivalDateFrom", SqlDbType.NVarChar, 30) { Value = date },
-                new SqlParameter("@ArrivalDateTo", SqlDbType.NVarChar, 30) { Value = date },
-                new SqlParameter("@OrderBy", SqlDbType.Int) { Value = 0 }, new SqlParameter("@ConfirmationNo", confirmationNo ?? ""),
-                new SqlParameter("@CRSNo", crsNo ?? ""), new SqlParameter("@Package", ""),
-                new SqlParameter("@GuestType", SqlDbType.NVarChar, 3) { Value = guestType.ToString() },
-                new SqlParameter("@ZoneID", SqlDbType.Int) { Value = zoneId },
-                new SqlParameter("@TypeSearch", SqlDbType.Int) { Value = typeSearch });
+            var dt = FrontDesk.Services.Implements.HuneKeyGuestSearch.Search(TextUtils.GetBusinessDate(),typeSearch,
+                room,name,group,company,confirmationNo,crsNo,zoneId,guestType);
             var rows = dt.AsEnumerable().Select(row => dt.Columns.Cast<DataColumn>().ToDictionary(
                 col => col.ColumnName, col => row[col] == DBNull.Value ? null : row[col])).ToList();
             using(var connection=new SqlConnection(DBUtils.GetDBConnectionString())) {

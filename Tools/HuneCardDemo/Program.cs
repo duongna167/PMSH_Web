@@ -79,6 +79,7 @@ app.MapGet("/api/status", () => {
         x86 = !Environment.Is64BitProcess, dllPresent = File.Exists(Path.Combine(AppContext.BaseDirectory,"HUNERF.dll")),
         configured = !string.IsNullOrWhiteSpace(options.CardPass) && !string.IsNullOrWhiteSpace(options.SystemCode) && !string.IsNullOrWhiteSpace(options.HotelCode) });
 });
+app.MapPost("/api/room-mappings", async (Dictionary<string,string> mappings) => await Execute(() => device.SetRoomMappings(mappings)));
 app.MapGet("/api/room", (string room) => Results.Json(device.ResolveRoom(room)));
 app.MapPost("/api/read", async (CardRequest r) => await Execute(() => device.Read(r)));
 app.MapPost("/api/write", async (CardRequest r) => await Execute(() => device.WriteOnce(r)));
@@ -136,6 +137,11 @@ sealed class Device {
  void Validate(CardRequest r) {
   if (!r.Simulation && (r.Com < 1 || r.Com > 256)) throw new InvalidOperationException("Please select a valid COM port.");
   if (!r.Simulation && Environment.Is64BitProcess) throw new InvalidOperationException("Please run the supplied win-x86 build.");
+ }
+ public object SetRoomMappings(Dictionary<string,string> mappings){
+  if(mappings.Count>20000 || mappings.Any(x=>string.IsNullOrWhiteSpace(x.Key)||x.Key.Length>50||!IsSingleRoomAddress(x.Value)))throw new InvalidOperationException("Invalid PMS room mappings.");
+  o.RoomAddresses=new Dictionary<string,string>(mappings,StringComparer.OrdinalIgnoreCase);
+  return new {ok=true};
  }
  public object ResolveRoom(string room) {
   var address=RoomAddress(room);
@@ -226,7 +232,9 @@ sealed class Device {
  public object Write(CardRequest r) {
   Validate(r);CheckDeadline(r);
   if (string.IsNullOrWhiteSpace(r.BookingRoom)) throw new InvalidOperationException("Please select a reservation with an assigned room before writing.");
-  var roomAddress=RoomAddress(r.BookingRoom);
+  var roomAddress=r.OperationId.HasValue ? (r.Address??"").Trim() : RoomAddress(r.BookingRoom);
+  if(!IsSingleRoomAddress(roomAddress))throw new InvalidOperationException("A valid PMS room mapping is required before writing.");
+  o.RoomAddresses[r.BookingRoom.Trim()]=roomAddress;
   if (roomAddress.Length==0) throw new InvalidOperationException("No Hune lock address is configured for room "+r.BookingRoom+".");
   if(!r.Simulation) RefreshRoomConfiguration(roomAddress);
   var configuredPass=o.RoomPasswords.FirstOrDefault(x=>string.Equals(x.Key,r.BookingRoom.Trim(),StringComparison.OrdinalIgnoreCase)).Value;

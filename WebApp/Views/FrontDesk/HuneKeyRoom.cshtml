@@ -34,6 +34,7 @@
 <button type="button" class="mui-button mui-button-close" data-bs-dismiss="modal">Close</button>
 </div>
 
+<div style="display:flex;align-items:center;gap:8px;margin-bottom:10px"><label for="hk_station">Encoder station</label><select id="hk_station" style="width:240px"></select><span id="hk_stationStatus"></span></div>
 <div class="hk-filters">
 <div>
 <div class="hk-field"><label for="hk_room">Room</label><input id="hk_room" class="form-control"></div>
@@ -54,7 +55,7 @@
 <label><input type="radio" name="hk_type" value="1">Guest in house</label>
 <div class="hk-key-options">
 <label title="After using the replacement at the door, previous guest cards for the room may stop working."><input type="checkbox" id="hk_terminateOld">Terminate old card</label>
-<label title="Allow the card to open the door when the inside deadbolt is engaged, if supported by the lock."><input type="checkbox" id="hk_openBolt">Open bolt</label>
+<label hidden style="display:none" title="Allow the card to open the door when the inside deadbolt is engaged, if supported by the lock."><input type="checkbox" id="hk_openBolt">Open bolt</label>
 </div>
 </div></div>
 <div id="hk_grid" class="gridContainer"></div>
@@ -64,9 +65,9 @@
 <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
 <div class="modal-header"><h5 class="modal-title" id="hk_deviceTitle">Hune</h5></div>
 <div class="modal-body">
-<button type="button" class="mui-button mui-button-close mb-2" data-bs-dismiss="modal">Close</button>
+<div style="position:relative;display:flex;align-items:center;min-height:28px;margin-bottom:8px"><button type="button" class="mui-button mui-button-close" data-bs-dismiss="modal" style="position:relative;z-index:1">Close</button><strong id="hk_batchState" role="status" aria-live="polite" style="position:absolute;left:90px;right:90px;text-align:center;font-size:16px" hidden></strong></div>
 
-<iframe id="hk_device" title="Hune card encoder" src="about:blank"></iframe>
+<pre id="hk_deviceResult" role="status" aria-live="polite" style="margin:0;background:#f5f7f7;border:1px solid #dce3e3;padding:12px;min-height:88px;white-space:pre-wrap;font-size:12px"></pre>
 </div></div></div></div>
 <script>
 var huneKeys = (function(){
@@ -98,53 +99,74 @@ var huneKeys = (function(){
     function clear(){ $('#huneKey_modal input:not([type]),#huneKey_modal input[type=text]').val('');$('#hk_terminateOld,#hk_openBolt').prop('checked',false);$('#hk_zone,#hk_guest').val('0');$('input[name=hk_type][value=2]').prop('checked',true);search()}
     function post(url,data){return $.ajax({url:url,method:'POST',contentType:'application/json',headers:{RequestVerificationToken:$('#huneKey_modal input[name=__RequestVerificationToken]').val()},data:JSON.stringify(data)})}
     function failure(error){return error?.responseJSON?.message||error?.message||'Unable to complete the key operation.'}
+    var readOperation=null,progressTimer=null,countdownTimer=null;
+    function setState(state){$('#hk_batchState').prop('hidden',!state).text(state==='Waiting'?'Waiting...':state||'').css('color',state==='Waiting'?'#b88600':'#008b3a');}
+    async function loadStations(){
+        var stations=await $.getJSON('/FrontDesk/GetHuneAgentStations');
+        var selected=$('#hk_station').val()||localStorage.getItem('pmsh.hune.station')||'';
+        var select=$('#hk_station').empty().append(new Option('-- Select encoder station --',''));
+        stations.forEach(function(station){select.append(new Option(station.station+(station.simulation?' (simulation)':'')+(station.busy?' (busy)':''),station.station));});
+        if(selected&&!stations.some(function(s){return s.station===selected})){select.append(new Option(selected+' (offline)',selected));select.find('option:last').prop('disabled',true);}
+        if(!selected&&stations.length===1)selected=stations[0].station;
+        select.val(selected);$('#hk_stationStatus').text(stations.length?'HuneLockerAgent connected':'No HuneLockerAgent connected');
+    }
+    $('#hk_station').off('change.huneStation').on('change.huneStation',function(){localStorage.setItem('pmsh.hune.station',this.value)});
     async function device(write){
-        if(batchActive)return;
-        var selected=grid?await Promise.resolve(grid.getSelectedRowsData()):[];
-        if(write&&!selected.length){showToast('Warning','Select at least one guest to cut keys.',false);return}
-        if(!write){$('#huneDevice_modal').addClass('hune-compact');$('#hk_device').css('height','140px');$('#hk_deviceTitle').text('Hune - Verify');$('#hk_device').attr('src','http://127.0.0.1:17779/?verify=1');$('#huneDevice_modal').modal('show');return}
+        if(batchActive||readOperation)return;
         try{
-            var terminate=$('#hk_terminateOld').prop('checked'),openBolt=$('#hk_openBolt').prop('checked');
-            if(terminate||openBolt){
-                var text=terminate?'After this new card is used at the door, ALL previous guest cards for the room may stop working, including roommate cards. Issue replacement roommate cards afterwards with Terminate old card OFF. This does not remotely update the lock.':'';
-                if(openBolt)text+=(text?' ':'')+'Open bolt allows this card to open an inside-bolted door if supported by the lock.';
-                var confirmation=await Swal.fire({title:terminate?'Terminate old room cards?':'Enable Open bolt?',text:text,icon:'warning',showCancelButton:true,confirmButtonText:'Issue card',cancelButtonText:'Cancel'});if(!confirmation.isConfirmed)return;
+            await loadStations();var station=$('#hk_station').val();if(!station)throw Error('Select a connected HuneLockerAgent station.');
+            localStorage.setItem('pmsh.hune.station',station);
+            var selected=grid?await Promise.resolve(grid.getSelectedRowsData()):[];
+            if(write&&!selected.length)throw Error('Select at least one guest to cut keys.');
+            if(!write){
+                $('#huneDevice_modal').addClass('hune-compact');$('#hk_deviceTitle').text('Hune - Verify');$('#hk_deviceResult').text('Reading card...');setState(null);$('#huneDevice_modal').modal('show');
+                var verifyId=crypto.randomUUID();readOperation=verifyId;
+                try{
+                    var result=await post('/FrontDesk/ReadHuneAgentCard',{station:station,operationId:verifyId,wait:false});
+                    if(readOperation!==verifyId)return;
+                    if(result.outcome!=='Read')throw Error(result.message||'Cannot read this card.');
+                    var mappings=await $.getJSON('/FrontDesk/GetHuneRoomMappings');var matches=Object.keys(mappings).filter(function(room){var address=mappings[room];return /^\d{1,10}$/.test(room)&&((Number(address.slice(2,4))-1)*32+Number(address.slice(4,6))-1)*100+Number(address.slice(6,9))===result.packedRoom&&Number(address.slice(9,11))===result.door;});
+                    var room=matches.length===1?'Room '+matches[0]:'Hune room code '+(result.packedRoom??'?');
+                    $('#hk_deviceResult').text('[PHYSICAL CARD] Card read successfully.\nSerial: '+result.cardSn+'\nCard Number: '+result.cardNo+'\nAddress: '+room+'\nExpiry: '+(result.expiresAt?moment(result.expiresAt).format('DD/MM/YYYY HH:mm:ss'):'Unavailable'));
+                }finally{if(readOperation===verifyId)readOperation=null;}
+                return;
             }
-            queue=await post('/FrontDesk/PrepareHuneKeyBatch',{reservationIds:selected.map(function(r){return Number(r.ReservationID)}),terminateOld:terminate,openBolt:openBolt});
-            $('#hk_terminateOld,#hk_openBolt').prop('checked',false);
-            position=0;previousSerial='';batchActive=true;
-            $('#huneDevice_modal').addClass('hune-compact');$('#hk_device').css('height','96px');
-            $('#huneDevice_modal').modal('show');nextJob();
-        }catch(error){showToast('Warning',failure(error),false)}
+            var terminate=$('#hk_terminateOld').prop('checked');
+            if(terminate){var confirmation=await Swal.fire({title:'Terminate old room cards?',text:'After this new card is used at the door, ALL previous guest cards for the room may stop working, including roommate cards. Issue roommate replacements afterwards with this option OFF.',icon:'warning',showCancelButton:true,confirmButtonText:'Issue card'});if(!confirmation.isConfirmed)return;}
+            queue=await post('/FrontDesk/PrepareHuneKeyBatch',{reservationIds:selected.map(function(r){return Number(r.ReservationID)}),terminateOld:terminate,openBolt:false});
+            $('#hk_terminateOld,#hk_openBolt').prop('checked',false);position=0;previousSerial='';batchActive=true;
+            $('#huneDevice_modal').addClass('hune-compact').modal('show');await nextJob(station);
+        }catch(error){$('#hk_deviceResult').text(failure(error));stopBatch(failure(error));}
     }
-    function nextJob(){
+    async function nextJob(station){
         if(!batchActive)return;
-        if(position>=queue.length){saving=false;nativeWriting=false;batchActive=false;activeJob=null;$('#hk_deviceTitle').text('Hune - Completed');showToast('Success','All selected guest keys have been processed.',true);return}
-        activeJob=queue[position];saving=false;nativeWriting=false;
-        $('#hk_deviceTitle').text('Hune - Cut key '+(position+1)+' / '+queue.length+' - Room '+activeJob.room);
-        var query=new URLSearchParams({batch:'1',operation:activeJob.operationId,parentOrigin:location.origin});
-        $('#hk_device').attr('src','http://127.0.0.1:17779/?'+query.toString());
+        if(position>=queue.length){batchActive=false;activeJob=null;$('#hk_deviceTitle').text('Hune - Completed');return;}
+        activeJob=queue[position];var job=activeJob;setState(previousSerial?'Success':'Waiting');
+        $('#hk_deviceTitle').text('Hune - Cut key '+(position+1)+' / '+queue.length+' - Room '+job.room);
+        var deadline=Date.now()+60000;readOperation=crypto.randomUUID();var readId=readOperation;
+        function waitingText(){if(readOperation===readId)$('#hk_deviceResult').text('Room '+job.room+' - '+job.guest+'\n'+(previousSerial?'Remove the previous card and place a different card.':'Place a card on the encoder.')+'\nWaiting: '+Math.max(0,Math.ceil((deadline-Date.now())/1000))+' seconds');}
+        waitingText();countdownTimer=setInterval(waitingText,250);
+        progressTimer=setInterval(function(){$.getJSON('/FrontDesk/GetHuneAgentProgress',{operationId:readId}).done(function(p){if(readOperation===readId&&p.progress==='Detected')setState('Waiting');});},750);
+        try{
+            var read=await post('/FrontDesk/ReadHuneAgentCard',{station:station,operationId:readId,previousSerial:previousSerial,wait:true});
+            if(!batchActive||readOperation!==readId)return;
+            clearInterval(countdownTimer);clearInterval(progressTimer);readOperation=null;
+            if(read.outcome!=='Read')throw Error(read.message||'No new card was detected.');
+            setState('Waiting');nativeWriting=true;$('#hk_deviceResult').text('Writing room '+job.room+'. Keep the card on the encoder...');
+            var issued=await post('/FrontDesk/IssueHuneAgentKey',{station:station,operationId:job.operationId,serial:read.cardSn,oldCardNo:read.cardNo});
+            if(issued.outcome!=='Verified'||!issued.saved)throw Error(issued.message||'Write outcome is unknown. Keep the card for inspection.');
+            var saved=issued.saved;
+            if(saved.terminateOld)rows.forEach(function(other){if(Number(other.ReservationID)!==job.reservationId&&String(other.Room||'').trim()===String(saved.room||'').trim()){other.HuneCardSerial='';other.KeyRoomStatus='';}});
+            var row=rows.find(function(r){return Number(r.ReservationID)===job.reservationId;});if(row)row.HuneCardSerial=saved.serial;grid.refresh();
+            setState('Success');$('#hk_deviceResult').text('Card written and verified successfully.\nSerial: '+saved.serial+'\nCard Number: '+saved.cardNo);previousSerial=saved.serial;position++;nativeWriting=false;await nextJob(station);
+        }catch(error){$('#hk_deviceResult').text(failure(error));stopBatch(failure(error));}
+        finally{clearInterval(countdownTimer);clearInterval(progressTimer);nativeWriting=false;}
     }
-    function stopBatch(message){nativeWriting=false;saving=false;batchActive=false;activeJob=null;$('#hk_deviceTitle').text('Hune - Stopped');if(message)showToast('Warning',message,false)}
-    $(window).off('message.huneBatch').on('message.huneBatch',async function(e){
-        var event=e.originalEvent,data=event.data,frame=document.getElementById('hk_device');
-        if(!frame||event.source!==frame.contentWindow||event.origin!=='http://127.0.0.1:17779'||!batchActive||!activeJob||data?.operationId!==activeJob.operationId)return;
-        if(data.type==='pmsh-hune-batch-ready'){
-            frame.contentWindow.postMessage({type:'pmsh-hune-batch-start',operationId:activeJob.operationId,job:activeJob,previousSerial:previousSerial},event.origin);return;
-        }
-        if(data.type==='pmsh-hune-batch-writing'){nativeWriting=true;return}
-        if(data.type==='pmsh-hune-batch-stopped'){stopBatch(data.message);return}
-        if(data.type==='pmsh-hune-batch-result'&&!saving){
-            saving=true;nativeWriting=false;var job=activeJob;
-            try{
-                var saved=await post('/FrontDesk/RecordHuneKey',{operationId:job.operationId,serial:data.serial,cardNo:data.cardNo});
-                var row=rows.find(function(r){return Number(r.ReservationID)===job.reservationId});
-                if(saved.terminateOld){rows.forEach(function(other){if(Number(other.ReservationID)!==job.reservationId&&String(other.Room||'').trim()===String(saved.room||'').trim()){other.HuneCardSerial='';other.KeyRoomStatus=''}})}
-                if(row){row.HuneCardSerial=saved.serial}grid.refresh();
-                previousSerial=saved.serial;position++;nextJob();
-            }catch(error){stopBatch('Card was written, but saving its Key failed. Keep the card; do not write it again. '+failure(error))}
-        }
-    });
+    function stopBatch(message){
+        if(readOperation){post('/FrontDesk/CancelHuneAgentOperation',{operationId:readOperation}).catch(function(){});readOperation=null;}
+        clearInterval(progressTimer);clearInterval(countdownTimer);nativeWriting=false;saving=false;batchActive=false;activeJob=null;
+        if(message){setState(null);$('#hk_deviceTitle').text('Hune - Stopped');showToast('Warning',message,false);}
+    }
     async function reportLost(){
         if(batchActive){showToast('Warning','Finish or stop the current key batch first.',false);return}
         var selected=grid?await Promise.resolve(grid.getSelectedRowsData()):[];
@@ -169,19 +191,11 @@ var huneKeys = (function(){
         sheet.addRow(keys);rows.forEach(function(row){sheet.addRow(keys.map(function(k){return row[k]}))});
         var data=await book.xlsx.writeBuffer();saveAs(new Blob([data]),'Hune-Key-Room.xlsx');
     }
-    $(window).off('message.huneSize').on('message.huneSize',function(e){
-        var event=e.originalEvent,frame=document.getElementById('hk_device'),data=event.data;
-        if(!frame||event.origin!=='http://127.0.0.1:17779'||event.source!==frame.contentWindow||data?.type!=='pmsh-hune-content-size')return;
-        var height=Number(data.height);
-        if(!Number.isFinite(height)||height<=0)return;
-        var minimum=$('#huneDevice_modal').hasClass('hune-compact')?88:200;
-        frame.style.height=Math.min(Math.max(minimum,height),Math.max(minimum,window.innerHeight-150))+'px';
-    });
     $(document).off('hide.bs.modal.huneWriting','#huneDevice_modal').on('hide.bs.modal.huneWriting','#huneDevice_modal',function(e){if(nativeWriting||saving){e.preventDefault();showToast('Warning','Wait for the card write and Key save result before closing.',false)}});
-    $(document).off('hidden.bs.modal.huneDevice','#huneDevice_modal').on('hidden.bs.modal.huneDevice','#huneDevice_modal',function(){stopBatch();$('#hk_device').attr('src','about:blank')});
+    $(document).off('hidden.bs.modal.huneDevice','#huneDevice_modal').on('hidden.bs.modal.huneDevice','#huneDevice_modal',function(){stopBatch()});
     $(document).off('hidden.bs.modal.huneKeys','#huneKey_modal').on('hidden.bs.modal.huneKeys','#huneKey_modal',function(){stopBatch();if(request)request.abort()});
     $(document).off('shown.bs.modal.huneKeys','#huneKey_modal').on('shown.bs.modal.huneKeys','#huneKey_modal',function(){if(grid)grid.updateDimensions()});
-    return {open:function(){init();$('#hk_terminateOld,#hk_openBolt').prop('checked',false);$('#huneKey_modal').modal('show');search()},search:search,clear:clear,device:device,reportLost:reportLost,excel:excel,checkAll:function(){init();if(grid.getSelectedRowKeys().length===rows.length)grid.clearSelection();else grid.selectAll()}};
+    return {open:function(){init();$('#hk_terminateOld,#hk_openBolt').prop('checked',false);$('#huneKey_modal').modal('show');loadStations().catch(function(e){showToast('Warning',failure(e),false)});search()},search:search,clear:clear,device:device,reportLost:reportLost,excel:excel,checkAll:function(){init();if(grid.getSelectedRowKeys().length===rows.length)grid.clearSelection();else grid.selectAll()}};
 })();
 function openHuneKeyRoom(){huneKeys.open()}
 </script>

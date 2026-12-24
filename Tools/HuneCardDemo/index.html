@@ -4,6 +4,8 @@
 html.hune-compact .row,html.hune-compact .mode,html.hune-compact .actions,html.hune-compact .status{display:none!important}
 html.hune-compact section{padding:0}
 html.hune-compact #result{margin:0;min-height:88px;padding:12px;font-size:12px;overflow-wrap:anywhere}
+
+#batchState{display:block;font:bold 16px Arial,sans-serif;margin:0;padding:8px 12px 12px;background:white;text-align:center}#batchState.waiting{color:#b88600}#batchState.success{color:#008b3a}
 </style>
 <script>if(['batch','verify'].some(key=>new URLSearchParams(location.search).get(key)==='1'))document.documentElement.classList.add('hune-compact');</script>
 <main><section>
@@ -21,6 +23,7 @@ html.hune-compact #result{margin:0;min-height:88px;padding:12px;font-size:12px;o
 
 <label class="mode"><input id="simulation" type="checkbox">Simulation - no physical card will be written</label>
 <div class="actions"><button id="read">Read Card</button><button id="write" class="primary" disabled>Write Card</button></div>
+<div id="batchState" role="status" aria-live="polite" hidden></div>
 <pre id="result" role="status" aria-live="polite">No operation performed.</pre>
 
 </section></main>
@@ -73,15 +76,17 @@ const statusReady=status();statusReady.catch(e=>$('status').textContent=e.messag
 const batchMode=booking.get('batch')==='1',batchOperation=booking.get('operation'),parentOrigin=booking.get('parentOrigin');
 const allowedParents=__PMS_ORIGINS__;
 let batchStarted=false,batchCancelled=false,batchWriting=false;
+function setBatchState(state){$('batchState').hidden=booking.get('externalState')==='1';batchMessage('pmsh-hune-batch-state',{state});$('batchState').className=state.toLowerCase();$('batchState').textContent=state==='Waiting'?'Waiting...':state;}
+if(booking.get('batch')==='1')setBatchState(booking.get('previousSuccess')==='1'?'Success':'Waiting');
 function batchMessage(type,extra={}){if(allowedParents.includes(parentOrigin)&&window.parent!==window)window.parent.postMessage({type,operationId:batchOperation,...extra},parentOrigin)}
-function stopBatchCard(message){batchCancelled=true;$('result').textContent=message;batchMessage('pmsh-hune-batch-stopped',{message})}
-function batchRequest(job,deadline){return {com:Number($('com').value),simulation:false,cardNo:Number($('cardNo').value)||1,bookingRoom:job.room,guestName:job.guest,terminateOld:job.terminateOld===true,openBolt:job.openBolt===true,inAt:job.inAt,outAt:job.outAt,deadlineUtc:deadline.toISOString(),operationId:batchOperation}}
+function stopBatchCard(message){batchCancelled=true;$('batchState').hidden=true;$('result').textContent=message;batchMessage('pmsh-hune-batch-stopped',{message})}
+function batchRequest(job,deadline){return {com:Number($('com').value),simulation:false,cardNo:Number($('cardNo').value)||1,bookingRoom:job.room,address:job.lockAddress,guestName:job.guest,terminateOld:job.terminateOld===true,openBolt:job.openBolt===true,inAt:job.inAt,outAt:job.outAt,deadlineUtc:deadline.toISOString(),operationId:batchOperation}}
 async function runBatchCard(job,previousSerial){
  try{
   await statusReady;if(batchCancelled)return;
   bookingRoom=job.room;$('room').value=job.room;$('inAt').value=job.inAt.slice(0,16);$('outAt').value=job.outAt.slice(0,16);
   if(new Date(job.outAt)<=new Date(job.inAt)||new Date(job.outAt)<=new Date())throw Error('Reservation dates are invalid or expired. Correct the reservation before cutting keys.');
-  await loadRoom();if(!roomReady)throw Error('No Hune address is configured for room '+job.room);
+  roomReady=/^[0-9]{11}$/.test(job.lockAddress||'');$('address').value=job.lockAddress||'';if(!roomReady)throw Error('No PMS Hune mapping is configured for room '+job.room);
   if(!Number($('com').value))throw Error('The configured encoder COM port is not available.');
   const deadline=new Date(Date.now()+60000),request=batchRequest(job,deadline);
   let found=null;
@@ -97,6 +102,7 @@ async function runBatchCard(job,previousSerial){
   if(batchCancelled)return;
   if(!found)throw Error('No new card was placed within 60 seconds. The batch has stopped.');
   // The timeout covers card placement, not the subsequent SDK write/readback.
+  setBatchState('Waiting');
   request.deadlineUtc=null;
   $('result').textContent='Card detected. Verifying room '+job.room+'...';
   const read=await api('read',request);
@@ -109,6 +115,7 @@ async function runBatchCard(job,previousSerial){
   const result=await api('write',request);
   if(!result.ok||result.simulation)throw Error(result.message||'Write outcome is unknown. Keep the card for inspection; do not retry automatically.');
   $('result').textContent=result.message+'\nCard: '+result.card.cardNo+'\nSaving Key to reservation...';
+  setBatchState('Success');
   batchMessage('pmsh-hune-batch-result',{serial:result.card.serial,cardNo:result.card.cardNo});
  }catch(error){stopBatchCard(error.message)}finally{batchWriting=false}
 }
@@ -122,7 +129,16 @@ if(batchMode){
  window.addEventListener('pagehide',()=>{batchCancelled=true;fetch('/api/cancel',{method:'POST',keepalive:true,headers:{'X-Hune-Session':token,'Content-Type':'application/json'},body:JSON.stringify({operationId:batchOperation})}).catch(()=>{});});
  batchMessage('pmsh-hune-batch-ready');
 }
-if(booking.get('verify')==='1'){document.querySelector('label.mode').hidden=true;$('write').hidden=true;statusReady.then(()=>run(false)).catch(()=>{});}
+if(booking.get('verify')==='1'){
+ document.querySelector('label.mode').hidden=true;$('write').hidden=true;
+ if(parentOrigin&&allowedParents.includes(parentOrigin)){
+  window.addEventListener('message',async event=>{
+   if(event.source!==window.parent||event.origin!==parentOrigin||event.data?.type!=='pmsh-hune-verify-start')return;
+   try{await statusReady;await api('room-mappings',event.data.mappings);await run(false);}catch(error){$('result').textContent=error.message;}
+  });
+  batchMessage('pmsh-hune-verify-ready');
+ }else statusReady.then(()=>run(false)).catch(()=>{});
+}
 
 (function(){
  function reportSize(){

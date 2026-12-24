@@ -10,8 +10,16 @@ using System.Text.Json;
 namespace FrontDesk.Controllers;
 public partial class FrontDeskController
 {
+    [HttpGet,RequireFunction("fo_HuneKeyRoom_web")]
+    public IActionResult GetHuneRoomMappings(){
+        using var connection=new SqlConnection(DBUtils.GetDBConnectionString());connection.Open();
+        using var command=connection.CreateCommand();command.CommandText="SELECT RoomNo,LockAddress FROM dbo.HuneRoomMapping WHERE IsActive=1";
+        using var reader=command.ExecuteReader();var mappings=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+        while(reader.Read())mappings[reader.GetString(0)]=reader.GetString(1);
+        return Json(mappings);
+    }
     public sealed record HuneBatchSelection(int[] ReservationIds,bool TerminateOld=false,bool OpenBolt=false);
-    public sealed record HuneBatchJob(Guid OperationId,int ReservationId,string Room,string Guest,string InAt,string OutAt,bool TerminateOld=false,bool OpenBolt=false);
+    public sealed record HuneBatchJob(Guid OperationId,int ReservationId,string Room,string Guest,string InAt,string OutAt,bool TerminateOld=false,bool OpenBolt=false,string LockAddress="");
     public sealed record HuneBatchResult(Guid OperationId,string Serial,int CardNo);
     private static DateTime HuneStayTime(DateTime date,string time) =>
         TimeSpan.TryParse(time,CultureInfo.InvariantCulture,out var clock) && clock>=TimeSpan.Zero && clock<TimeSpan.FromDays(1) ? date.Date.Add(clock) : date;
@@ -24,17 +32,19 @@ public partial class FrontDeskController
         using var connection=new SqlConnection(DBUtils.GetDBConnectionString());connection.Open();
         var jobs=new List<HuneBatchJob>();
         foreach(var id in ids){
-            using var command=connection.CreateCommand();command.CommandText="SELECT RoomNo,LastName,ArrivalDate,DepartureDate,ETA,ETD,Status,RoomID FROM dbo.Reservation WHERE ID=@id";
+            using var command=connection.CreateCommand();command.CommandText="SELECT r.RoomNo,r.LastName,r.ArrivalDate,r.DepartureDate,r.ETA,r.ETD,r.Status,r.RoomID,m.LockAddress FROM dbo.Reservation r LEFT JOIN dbo.HuneRoomMapping m ON m.RoomNo=r.RoomNo AND m.IsActive=1 WHERE r.ID=@id";
             command.Parameters.Add("@id",SqlDbType.Int).Value=id;
             using var row=command.ExecuteReader();
             if(!row.Read())return BadRequest(new{message=$"Reservation {id} was not found."});
             var room=Convert.ToString(row[0])?.Trim()??"";
             if(room.Length==0 || Convert.ToInt32(row[7])<=0)return BadRequest(new{message=$"Assign a room to reservation {id} before cutting keys."});
             if(!new[]{0,1,5,6}.Contains(Convert.ToInt32(row[6])))return BadRequest(new{message=$"Room {room}: reservation status does not allow issuing a key."});
+            var lockAddress=Convert.ToString(row[8])?.Trim()??"";
+            if(!System.Text.RegularExpressions.Regex.IsMatch(lockAddress,"^[0-9]{11}$"))return BadRequest(new{message=$"Room {room}: configure its Hune mapping in the PMS database before cutting keys."});
             var arrival=HuneStayTime(Convert.ToDateTime(row[2]),Convert.ToString(row[4])??"");
             var departure=HuneStayTime(Convert.ToDateTime(row[3]),Convert.ToString(row[5])??"");
             if(departure<=arrival || departure<=DateTime.Now)return BadRequest(new{message=$"Room {room}: the reservation stay has expired or its dates are invalid. Correct the reservation before issuing keys."});
-            jobs.Add(new(Guid.NewGuid(),id,room,Convert.ToString(row[1])??"",arrival.ToString("yyyy-MM-ddTHH:mm:ss"),departure.ToString("yyyy-MM-ddTHH:mm:ss"),selection.TerminateOld,selection.OpenBolt));
+            jobs.Add(new(Guid.NewGuid(),id,room,Convert.ToString(row[1])??"",arrival.ToString("yyyy-MM-ddTHH:mm:ss"),departure.ToString("yyyy-MM-ddTHH:mm:ss"),selection.TerminateOld,selection.OpenBolt,lockAddress));
         }
         if(selection.TerminateOld&&jobs.GroupBy(job=>job.Room,StringComparer.OrdinalIgnoreCase).Any(group=>group.Count()>1))
             return BadRequest(new{message="When Terminate old card is enabled, select only one replacement guest per room. Issue roommate cards afterwards with this option OFF."});
@@ -49,6 +59,9 @@ public partial class FrontDeskController
         if(raw==null)return BadRequest(new{message="The key operation has expired. Keep the written card for inspection."});
         var job=JsonSerializer.Deserialize<HuneBatchJob>(raw)!;
         if(result.CardNo<1 || string.IsNullOrWhiteSpace(result.Serial) || result.Serial.Length>32 || !result.Serial.All(char.IsAsciiDigit))return BadRequest(new{message="Invalid card result."});
+        return BadRequest(new{message="Use HuneLockerAgent to record verified card results."});
+    }
+    internal static object SaveHuneAgentKey(HuneBatchJob job,HuneBatchResult result,int userId){
         using var connection=new SqlConnection(DBUtils.GetDBConnectionString());connection.Open();
         using var transaction=connection.BeginTransaction();
         using var command=connection.CreateCommand();command.Transaction=transaction;
@@ -73,10 +86,10 @@ END";
         command.Parameters.Add("@card",SqlDbType.Int).Value=result.CardNo;
         command.Parameters.Add("@arrival",SqlDbType.DateTime2).Value=DateTime.Parse(job.InAt,CultureInfo.InvariantCulture);
         command.Parameters.Add("@departure",SqlDbType.DateTime2).Value=DateTime.Parse(job.OutAt,CultureInfo.InvariantCulture);
-        command.Parameters.Add("@user",SqlDbType.Int).Value=HttpContext.Session.GetInt32("UserID")??0;
+        command.Parameters.Add("@user",SqlDbType.Int).Value=userId;
         command.Parameters.Add("@terminate",SqlDbType.Bit).Value=job.TerminateOld;
         command.Parameters.Add("@openbolt",SqlDbType.Bit).Value=job.OpenBolt;
         command.ExecuteNonQuery();transaction.Commit();
-        return Json(new{reservationId=job.ReservationId,cardNo=result.CardNo,serial=result.Serial,room=job.Room,terminateOld=job.TerminateOld});
+        return new{reservationId=job.ReservationId,cardNo=result.CardNo,serial=result.Serial,room=job.Room,terminateOld=job.TerminateOld};
     }
 }

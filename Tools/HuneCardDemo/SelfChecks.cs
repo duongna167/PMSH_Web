@@ -35,6 +35,11 @@ static class SelfChecks {
   Assert(!request.TerminateOld,"terminate old defaults to off");
   var replacement=JsonSerializer.SerializeToElement(device.Write(request with {TerminateOld=true,CardNo=9}));
   Assert(replacement.GetProperty("ok").GetBoolean()&&replacement.GetProperty("terminateOld").GetBoolean(),"explicit terminate old simulation verifies replacement");
+  var serverResult=JsonSerializer.SerializeToElement(device.Write(request with {OperationId=Guid.NewGuid(),Address="01010100700",CardNo=10}));
+  Assert(serverResult.GetProperty("ok").GetBoolean()&&serverResult.GetProperty("card").GetProperty("Address").GetString()=="01010100700","PMS command mapping overrides stale local mapping");
+  try{device.Write(request with {OperationId=Guid.NewGuid(),Address=""});throw new Exception("missing PMS mapping accepted");}catch(InvalidOperationException){Console.WriteLine("PASS missing PMS mapping fails closed without local fallback");}
+  device.SetRoomMappings(new Dictionary<string,string>{{"114","01010101300"}});
+  Assert(!Ready("C300")&&Ready("114"),"PMS mapping snapshot replaces local mappings");
   var fresh=Device.NewRoomPass("ABCDEF");Assert(fresh.Length==6&&fresh!="ABCDEF"&&fresh!="000000"&&fresh!="FFFFFF","replacement uses a fresh non-default room credential");
   try{device.Write(request with { BookingRoom=null });throw new Exception("missing-room check failed");}
   catch(InvalidOperationException){Console.WriteLine("PASS write without booking room rejected");}
