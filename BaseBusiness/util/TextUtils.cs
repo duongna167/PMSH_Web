@@ -913,7 +913,7 @@ namespace BaseBusiness.util
 			PropertyInfo[] properties = typeof(T).GetProperties();
 
 			string[] ignoreProps = { "ID", "UserUpdateID", "UpdateDate", "CreateDate", "UpdatedDate",
-				"CreatedDate", "UserInsertID", "CreateBy", "UpdateBy", "CreatedBy", "UpdatedBy", "ImagePath" };
+				"CreatedDate", "UserInsertID", "CreateBy", "UpdateBy", "CreatedBy", "UpdatedBy", "ImagePath", "Image" };
 
 			foreach (var prop in properties)
 			{

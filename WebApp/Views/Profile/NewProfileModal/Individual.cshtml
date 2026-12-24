@@ -800,7 +800,13 @@
                 SpecialUpdateDate: defaultDate,
 
                 UserInsertID: loginUser,
-                UserUpdateID: loginUser
+                UserUpdateID: loginUser,
+
+                Image: (function () {
+                    const src = ($("#ind_imgPreview").attr("src") || "").trim();
+                    if (!src || src.indexOf("profile.png") >= 0) return "";
+                    return src;
+                })()
             };
 
 
@@ -961,9 +967,12 @@
 
             self.initStateControls();
 
-            //làm sau
-            if (data.ImagePath) {
-                $("#ind_imgPreview").attr('src', data.imagePath);
+            const image = data.image || data.Image;
+            if (image) {
+                const src = /^data:image\/|^https?:\/\/|^\//i.test(image)
+                    ? image
+                    : ("data:image/jpeg;base64," + image);
+                $("#ind_imgPreview").attr('src', src);
             } else {
                 $("#ind_imgPreview").attr('src', '/images/uploads/profile.png');
             }

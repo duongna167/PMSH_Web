@@ -164,6 +164,7 @@ WHERE CONVERT(time, @Now) BETWEEN CONVERT(time, CONVERT(varchar(8), FromDate, 8)
             }
 
             var profileId = ToInt(row, "ProfileID");
+            if (profileId <= 0) profileId = ToInt(row, "ProfileIndividualID");
             var shareRoom = ToInt(row, "ShareRoom");
             guest.Photos.Add(Photo(profileId));
             var sharers = DataTableHelper.getTableData("spMeal_GetRoomSharer", new[]
@@ -235,17 +236,42 @@ VALUES (@RID, @Card, @Shift, GETDATE(), 0, 0, @Amount)", connection);
             try
             {
                 var table = DataTableHelper.ExecuteQuery(
+                    "SELECT TOP 1 [Image] FROM dbo.Profile WITH (NOLOCK) WHERE ID = @ID",
+                    new[] { new SqlParameter("@ID", profileId) });
+                var url = ToPhotoUrl(table);
+                if (!string.IsNullOrEmpty(url)) return url;
+            }
+            catch { }
+
+            try
+            {
+                var table = DataTableHelper.ExecuteQuery(
                     "SELECT TOP 1 ProfileImage FROM dbo.ProfileImage WITH (NOLOCK) WHERE ProfileID = @ID",
                     new[] { new SqlParameter("@ID", profileId) });
-                if (table.Rows.Count == 0 || table.Rows[0][0] is not byte[] bytes || bytes.Length == 0)
-                    return "";
-                return "data:image/jpeg;base64," + Convert.ToBase64String(bytes);
+                return ToPhotoUrl(table);
             }
             catch
             {
                 return "";
             }
         }
+
+        private static string ToPhotoUrl(DataTable table)
+        {
+            if (table == null || table.Rows.Count == 0 || table.Rows[0][0] == DBNull.Value)
+                return "";
+            var value = table.Rows[0][0];
+            if (value is byte[] bytes)
+            {
+                if (bytes.Length == 0) return "";
+                return "data:image/jpeg;base64," + Convert.ToBase64String(bytes);
+            }
+            var text = Convert.ToString(value)?.Trim() ?? "";
+            if (text.Length == 0) return "";
+            if (text.StartsWith("data:image/", StringComparison.OrdinalIgnoreCase)) return text;
+            return "data:image/jpeg;base64," + text;
+        }
+
 
         private static string Col(DataRow row, string name)
         {

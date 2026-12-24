@@ -108,5 +108,7 @@ namespace BaseBusiness.Model
         public string PurposeOfStay { get; set; }
         public int MarketID { get; set; }
         public bool IsTransfer { get; set; }
+        /// <summary>Guest photo as data URL or base64 (dbo.Profile.Image).</summary>
+        public string Image { get; set; }
     }
 }

@@ -2116,6 +2116,8 @@ namespace Profile.Controllers
                     model.CreateDate = oldData.CreateDate;
                     model.UserInsertID = oldData.UserInsertID;
                     model.UpdateDate = DateTime.Now;
+                    if (string.IsNullOrWhiteSpace(model.Image))
+                        model.Image = oldData.Image;
                     ProfileBO.Instance.Update(model);
                     // Đồng bộ tên khách sang các booking đang dùng profile này
                     try { BaseBusiness.util.ProfileSyncUtil.SyncIndividualNameToReservations(model); } catch { }
