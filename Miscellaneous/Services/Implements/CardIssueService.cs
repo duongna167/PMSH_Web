@@ -23,6 +23,8 @@ namespace Miscellaneous.Services.Implements
                         : !IsActive(guest.Status) ? "reservation status does not allow cards"
                         : guest.CardId != "" ? "guest already has a card"
                         : !CardExistsForIssue(connection, transaction, cardId) ? "card does not exist on the system"
+                        : CardHeldByActiveStay(connection, transaction, cardId, item.ReservationId)
+                            ? "card already issued to an in-house guest"
                         : null;
                     if (reason != null)
                     {
@@ -96,6 +98,16 @@ namespace Miscellaneous.Services.Implements
             using var command = new SqlCommand("SELECT COUNT(1) FROM dbo.Card WHERE ID = @ID", connection, transaction);
             AddCardId(command, cardId);
             return Convert.ToInt32(command.ExecuteScalar()) > 0;
+        }
+
+        private static bool CardHeldByActiveStay(SqlConnection connection, SqlTransaction transaction, string cardId, int reservationId)
+        {
+            using var command = new SqlCommand(@"
+                SELECT TOP 1 ID FROM dbo.Reservation WITH (UPDLOCK)
+                WHERE CardID = @ID AND ID <> @ReservationID AND [Status] IN (0, 1, 5, 6)", connection, transaction);
+            AddCardId(command, cardId);
+            command.Parameters.Add("@ReservationID", SqlDbType.Int).Value = reservationId;
+            return command.ExecuteScalar() != null;
         }
 
         private static void UpdateGuestCard(SqlConnection connection, SqlTransaction transaction, CardGuest guest,

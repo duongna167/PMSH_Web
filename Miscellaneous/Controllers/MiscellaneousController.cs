@@ -276,13 +276,24 @@ namespace Miscellaneous.Controllers
         {
             // Thứ tự giống cboSearchType bên WinForms
             var status = searchType switch { 1 => "1,6", 2 => "0,5", 3 => "0", 4 => "1", 5 => "6", 6 => "2", _ => "" };
-            return CardAction(() => Json(_iMiscellaneousService.IssuingCardToGuests(
+            return CardAction(() =>
+            {
+                var table = _iMiscellaneousService.IssuingCardToGuests(
                     firstName?.Trim()!, confirmationNo?.Trim()!, crsNo?.Trim()!, roomNo?.Trim()!, zone!, guestName?.Trim()!, rsvHolder?.Trim()!,
                     roomSharer ? "" : "Y", showHasCard ? "" : "Y", arrFrom ?? DateTime.MinValue, arrTo ?? DateTime.MinValue, status,
-                    searchType == 7 ? "Y" : "", searchType == 8 ? "Y" : "", cardID?.Trim()!, "")
-                .AsEnumerable().Select(row => row.Table.Columns.Cast<DataColumn>().ToDictionary(
+                    searchType == 7 ? "Y" : "", searchType == 8 ? "Y" : "", cardID?.Trim()!, "");
+                // WinForms spReservationSearchByCard: Status IN (0,5,1,6). Checkout không lên lưới General.
+                var rows = table.AsEnumerable().Where(row =>
+                {
+                    if (searchType == 6) return true;
+                    if (!row.Table.Columns.Contains("Status") || row["Status"] == DBNull.Value) return true;
+                    var stay = Convert.ToInt32(row["Status"]);
+                    return stay is 0 or 1 or 5 or 6;
+                });
+                return Json(rows.Select(row => row.Table.Columns.Cast<DataColumn>().ToDictionary(
                     col => col.ColumnName.ToLowerInvariant(),
-                    col => row[col] == DBNull.Value ? null : row[col])).ToList()));
+                    col => row[col] == DBNull.Value ? null : row[col])).ToList());
+            });
         }
 
         [HttpGet, RequireFunction("misc_LoadCardsforGuests")]

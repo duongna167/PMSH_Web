@@ -189,15 +189,31 @@
                 .always(() => grid.endCustomLoading());
         }
 
+        function cardValue(row) { return String(row?.cardid || '').trim(); }
+        function stayStatus(row) {
+            const n = Number(row?.status);
+            return row?.status !== null && row?.status !== undefined && row?.status !== '' && !Number.isNaN(n) ? n : null;
+        }
+        // 0 Reserved, 5 Due in, 1 In house, 6 Due out — checkout/cancel không giữ thẻ
+        function isLiveStay(row) {
+            const n = stayStatus(row);
+            if (n !== null) return n === 0 || n === 1 || n === 5 || n === 6;
+            const text = String(row?.statustext || '').toLowerCase();
+            if (!text) return true;
+            return text.indexOf('check out') < 0 && text.indexOf('checked out') < 0 && text.indexOf('cancel') < 0;
+        }
+
         // Gán thẻ cho khách đầu tiên được tích mà chưa có thẻ (AddCard bên WinForms)
         function assignCard(cardId) {
+            cardId = String(cardId || '').trim();
             return $.get('/Miscellaneous/CheckGuestCard', { id: cardId })
                 .then(res => {
                     if (!res.exists) return notify(cardId + ': This card not already exists on the system.');
-                    if (rows.some(x => x.cardid === cardId)) return notify(cardId + ': This card already exists on the grid.');
+                    if (rows.some(x => cardValue(x) === cardId && isLiveStay(x)))
+                        return notify(cardId + ': This card already exists on the grid.');
                     const selected = new Set(grid.getSelectedRowKeys());
-                    const guest = rows.find(x => selected.has(x.reservationid) && !x.cardid);
-                    if (!guest) return notify('Unable to add card to guests!');
+                    const guest = rows.find(x => selected.has(x.reservationid) && !cardValue(x) && isLiveStay(x));
+                    if (!guest) return notify('Select one in-house guest who does not have a card.');
                     guest.cardid = cardId;
                     setCount(pending + 1);
                     grid.refresh();
@@ -226,8 +242,8 @@
                 return;
             }
             const selected = grid.getSelectedRowsData();
-            if (selected.length !== 1 || selected[0].cardid) {
-                notify('Please select one guest');
+            if (selected.length !== 1 || cardValue(selected[0]) || !isLiveStay(selected[0])) {
+                notify('Select one in-house guest who does not have a card.');
                 return;
             }
             scanQueue = scanQueue.then(() => assignCard(cardNumber));
