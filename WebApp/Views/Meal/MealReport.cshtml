@@ -1,0 +1,255 @@
+﻿@{ Layout = null; }
+<style>
+    #mrp_modal .modal-dialog.modal-4by3 {
+        width: 96vw;
+        max-width: min(96vw, 1680px);
+        min-width: 720px;
+    }
+    #mrp_modal .modal-dialog.modal-4by3 .modal-content {
+        aspect-ratio: 4 / 3;
+        width: 100%;
+        max-height: 94vh;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+    }
+    #mrp_modal .modal-body { display: flex; flex-direction: column; gap: 6px; min-height: 0; flex: 1 1 auto; padding: 8px; overflow: hidden; }
+    #mrp_modal .mrp-toolbar {
+        display: flex;
+        flex-direction: row;
+        flex-wrap: nowrap;
+        flex: 0 0 auto;
+        align-items: center;
+        gap: 8px;
+    }
+    #mrp_modal .mrp-toolbar .mui-button { width: auto; min-width: 100px; flex: 0 0 auto; margin: 0; }
+    #mrp_modal [hidden] { display: none !important; }
+    #mrp_modal .mrp-tabs { flex-wrap: nowrap; overflow-x: auto; flex-shrink: 0; }
+    #mrp_modal .mrp-tabs .nav-link { white-space: nowrap; padding: 5px 8px; font-size: 13px; }
+    #mrp_modal .mrp-toolbar { border-bottom: 1px solid #ddd; padding-bottom: 6px; }
+    #mrp_modal .mrp-filters { margin: 0; padding: 6px 10px 10px; border: 1px solid #d1d5db; border-radius: 4px; }
+    #mrp_modal .mrp-filters legend { float: none; width: auto; padding: 0 4px; margin: 0; font-size: 13px; }
+    #mrp_modal .mrp-filter-layout { display: flex; gap: 32px; flex-wrap: wrap; align-items: flex-start; }
+    #mrp_modal .mrp-date-column { display: grid; grid-template-columns: auto 140px; gap: 4px 8px; align-items: center; }
+    #mrp_modal .mrp-extra-column { display: grid; grid-template-columns: auto 170px; gap: 4px 8px; align-items: center; }
+    #mrp_modal label { margin: 0; white-space: nowrap; text-align: left; }
+    #mrp_modal .mrp-date-column label { text-align: left; }
+    #mrp_modal [data-date-input] { width: 140px; }
+    #mrp_modal .mrp-grid-wrap { flex: 1; min-height: 0; }
+    #mrp_grid { width: 100%; height: 100%; }
+    #mrp_cancelModal .mrp-cancel-fields { display: grid; grid-template-columns: auto 1fr; gap: 8px; align-items: center; }
+</style>
+<div class="modal fade" id="mrp_modal" tabindex="-1" aria-labelledby="mrp_title" aria-hidden="true" data-business-date="@ViewBag.MealBusinessDate">
+    <div class="modal-dialog modal-xl modal-4by3 modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="mrp_title">Meal Report</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                @Html.AntiForgeryToken()
+                <div class="nav nav-tabs mrp-tabs" role="tablist" aria-label="Meal reports">
+                    <button class="nav-link active" type="button" role="tab" aria-selected="true" data-mode="change">Report Change Meal</button>
+                    <button class="nav-link" type="button" role="tab" aria-selected="false" data-mode="custom">Report Custom</button>
+                    <button class="nav-link" type="button" role="tab" aria-selected="false" data-mode="cancel">Report Cancel Meal</button>
+                    <button class="nav-link" type="button" role="tab" aria-selected="false" data-mode="waive">Report Waive Meal</button>
+                    <button class="nav-link" type="button" role="tab" aria-selected="false" data-mode="used_bf">Report Used Breakfast Meal</button>
+                    <button class="nav-link" type="button" role="tab" aria-selected="false" data-mode="use_bf">Report Use Breakfast Meal</button>
+                </div>
+                <div class="mrp-toolbar">
+                    <button type="button" class="mui-button mui-button-search" id="mrp_search">Search</button>
+                    <button type="button" class="mui-button mui-button-export" id="mrp_excel">Excel</button>
+                    <button type="button" class="mui-button mui-button-delete" id="mrp_cancel" hidden disabled>Cancel Meal</button>
+                    <button type="button" class="mui-button mui-button-close" data-bs-dismiss="modal">Close</button>
+                </div>
+                <fieldset class="mrp-filters">
+                    <legend>Information Search</legend>
+                    <div class="mrp-filter-layout">
+                        <div class="mrp-date-column">
+                            <label for="mrp_fromUi">From Date</label>
+                            <div data-date-input data-format="DD/MM/YYYY" data-name="mrp_from" data-default="@ViewBag.MealBusinessDate">
+                                <input id="mrp_fromUi" type="text" class="date-ui form-control form-control-sm" autocomplete="off" placeholder="dd/mm/yyyy">
+                            </div>
+                            <label for="mrp_toUi">To Date</label>
+                            <div data-date-input data-format="DD/MM/YYYY" data-name="mrp_to" data-default="@ViewBag.MealBusinessDate">
+                                <input id="mrp_toUi" type="text" class="date-ui form-control form-control-sm" autocomplete="off" placeholder="dd/mm/yyyy">
+                            </div>
+                        </div>
+                        <div class="mrp-extra-column">
+                            <label for="mrp_type" data-filter="type">Meal Change Type</label>
+                            <select id="mrp_type" class="form-select form-select-sm" data-filter="type">
+                                <option value="0">Change Meal</option><option value="1">Add Meal</option><option value="2">Cancel Meal</option>
+                            </select>
+                            <label for="mrp_shift" data-filter="shift" hidden>Meal Shift</label>
+                            <select id="mrp_shift" class="form-select form-select-sm" data-filter="shift" hidden></select>
+                            <label for="mrp_room" data-filter="room" hidden>Room No</label>
+                            <input id="mrp_room" type="text" class="form-control form-control-sm" data-filter="room" hidden maxlength="50">
+                        </div>
+                    </div>
+                </fieldset>
+                <div class="mrp-grid-wrap"><div id="mrp_grid" class="gridContainer"></div></div>
+            </div>
+        </div>
+    </div>
+</div>
+<div class="modal fade" id="mrp_cancelModal" tabindex="-1" aria-labelledby="mrp_cancelTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+        <div class="modal-header"><h5 class="modal-title" id="mrp_cancelTitle">Cancel Meal</h5></div>
+        <div class="modal-body">
+            <div class="mrp-cancel-fields">
+                <label for="mrp_guest">Guest Name</label><input id="mrp_guest" class="form-control" readonly>
+                <label for="mrp_usingDate">Using Date</label><input id="mrp_usingDate" class="form-control" readonly>
+            </div>
+            <p class="mt-2 mb-0">Cancel this meal record? Only meals from the current business date can be cancelled.</p>
+        </div>
+        <div class="modal-footer">
+            <button type="button" class="mui-button mui-button-save" id="mrp_confirmCancel">OK</button>
+            <button type="button" class="mui-button mui-button-close" id="mrp_closeCancel" data-bs-dismiss="modal">Close</button>
+        </div>
+    </div></div>
+</div>
+<script>
+    var mrp_Module = (function () {
+        const root = '#mrp_modal';
+        const col = (field, caption, extra) => Object.assign({ dataField: field, caption: caption }, extra);
+        const date = (field, caption) => col(field, caption, { dataType: 'date', format: 'dd/MM/yyyy' });
+        const stt = col('stt', 'STT', { width: 48 });
+        const guest = col('account', 'Guest Name', { minWidth: 140 });
+        const room = col('roomno', 'Room No');
+        const shift = col('mealshift', 'Meal Shift');
+        const restaurant = col('restaurantname', 'Restaurant');
+        const zone = col('zone', 'Zone');
+        const card = col('cardid', 'Card ID');
+        const configs = {
+            change: { name: 'Report Change Meal', action: 'GetMealReport', filters: ['type'],
+                columns: [stt, guest, col('frommeal', 'From Meal'), date('fromdate', 'From Date'), col('tomeal', 'To Meal'), date('todate', 'To Date'), room, card] },
+            custom: { name: 'Report Custom', action: 'GetMealSearchCustom', filters: ['shift', 'room'],
+                columns: [stt, date('usingdate', 'Using Date'), shift, guest, restaurant, room, zone] },
+            cancel: { name: 'Report Cancel Meal', action: 'GetReportCancelMeal', filters: [],
+                columns: [stt, date('canceldate', 'Cancel Date'), shift, guest, restaurant, room, zone, card] },
+            waive: { name: 'Report Waive Meal', action: 'GetReportWaiveMeal', filters: ['shift', 'room'],
+                columns: [date('ratedate', 'Rate Date'), col('breakfast', 'Breakfast'), col('lunch', 'Lunch'), col('dinner', 'Dinner'), guest, room] },
+            used_bf: { name: 'Report Used Breakfast Meal', action: 'GetReportUsedBreakFastMeal', filters: ['room'],
+                columns: [stt, date('usingdate', 'Using Date'), shift, guest, restaurant, room, zone, col('amount', 'Amount', { dataType: 'number', format: '#,##0.##' })] },
+            use_bf: { name: 'Report Use Breakfast Meal', action: 'GetReportUseBreakFastMeal', filters: ['room'],
+                columns: [stt, room, date('usingdate', 'Date'), shift, guest, zone, col('amount', 'Revenue', { dataType: 'number', format: '#,##0.##' })] }
+        };
+        let mode = 'change', grid, request, cancelRequest, selected, cancelId = 0, version = 0;
+        const states = {};
+        const error = (xhr, fallback) => xhr.responseJSON?.message || fallback;
+        const warn = message => showToast('Warning', message, false);
+        function readFilters() {
+            return { fromDate: $('#mrp_from').val(), toDate: $('#mrp_to').val(), type: $('#mrp_type').val(), shift: $('#mrp_shift').val(), roomNo: $('#mrp_room').val().trim() };
+        }
+        function setDate(name, value) {
+            const input = document.querySelector(root + ' [data-name="' + name + '"]');
+            if (input?.dateInput) input.dateInput.setISO(value);
+        }
+        function columns() {
+            if (mode !== 'change' || $('#mrp_type').val() === '0') return configs[mode].columns;
+            return [stt, guest, date('fromdate', 'From Date'), date('todate', 'To Date'), col('breakfast', 'Breakfast'), col('lunch', 'Lunch'), col('dinner', 'Dinner'), room, card];
+        }
+        function clearSelection() { selected = null; $('#mrp_cancel').prop('disabled', true); }
+        function search() {
+            const values = readFilters();
+            if (!values.fromDate || !values.toDate || values.fromDate > values.toDate) return warn('Please enter a valid From Date and To Date.');
+            const cfg = configs[mode], params = { fromDate: values.fromDate, toDate: values.toDate };
+            if (mode === 'change') params.type = values.type;
+            if (cfg.filters.includes('room')) params.roomNo = values.roomNo;
+            if (mode === 'custom') params.mealShiftID = values.shift;
+            if (mode === 'waive') params.mealShift = values.shift;
+            states[mode] = values;
+            const current = ++version;
+            if (request) request.abort();
+            clearSelection();
+            grid.clearFilter(); grid.clearSelection(); grid.pageIndex(0);
+            grid.option({ columns: columns(), dataSource: [] });
+            grid.beginCustomLoading('Loading...');
+            $('#mrp_excel').prop('disabled', true);
+            request = $.get('/Meal/' + cfg.action, params)
+                .done(function (data) {
+                    if (current !== version) return;
+                    if (!Array.isArray(data)) { showToast('Error', 'Invalid meal report response.', false); return; }
+                    // SP field casing varies across existing databases.
+                    const rows = data.map(row => Object.fromEntries(Object.entries(row).map(([key, value]) => [key.toLowerCase(), value])));
+                    grid.option('dataSource', rows);
+                })
+                .fail(function (xhr, status) { if (status !== 'abort' && current === version) showToast('Error', error(xhr, 'Cannot load meal report.'), false); })
+                .always(function () { if (current === version && grid) { grid.endCustomLoading(); $('#mrp_excel').prop('disabled', false); request = null; } });
+        }
+        function switchTab(next) {
+            if (!configs[next]) return;
+            states[mode] = readFilters(); mode = next;
+            const cfg = configs[mode];
+            $(root + ' [data-mode]').each(function () { const active = this.dataset.mode === mode; $(this).toggleClass('active', active).attr('aria-selected', active ? 'true' : 'false'); });
+            $(root + ' [data-filter]').each(function () { this.hidden = !cfg.filters.includes(this.dataset.filter); });
+            $('#mrp_cancel').prop('hidden', mode !== 'custom');
+            const choices = mode === 'waive' ? [['', '--Select--'], ['BF', 'Breakfast'], ['LN', 'Lunch'], ['DN', 'Dinner']]
+                : [['', '--Select--'], ['1', 'Breakfast'], ['2', 'Lunch'], ['3', 'Dinner']];
+            $('#mrp_shift').empty(); choices.forEach(([value, text]) => $('#mrp_shift').append(new Option(text, value)));
+            const businessDate = $(root).attr('data-business-date');
+            const saved = states[mode] || { fromDate: businessDate, toDate: businessDate, type: '0', shift: '', roomNo: '' };
+            setDate('mrp_from', saved.fromDate); setDate('mrp_to', saved.toDate);
+            $('#mrp_type').val(saved.type); $('#mrp_shift').val(saved.shift); $('#mrp_room').val(saved.roomNo);
+            search();
+        }
+        async function exportExcel() {
+            if (!grid || request) return;
+            if (!grid.getDataSource().items().length) return warn('No data to export.');
+            $('#mrp_excel').prop('disabled', true);
+            try {
+                const workbook = new ExcelJS.Workbook(), sheet = workbook.addWorksheet('Report Meal');
+                sheet.addRow([localStorage.getItem('CompanyName') || '']);
+                sheet.addRow([configs[mode].name]);
+                const filters = states[mode];
+                sheet.addRow(['From Date', filters.fromDate, 'To Date', filters.toDate]);
+                await DevExpress.excelExporter.exportDataGrid({ component: grid, worksheet: sheet, topLeftCell: { row: 5, column: 1 }, autoFilterEnabled: true });
+                const buffer = await workbook.xlsx.writeBuffer();
+                saveAs(new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), configs[mode].name + '.xlsx');
+            } catch (e) { showToast('Error', 'Cannot export the meal report.', false); }
+            finally { $('#mrp_excel').prop('disabled', false); }
+        }
+        function openCancel() {
+            if (mode !== 'custom' || !selected || !(Number(selected.id) > 0)) return warn('Please select a meal record.');
+            cancelId = Number(selected.id);
+            $('#mrp_guest').val(selected.account || '');
+            const value = selected.usingdate;
+            $('#mrp_usingDate').val(value ? DevExpress.localization.formatDate(new Date(value), 'dd/MM/yyyy HH:mm') : '');
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('mrp_cancelModal'), { backdrop: 'static' }).show();
+        }
+        function cancelMeal() {
+            if (!cancelId || cancelRequest) return;
+            $('#mrp_confirmCancel, #mrp_closeCancel').prop('disabled', true);
+            cancelRequest = $.ajax({ url: '/Meal/CancelReportedMeal', type: 'POST',
+                data: { id: cancelId, __RequestVerificationToken: $(root + ' input[name="__RequestVerificationToken"]').val() } })
+                .done(function (res) {
+                    if (!res.success) { showToast('Error', res.message || 'Cannot cancel meal.', false); return; }
+                    bootstrap.Modal.getInstance(document.getElementById('mrp_cancelModal')).hide();
+                    cancelId = 0; search();
+                })
+                .fail(xhr => showToast('Error', error(xhr, 'Cannot cancel meal.'), false))
+                .always(function () { cancelRequest = null; $('#mrp_confirmCancel, #mrp_closeCancel').prop('disabled', false); });
+        }
+        function init() {
+            if (grid) return;
+            window.initDateInputs(document.getElementById('mrp_modal'));
+            grid = $('#mrp_grid').dxDataGrid({ dataSource: [], columns: columns(), height: '100%', width: '100%',
+                showBorders: true, showRowLines: true, columnAutoWidth: true, allowColumnResizing: true, columnResizingMode: 'widget',
+                selection: { mode: 'single' }, filterRow: { visible: true, applyFilter: 'auto' },
+                paging: { enabled: false }, scrolling: { mode: 'standard', showScrollbar: 'always' },
+                summary: { totalItems: [{ column: 'account', summaryType: 'count', displayFormat: 'Count: {0}' }] },
+                onSelectionChanged: function (e) { selected = e.selectedRowsData[0] || null; $('#mrp_cancel').prop('disabled', mode !== 'custom' || !selected); }
+            }).dxDataGrid('instance');
+            $(root).off('.mrep').on('click.mrep', '[data-mode]', function () { switchTab(this.dataset.mode); })
+                .on('click.mrep', '#mrp_search', search).on('click.mrep', '#mrp_excel', exportExcel)
+                .on('click.mrep', '#mrp_cancel', openCancel)
+                .on('change.mrep', '#mrp_type, #mrp_shift', search);
+            $('#mrp_confirmCancel').off('.mrep').on('click.mrep', cancelMeal);
+            $(root).one('hide.bs.modal.mrep', function () { ++version; if (request) request.abort(); });
+            $(root).one('hidden.bs.modal.mrep', function () { if (grid) { grid.dispose(); grid = null; } $(root).off('.mrep'); $('#mrp_confirmCancel').off('.mrep'); });
+            search();
+        }
+        return { init: init };
+    })();
+    window.openModalMealDashReport = function () { mrp_Module.init(); };
+</script>

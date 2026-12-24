@@ -188,6 +188,7 @@ builder.Services.AddSingleton<IFixedChargeService, FixedChargeService>();
 builder.Services.AddSingleton<IMapTransactionService, MapTransactionService>();
 builder.Services.AddSingleton<IExportRevenueService, ExportRevenueService>();
 builder.Services.AddSingleton<IMiscellaneousService, MiscellaneousService>();
+builder.Services.AddSingleton<IMealService, MealService>();
 builder.Services.AddSingleton<IAdministrationService, AdministrationService>();
 builder.Services.AddSingleton<IAdjustTransactionService, AdjustTransactionService>();
 builder.Services.AddSingleton<ICloseShiftService, CloseShiftService>();

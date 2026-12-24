@@ -1,0 +1,266 @@
+@{ Layout = null; }
+<style>
+    #meal_modal .modal-dialog.modal-4by3 {
+        width: 96vw;
+        max-width: min(96vw, 1680px);
+        min-width: 720px;
+    }
+    #meal_modal .modal-dialog.modal-4by3 .modal-content {
+        aspect-ratio: 4 / 3;
+        width: 100%;
+        max-height: 94vh;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+    }
+    #meal_modal .modal-body {
+        flex: 1 1 auto;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        padding: 10px 14px 12px;
+        overflow: hidden;
+    }
+    #meal_modal .meal-dash {
+        flex: 1;
+        min-height: 0;
+        display: grid;
+        grid-template-columns: minmax(180px, 0.18fr) minmax(0, 1fr);
+        gap: 12px;
+        font-size: 13px;
+    }
+    #meal_modal .meal-side { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+    #meal_modal .meal-side .mui-button { width: 100%; margin: 0; }
+    #meal_modal .meal-side label { margin: 0 0 4px; }
+    #meal_modal .meal-stage {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        min-width: 0;
+        min-height: 0;
+        overflow: hidden;
+    }
+    #meal_modal .meal-shift { flex: 0 0 auto; font-size: 12px; color: #444; min-height: 1.2em; }
+    #meal_modal .meal-band {
+        flex: 1 1 0;
+        min-height: 0;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(200px, 0.28fr);
+        gap: 12px;
+        align-items: stretch;
+        padding: 10px 12px;
+        border-radius: 4px;
+        background: #f7f1c8;
+        border: 1px solid #e2d48a;
+    }
+    #meal_modal .meal-band.meal-past { background: #ececec; border-color: #d1d5db; }
+    #meal_modal .meal-band > div:first-child {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        min-width: 0;
+        min-height: 0;
+    }
+    #meal_modal .meal-photos {
+        flex: 1;
+        min-height: 0;
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 10px;
+    }
+    #meal_modal .meal-photo {
+        width: 100%;
+        height: 100%;
+        min-height: 0;
+        background: #d9d9d9;
+        border: 1px solid #bbb;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: #777;
+        overflow: hidden;
+    }
+    #meal_modal .meal-photo img { width: 100%; height: 100%; object-fit: cover; }
+    #meal_modal .meal-meta {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr);
+        gap: 6px 10px;
+        align-content: center;
+        align-items: center;
+    }
+    #meal_modal .meal-meta label { margin: 0; text-align: left; white-space: nowrap; }
+    #meal_modal .meal-name { font-weight: 600; flex: 0 0 auto; }
+    #meal_modal .meal-note { grid-column: 1 / -1; font-weight: 600; min-height: 1.3em; }
+    #meal_modal .meal-note.valid { color: #15803d; }
+    #meal_modal .meal-note.invalid { color: #b91c1c; }
+    #meal_modal .meal-card-row { display: flex; gap: 4px; align-items: center; }
+    #meal_modal .meal-card-row input { min-width: 0; flex: 1; }
+    #meal_modal #meal_readerConnect { flex-shrink: 0; padding: 3px 6px; font-size: 11px; }
+    #meal_modal #meal_readerConnect[data-state="Connected"] { color: #15803d; }
+</style>
+<div class="modal fade" id="meal_modal" tabindex="-1" aria-labelledby="meal_modal_title" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-4by3 modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header py-2">
+                <h5 class="modal-title" id="meal_modal_title">Meal</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                @Html.AntiForgeryToken()
+                <div class="meal-dash">
+                    <div class="meal-side">
+                        <div>
+                            <label for="meal_cardId">Card ID</label>
+                            <div class="meal-card-row">
+                                <input id="meal_cardId" class="form-control form-control-sm" maxlength="21" inputmode="numeric" autocomplete="off">
+                                <button type="button" id="meal_readerConnect" class="btn btn-sm btn-light border" title="Connect or reconnect the card reader" aria-label="Connect or reconnect the card reader">
+                                    <i class="fa-solid fa-id-card" aria-hidden="true"></i>
+                                    <span id="meal_readerStatus" class="visually-hidden" role="status" aria-live="polite">Disconnected</span>
+                                </button>
+                            </div>
+                        </div>
+                        <div>
+                            <label for="meal_property">Property</label>
+                            <select id="meal_property" class="form-select form-select-sm">
+                                @if (ViewBag.Properties is IEnumerable<BaseBusiness.Model.PropertyModel> props)
+                                {
+                                    foreach (var p in props)
+                                    {
+                                        <option value="@p.ID">@(string.IsNullOrWhiteSpace(p.PropertyName) ? p.PropertyCode : p.PropertyName)</option>
+                                    }
+                                }
+                            </select>
+                        </div>
+                        <button type="button" class="mui-button mui-button-new" id="meal_btnChange" data-action="meal_MealChangeManager">Meal management</button>
+                        <button type="button" class="mui-button" id="meal_btnHistory" data-action="meal_MealHistory">Meal history</button>
+                        <button type="button" class="mui-button" id="meal_btnReport" data-action="meal_ReportMeal">Meal report</button>
+                    </div>
+                    <div class="meal-stage">
+                        <div class="meal-shift" id="meal_shift"></div>
+                        <div class="meal-band" id="meal_current" data-slot="0"></div>
+                        <div class="meal-band meal-past" id="meal_past1" data-slot="1"></div>
+                        <div class="meal-band meal-past" id="meal_past2" data-slot="2"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<script src="~/js/meal-dash-reader.js" asp-append-version="true"></script>
+<script>
+    var meal_Module = (function () {
+        let reader, processing = false, history = [];
+        const token = () => $('#meal_modal input[name="__RequestVerificationToken"]').val();
+
+        function isTopModal(id) {
+            const shown = Array.from(document.querySelectorAll('.modal.show'));
+            if (!shown.length) return false;
+            shown.sort((a, b) => (parseInt(a.style.zIndex, 10) || 0) - (parseInt(b.style.zIndex, 10) || 0));
+            return shown[shown.length - 1].id === id;
+        }
+
+        function emptyGuest() {
+            return { name: '', roomNo: '', cardId: '...', arrival: '', departure: '', time: '...', breakfast: '...', lunch: '...', dinner: '...', usedBreakfast: false, usedLunch: false, usedDinner: false, photos: ['', '', '', ''], note: '...', noteClass: '' };
+        }
+
+        function esc(s) {
+            return String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        }
+        function photoHtml(src) {
+            if (!src || src.indexOf('data:image/') !== 0) return '';
+            return '<img alt="" src="' + src + '">';
+        }
+
+        function renderBand(el, g) {
+            const title = g.name ? (esc(g.name) + ' (Room: ' + esc(g.roomNo) + ' - ' + esc(g.arrival) + ' --> ' + esc(g.departure) + ')') : 'Guest name';
+            const used = (flag, label) => flag ? ' <span>Used</span>' : '';
+            el.innerHTML =
+                '<div><div class="meal-name">' + title + '</div><div class="meal-photos">' +
+                [0, 1, 2, 3].map(i => '<div class="meal-photo">' + photoHtml((g.photos || [])[i]) + '</div>').join('') +
+                '</div></div><div class="meal-meta">' +
+                '<label>Card ID</label><div>' + esc(g.cardId || '...') + '</div>' +
+                '<label>Time</label><div>' + esc(g.time || '...') + '</div>' +
+                '<label>Breakfast</label><div>' + esc(g.breakfast || '...') + used(g.usedBreakfast) + '</div>' +
+                '<label>Lunch</label><div>' + esc(g.lunch || '...') + used(g.usedLunch) + '</div>' +
+                '<label>Dinner</label><div>' + esc(g.dinner || '...') + used(g.usedDinner) + '</div>' +
+                '<div class="meal-note ' + esc(g.noteClass || '') + '">' + esc(g.note || '...') + '</div></div>';
+        }
+
+        function paint() {
+            const rows = [history[0] || emptyGuest(), history[1] || emptyGuest(), history[2] || emptyGuest()];
+            renderBand(document.getElementById('meal_current'), rows[0]);
+            renderBand(document.getElementById('meal_past1'), rows[1]);
+            renderBand(document.getElementById('meal_past2'), rows[2]);
+        }
+
+        function applyResult(data) {
+            $('#meal_shift').text(data.shiftName || '');
+            if (!data.guest) {
+                showToast('Warning', data.message || 'Invalid card.', false);
+                return;
+            }
+            const g = data.guest;
+            history.unshift({
+                name: g.name, roomNo: g.roomNo, cardId: g.cardId, arrival: g.arrival, departure: g.departure,
+                time: data.time, breakfast: g.breakfast, lunch: g.lunch, dinner: g.dinner,
+                usedBreakfast: g.usedBreakfast, usedLunch: g.usedLunch, usedDinner: g.usedDinner,
+                photos: g.photos || [], note: data.message || '', noteClass: data.status === 'valid' ? 'valid' : 'invalid'
+            });
+            if (history.length > 3) history.length = 3;
+            paint();
+        }
+
+        function useCard(card) {
+            if (processing || !card) return;
+            processing = true;
+            $.ajax({
+                url: '/Meal/UseMeal', type: 'POST',
+                data: { cardId: card, __RequestVerificationToken: token() }
+            })
+                .done(data => {
+                    if (!data || data.success === false && !data.guest)
+                        showToast('Warning', data.message || 'Cannot process the meal card.', false);
+                    applyResult(data || {});
+                })
+                .fail(xhr => showToast('Error', xhr.responseJSON?.message || 'Cannot process the meal card.', false))
+                .always(() => { processing = false; });
+        }
+
+        function initReader() {
+            reader = window.MealDashReader.create({
+                isEnabled: () => !processing && isTopModal('meal_modal') && !document.querySelector('.swal2-container'),
+                onStatus: (state, message) => {
+                    $('#meal_readerStatus').text(state);
+                    $('#meal_readerConnect').attr('data-state', state).attr('title', state + (message ? ': ' + message : '') + '. Click to reconnect.');
+                },
+                onCard: card => {
+                    $('#meal_cardId').val(card);
+                    useCard(card);
+                }
+            });
+            reader.start();
+        }
+
+        function init() {
+            const one = document.querySelectorAll('#meal_property option').length <= 1;
+            $('#meal_property').prop('disabled', one);
+            paint();
+            initReader();
+            $('#meal_modal').off('.mealDash')
+                .on('click.mealDash', '#meal_readerConnect', () => {
+                    reader.start();
+                    if ($('#meal_readerConnect').attr('data-state') === 'Select reader')
+                        showToast('Warning', $('#meal_readerConnect').attr('title'), false);
+                })
+                .on('click.mealDash', '#meal_btnChange', () => { if (typeof openMealChange === 'function') openMealChange(); })
+                .on('click.mealDash', '#meal_btnHistory', () => { if (typeof openMealHistory === 'function') openMealHistory(); })
+                .on('click.mealDash', '#meal_btnReport', () => { if (typeof openMealReport === 'function') openMealReport(); })
+                .on('keydown.mealDash', '#meal_cardId', e => {
+                    if (e.key === 'Enter') { e.preventDefault(); useCard($('#meal_cardId').val().trim()); }
+                })
+                .on('hidden.bs.modal.mealDash', () => { if (reader) reader.stop(); });
+        }
+        return { init: init };
+    })();
+    window.openModalMealMain = function () { meal_Module.init(); };
+</script>
