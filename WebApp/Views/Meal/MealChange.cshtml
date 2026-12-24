@@ -1,0 +1,597 @@
+@{ Layout = null; }
+<style>
+    #mch_modal .modal-dialog.modal-4by3 {
+        width: 96vw;
+        max-width: min(96vw, 1680px);
+        min-width: 720px;
+    }
+    #mch_modal .modal-dialog.modal-4by3 .modal-content {
+        aspect-ratio: 4 / 3;
+        width: 100%;
+        max-height: 94vh;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+    }
+    #mch_modal .modal-body { min-height: 0; flex: 1 1 auto; display: flex; flex-direction: column; overflow: hidden; padding: 8px 12px; }
+    #mch_modal #mch_page { flex: 1; min-height: 0; overflow: hidden; margin: 0; display: flex; flex-direction: column; }
+    #mch_modal .mch-body { flex: 1; min-height: 0; overflow: hidden; }
+    #mch_modal .mch-toolbar.mui-card {
+        display: flex;
+        flex-direction: row;
+        flex-wrap: nowrap;
+        flex: 0 0 auto;
+        align-items: center;
+        gap: 8px;
+        overflow: visible;
+        padding: 6px 8px;
+    }
+    #mch_modal .mch-toolbar .mui-button {
+        width: auto;
+        min-width: 100px;
+        flex: 0 0 auto;
+        margin: 0;
+    }
+    #mch_modal .mch-main { flex: 2.2 1 0; min-height: 0; }
+    #mch_modal .mch-bottom { flex: 0.75 1 0; min-height: 0; max-height: 32%; }
+    #mch_modal .mch-grid { flex: 1; min-height: 0; height: auto; }
+    #mch_modal #mch_history { flex: 1; min-height: 0; height: auto; }
+    #mch_modal .mch-top { min-height: 0; flex: 0 0 auto; }
+
+</style>
+<div class="modal fade" id="mch_modal" tabindex="-1" aria-labelledby="mch_modal_title" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-4by3 modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header py-2">
+                <h5 class="modal-title" id="mch_modal_title">Meal Management</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+<style>
+    #mch_page { width: 100%; margin: 4px 0 12px; font-size: 13px; }
+    .mch-body { display: flex; flex-direction: column; gap: 8px; }
+    #mch_page [hidden] { display: none !important; }
+    #mch_page label { margin: 0; white-space: nowrap; text-align: left; }
+    #mch_page .mui-card { margin: 0; padding: 8px; min-width: 0; }
+    .mch-card-title { display: flex; align-items: center; gap: 8px; padding-bottom: 5px; border-bottom: 2px solid #ececec; font-size: 14px; font-weight: 600; color: #000; }
+    .mch-card-title i { background: #027C75; color: #fff; padding: 4px; font-size: 12px; }
+    #mch_page .header { justify-content: center; margin-bottom: 6px; }
+    .mch-toolbar { display: flex; flex-direction: row; flex-wrap: nowrap; gap: 8px; align-items: center; }
+    .mch-main { display: grid; grid-template-columns: minmax(0, 1fr) 60px minmax(0, 1fr); gap: 6px; }
+    .mch-main > .mui-card { display: flex; flex-direction: column; gap: 6px; }
+    .mch-top { min-height: 176px; flex-shrink: 0; }
+    .mch-search { display: grid; grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1.3fr); gap: 4px 8px; align-items: center; }
+    .mch-span { grid-column: 2 / -1; }
+    .mch-zone { min-width: 0; }
+    .mch-card-input { display: flex; align-items: center; gap: 5px; min-width: 0; }
+    .mch-card-input > input { min-width: 0; flex: 1; }
+    #mch_readerConnect { flex-shrink: 0; padding: 3px 6px; font-size: 11px; }
+    #mch_readerStatus { font-size: 11px; }
+    #mch_readerConnect[data-state="Connected"] { color: #15803d; }
+    #mch_page .mch-check { display: inline-flex; align-items: center; gap: 5px; }
+    #mch_page .mch-check input, #mch_page .mch-dates > input { flex-shrink: 0; margin: 0; position: static; float: none; }
+    .mch-search > label { text-align: left; white-space: nowrap; align-self: center; }
+    .mch-dates, .mch-line { display: flex; gap: 6px; align-items: center; flex-wrap: nowrap; }
+    #mch_page [data-date-input] { width: 125px; }
+    #mch_page .mch-dates { flex-wrap: nowrap; gap: 4px; }
+    #mch_page .mch-dates [data-date-input] { flex: 0 0 125px; }
+    .mch-change {
+        display: grid;
+        grid-template-columns: max-content minmax(0, 1fr) max-content minmax(0, 1fr);
+        column-gap: 4px;
+        row-gap: 8px;
+        align-items: center;
+    }
+    .mch-change > .mch-from-date,
+    .mch-change > .mch-to-date,
+    .mch-change > .mch-from-meal,
+    .mch-change > .mch-to-meal {
+        display: grid;
+        grid-template-columns: subgrid;
+        align-items: center;
+        min-width: 0;
+    }
+    .mch-change > div label { margin: 0; padding: 0; white-space: nowrap; text-align: left; line-height: 28px; }
+    .mch-from-date { grid-column: 1 / 3; grid-row: 1; }
+    .mch-from-meal { grid-column: 3 / 5; grid-row: 1; margin-left: 4px; }
+    .mch-to-date { grid-column: 1 / 3; grid-row: 2; }
+    .mch-to-meal { grid-column: 3 / 5; grid-row: 2; margin-left: 4px; }
+    .mch-change-arrow { display: none !important; }
+    #mch_page .mch-change [data-date-input],
+    .mch-change select { width: auto; min-width: 0; }
+    .mch-grid { height: 300px; }
+    .mch-grid > div { height: 100%; }
+    /* Giảm đệm ngang để tiêu đề cột không bị cắt thành "..." */
+    #mch_page .dx-datagrid .dx-row > td { padding-left: 6px !important; padding-right: 6px !important; }
+    .mch-move { display: flex; flex-direction: column; justify-content: center; gap: 4px; }
+    .mch-move button:nth-child(3) { margin-top: 24px; }
+    .mch-bottom { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 6px; }
+    .mch-guest { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 8px; align-items: stretch; min-width: 0; }
+    .mch-photo { border: 1px solid #d1d5db; display: flex; align-items: center; justify-content: center; text-align: center; color: #666; min-width: 0; min-height: 0; overflow: hidden; }
+    .mch-guest-fields { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+    .mch-guest-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; min-width: 0; }
+    .mch-guest-item { display: flex; align-items: center; gap: 4px; min-width: 0; }
+    .mch-guest-item > label { margin: 0; padding: 0; white-space: nowrap; text-align: left; flex: 0 0 auto; line-height: 28px; }
+    .mch-guest-item > input { min-width: 0; flex: 1 1 auto; }
+    .mch-guest-full { width: 100%; min-width: 0; }
+    #mch_history { height: 175px; }
+    @@media (max-width: 1199.98px) {
+        .mch-main { grid-template-columns: minmax(0, 1fr); }
+        .mch-move { flex-direction: row; }
+        .mch-move button { min-width: 60px; }
+        .mch-move button:nth-child(3) { margin: 0 0 0 24px; }
+        .mch-bottom { grid-template-columns: minmax(0, 1fr); }
+    }
+    @@media (max-width: 575.98px) {
+        .mch-search { grid-template-columns: auto minmax(0, 1fr); }
+        .mch-span { grid-column: auto; }
+    }
+</style>
+<div id="mch_page">
+    <div class="mch-body">
+                @Html.AntiForgeryToken()
+                <div class="mch-toolbar mui-card">
+                    <button type="button" class="mui-button mui-button-search" id="mch_search">Search</button>
+                    <button type="button" class="mui-button mui-button-save" id="mch_ok" data-code="meal_MealChangeManagerOK">OK</button>
+                    <button type="button" class="mui-button mui-button-export" id="mch_detail" data-code="meal_MealChangeManager">Details</button>
+                </div>
+
+                <div class="mch-main">
+                    <div class="mui-card">
+                        <div class="mch-card-title"><i class="fa-solid fa-sliders"></i> Info search</div>
+                        <div class="mch-top">
+                            <div class="mch-search">
+                                <label for="mch_confNo">Conf.No</label>
+                                <input id="mch_confNo" class="form-control form-control-sm mch-enter" maxlength="10">
+                                <label>Arr.From</label>
+                                <div class="mch-dates">
+                                    <div data-date-input data-format="DD/MM/YYYY" data-name="mch_arrFrom" data-default="@ViewBag.MealBusinessDate">
+                                        <input type="text" class="date-ui form-control form-control-sm" autocomplete="off">
+                                    </div>
+                                    <input type="checkbox" id="mch_useArrFrom" class="form-check-input" checked aria-label="Use Arr.From">
+                                </div>
+
+                                <label for="mch_roomNo">Room No</label>
+                                <input id="mch_roomNo" class="form-control form-control-sm mch-enter" maxlength="50">
+                                <label>Arr.To</label>
+                                <div class="mch-dates">
+                                    <div data-date-input data-format="DD/MM/YYYY" data-name="mch_arrTo" data-default="@ViewBag.MealBusinessDate">
+                                        <input type="text" class="date-ui form-control form-control-sm" autocomplete="off">
+                                    </div>
+                                    <input type="checkbox" id="mch_useArrTo" class="form-check-input" checked aria-label="Use Arr.To">
+                                </div>
+
+                                <label>Zone</label>
+                                <div class="mch-zone">
+                                    <select id="mch_zone" class="tomselect-custom" multiple>
+                                        @foreach (string code in ViewBag.ZoneCodes)
+                                        {
+                                            <option value="@code">@code</option>
+                                        }
+                                    </select>
+                                </div>
+                                <label for="mch_name">Name</label>
+                                <div class="mch-line flex-nowrap">
+                                    <input id="mch_name" class="form-control form-control-sm mch-enter" maxlength="100">
+                                    <label class="mch-check"><input type="checkbox" id="mch_sharer" class="form-check-input" checked> Room Sharer</label>
+                                </div>
+
+                                <label for="mch_cardId">Card ID</label>
+                                <div class="mch-card-input">
+                                    <input id="mch_cardId" class="form-control form-control-sm mch-enter" maxlength="21" inputmode="numeric" autocomplete="off">
+                                    <button type="button" id="mch_readerConnect" class="btn btn-sm btn-light border" title="Connect or reconnect the card reader" aria-label="Connect or reconnect the card reader">
+                                        <i class="fa-solid fa-id-card" aria-hidden="true"></i>
+                                        <span id="mch_readerStatus" class="visually-hidden" role="status" aria-live="polite">Disconnected</span>
+                                    </button>
+                                </div>
+                                <label for="mch_holder">Resv.Holder</label>
+                                <input id="mch_holder" class="form-control form-control-sm mch-enter" maxlength="200">
+
+                                <label for="mch_searchType">Search Type</label>
+                                <select id="mch_searchType" class="form-select form-select-sm mch-span">
+                                    <option value="0">General</option>
+                                    <option value="1">Guest In House</option>
+                                    <option value="2">Reservation</option>
+                                    <option value="3">Due In</option>
+                                    <option value="4">Checked In</option>
+                                    <option value="5">Due Out</option>
+                                    <option value="6">Checked Out</option>
+                                    <option value="7">Arrival &amp; Checked In Today</option>
+                                    <option value="8">Check Out Today</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="mch-grid"><div id="mch_source"></div></div>
+                    </div>
+
+                    <div class="mch-move">
+                        <button type="button" class="btn btn-sm btn-light border" id="mch_add" title="Add selected">&gt;</button>
+                        <button type="button" class="btn btn-sm btn-light border" id="mch_addAll" title="Add all">&gt;&gt;</button>
+                        <button type="button" class="btn btn-sm btn-light border" id="mch_remove" title="Remove selected">&lt;</button>
+                        <button type="button" class="btn btn-sm btn-light border" id="mch_removeAll" title="Remove all">&lt;&lt;</button>
+                    </div>
+
+                    <div class="mui-card">
+                        <div class="mch-card-title"><i class="fa-solid fa-pen-to-square"></i> Info change</div>
+                        <div class="mch-top">
+                            <div class="mch-change">
+                                <div class="mch-from-date">
+                                    <label>From date</label>
+                                    <div data-date-input data-format="DD/MM/YYYY" data-name="mch_fromDate" data-default="@ViewBag.MealBusinessDate">
+                                        <input type="text" class="date-ui form-control form-control-sm" autocomplete="off">
+                                    </div>
+                                </div>
+                                <div class="mch-from-meal" data-show="0,3">
+                                    <label for="mch_fromMeal">From meal</label>
+                                    <select id="mch_fromMeal" class="form-select form-select-sm">
+                                        <option value="0">Breakfast</option><option value="1">Lunch</option><option value="2">Dinner</option>
+                                    </select>
+                                </div>
+                                <div class="mch-change-arrow pb-1" data-show="0,1,2"><i class="fas fa-arrow-right"></i></div>
+                                <div class="mch-to-date" data-show="0,1,2">
+                                    <label>To date</label>
+                                    <div data-date-input data-format="DD/MM/YYYY" data-name="mch_toDate" data-default="@ViewBag.MealBusinessDate">
+                                        <input type="text" class="date-ui form-control form-control-sm" autocomplete="off">
+                                    </div>
+                                </div>
+                                <div class="mch-to-meal" data-show="0,1,2">
+                                    <label for="mch_toMeal" id="mch_toMealLabel">To meal</label>
+                                    <select id="mch_toMeal" class="form-select form-select-sm">
+                                        <option value="0">Breakfast</option><option value="1">Lunch</option><option value="2">Dinner</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <input id="mch_description" class="form-control form-control-sm my-2" aria-label="Description" maxlength="200">
+                            <div class="mch-line justify-content-between">
+                                <label class="mch-check"><input type="radio" name="mch_type" value="0" class="form-check-input" checked> Change meal</label>
+                                <label class="mch-check"><input type="radio" name="mch_type" value="1" class="form-check-input"> Add meal</label>
+                                <label class="mch-check"><input type="radio" name="mch_type" value="2" class="form-check-input"> Cancel meal</label>
+                                <label class="mch-check"><input type="radio" name="mch_type" value="3" class="form-check-input"> Lock meal</label>
+                            </div>
+                        </div>
+                        <div class="mch-grid"><div id="mch_target"></div></div>
+                    </div>
+                </div>
+
+                <div class="mch-bottom">
+                    <div class="mui-card">
+                        <div class="mch-card-title"><i class="fa-solid fa-user"></i> Info guest</div>
+                        <div class="mch-guest">
+                            <div class="mch-photo">No image data</div>
+                            <div class="mch-guest-fields">
+                                <div class="mch-guest-row">
+                                    <div class="mch-guest-item">
+                                        <label for="mch_gConf">Conf.No</label>
+                                        <input id="mch_gConf" class="form-control form-control-sm" readonly>
+                                    </div>
+                                    <div class="mch-guest-item">
+                                        <label for="mch_gRoom">Room No.</label>
+                                        <input id="mch_gRoom" class="form-control form-control-sm" readonly>
+                                    </div>
+                                </div>
+                                <input id="mch_gName" class="form-control form-control-sm mch-guest-full" readonly aria-label="Guest name">
+                                <div class="mch-guest-item">
+                                    <label for="mch_gStay">Arrival/ Departure</label>
+                                    <input id="mch_gStay" class="form-control form-control-sm" readonly>
+                                </div>
+                                <div class="mch-guest-item">
+                                    <label for="mch_gMeal">Meal</label>
+                                    <input id="mch_gMeal" class="form-control form-control-sm" readonly>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="mui-card">
+                        <div class="mch-card-title"><i class="fa-solid fa-clock-rotate-left"></i> History change detail</div>
+                        <div id="mch_history"></div>
+                    </div>
+                </div>
+    </div>
+</div>
+<script src="~/js/meal-dash-reader.js" asp-append-version="true"></script>
+<div class="modal fade" id="mch_detailsModal" tabindex="-1" aria-labelledby="mch_detailsTitle" aria-hidden="true" data-bs-backdrop="static">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header py-2">
+                <h5 class="modal-title" id="mch_detailsTitle">Meal Details</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mch-toolbar mb-2">
+                    <button type="button" class="mui-button mui-button-close" data-bs-dismiss="modal">Close</button>
+                </div>
+                <div class="mui-card mb-2">
+                    <div class="mch-card-title">Meal details</div>
+                    <div class="mch-grid"><div id="mch_detailGrid"></div></div>
+                </div>
+                <div class="mui-card">
+                    <div class="mch-card-title">Info meal daily using</div>
+                    <div class="mch-grid"><div id="mch_usingGrid"></div></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<script>
+    var mch_Module = (function () {
+        function isTopModal(id) {
+            const shown = Array.from(document.querySelectorAll('.modal.show'));
+            if (!shown.length) return false;
+            shown.sort((a, b) => (parseInt(a.style.zIndex, 10) || 0) - (parseInt(b.style.zIndex, 10) || 0));
+            return shown[shown.length - 1].id === id;
+        }
+
+        const root = '#mch_page';
+        let sourceGrid, targetGrid, historyGrid, detailGrid, usingGrid, detailsModal;
+        let searchRequest, infoRequest;
+        let targets = [], currentId = 0, processing = false;
+        let reader, searchSequence = 0;
+
+        function initZoneFilter() {
+            initTomSelect('#mch_zone');
+            const zone = document.getElementById('mch_zone').tomselect;
+            if (!zone) return;
+            // TomSelect normally uses document offsets; our dropdown uses fixed viewport coordinates.
+            zone.positionDropdown = function () { pinTomSelectDropdown(zone); };
+            const reposition = () => { if (zone.isOpen) zone.positionDropdown(); };
+            window.addEventListener('scroll', reposition, true);
+            window.addEventListener('resize', reposition);
+            zone.on('destroy', function () {
+                window.removeEventListener('scroll', reposition, true);
+                window.removeEventListener('resize', reposition);
+            });
+        }
+
+        function initReader() {
+            reader = window.MealDashReader.create({
+                isEnabled: () => !processing && isTopModal('mch_modal') && !document.querySelector('.swal2-container'),
+                onStatus: (state, message) => {
+                    $('#mch_readerStatus').text(state);
+                    $('#mch_readerConnect').attr('data-state', state).attr('title', state + (message ? ': ' + message : '') + '. Click to reconnect.');
+                },
+                onCard: card => {
+                    $('#mch_cardId').val(card);
+                    search();
+                }
+            });
+            window.addEventListener('pagehide', () => reader.stop());
+            window.addEventListener('pageshow', e => { if (e.persisted) reader.start(); });
+            reader.start();
+        }
+
+        const col = (field, caption, extra) => Object.assign({ dataField: field, caption: caption }, extra);
+        const date = (field, caption, extra) => col(field, caption, Object.assign({ dataType: 'date', format: 'dd/MM/yyyy', width: 105 }, extra));
+        const guestColumns = () => [
+            col('cardid', 'Card ID', { width: 90 }), col('confirmationno', 'Conf. No', { width: 85 }), col('mainguest', 'M', { width: 35 }),
+            col('nat', 'Nat', { width: 48 }), col('account', 'Guest Name', { width: 160 }), col('roomno', 'Ro. No', { width: 75 }),
+            date('arrivaldate', 'Arr.'), col('noofnight', 'N', { width: 38 }), date('departuredate', 'Dep.'),
+            col('packages', 'Pck', { width: 55 }), col('statustext', 'Status', { width: 90 })
+        ];
+
+        const notify = (title, message) => showToast(title, message, false);
+        const errorText = (xhr, fallback) => xhr.responseJSON?.message || xhr.responseJSON?.msg || fallback;
+        const value = name => $('#' + name).val();
+        const type = () => Number($(root + ' input[name="mch_type"]:checked').val());
+        const formatDate = v => v ? DevExpress.localization.formatDate(new Date(v), 'dd/MM/yyyy') : '';
+
+        function createGrid(selector, columns, options) {
+            return $(selector).dxDataGrid(Object.assign({
+                dataSource: [], columns: columns, height: '100%', showBorders: true, showRowLines: true,
+                allowColumnResizing: true, columnResizingMode: 'widget', paging: { enabled: false },
+                scrolling: { mode: 'virtual', showScrollbar: 'always' }, noDataText: ''
+            }, options)).dxDataGrid('instance');
+        }
+
+        function guestGrid(selector) {
+            return createGrid(selector, guestColumns(), {
+                keyExpr: 'reservationid',
+                selection: { mode: 'multiple', showCheckBoxesMode: 'none' },
+                summary: { totalItems: [{ column: 'account', summaryType: 'count', displayFormat: 'Count: {0}' }] },
+                onRowClick: e => { if (e.rowType === 'data') currentId = e.data.reservationid; },
+                onRowDblClick: e => { if (e.rowType === 'data') showGuest(e.data); }
+            });
+        }
+
+        function showGuest(guest) {
+            currentId = guest ? guest.reservationid : 0;
+            if (infoRequest) infoRequest.abort();
+            $('#mch_gConf').val(guest ? guest.confirmationno : '');
+            $('#mch_gRoom').val(guest ? guest.roomno : '');
+            $('#mch_gName').val(guest ? guest.account : '');
+            $('#mch_gStay').val(guest ? formatDate(guest.arrivaldate) + ' To ' + formatDate(guest.departuredate) : '');
+            $('#mch_gMeal').val('');
+            historyGrid.option('dataSource', []);
+            if (!guest) return;
+            infoRequest = $.get('/Meal/GetMealGuestInfo', { reservationId: guest.reservationid })
+                .done(data => { $('#mch_gMeal').val(data.meal); historyGrid.option('dataSource', data.history); })
+                .fail((xhr, status) => { if (status !== 'abort') notify('Error', errorText(xhr, 'Cannot load guest information.')); });
+        }
+
+        function search() {
+            const sequence = ++searchSequence;
+            if (searchRequest) searchRequest.abort();
+            document.getElementById('mch_zone').tomselect?.close();
+            currentId = 0;
+            sourceGrid.beginCustomLoading('Loading...');
+            searchRequest = $.get('/Meal/SearchMealGuests', {
+                confirmationNo: value('mch_confNo'), roomNo: value('mch_roomNo'), zone: ($('#mch_zone').val() || []).join(','),
+                guestName: value('mch_name'), rsvHolder: value('mch_holder'), cardID: value('mch_cardId'),
+                roomSharer: $('#mch_sharer').is(':checked'), searchType: value('mch_searchType'),
+                arrFrom: $('#mch_useArrFrom').is(':checked') ? value('mch_arrFrom') : '',
+                arrTo: $('#mch_useArrTo').is(':checked') ? value('mch_arrTo') : '',
+                // Không hiển thị lại những đặt phòng đã chọn sang lưới bên phải
+                excludeIds: targets.map(x => x.reservationid).join(',')
+            })
+                .done(rows => {
+                    if (sequence !== searchSequence) return;
+                    sourceGrid.clearSelection();
+                    sourceGrid.option('dataSource', rows);
+                    showGuest(rows[0]);
+                })
+                .fail((xhr, status) => { if (sequence === searchSequence && status !== 'abort') notify('Error', errorText(xhr, 'Cannot search guests.')); })
+                .always(() => { if (sequence === searchSequence && sourceGrid) sourceGrid.endCustomLoading(); });
+        }
+
+        function setTargets(rows) {
+            targets = rows;
+            targetGrid.clearSelection();
+            targetGrid.option('dataSource', targets.slice());
+        }
+
+        function add(rows) {
+            if (!rows.length) return;
+            const existing = new Set(targets.map(x => x.reservationid));
+            setTargets(targets.concat(rows.filter(x => !existing.has(x.reservationid))));
+            search();
+        }
+
+        function remove(all) {
+            const selected = new Set(targetGrid.getSelectedRowKeys());
+            setTargets(all ? [] : targets.filter(x => !selected.has(x.reservationid)));
+        }
+
+        function changeType() {
+            const current = String(type());
+            $(root + ' [data-show]').each(function () { this.hidden = !this.dataset.show.split(',').includes(current); });
+            $('#mch_toMealLabel').text(current === '1' || current === '2' ? 'Meal' : 'To meal');
+        }
+
+        function toggleDate(name, enabled) {
+            $(root + ' [data-name="' + name + '"]').find('input, button').prop('disabled', !enabled);
+        }
+
+        function changeSearchType() {
+            const index = Number(value('mch_searchType'));
+            const useFrom = [0, 2, 6].includes(index), useTo = [0, 2].includes(index);
+            $('#mch_useArrFrom').prop('checked', useFrom); toggleDate('mch_arrFrom', useFrom);
+            $('#mch_useArrTo').prop('checked', useTo); toggleDate('mch_arrTo', useTo);
+        }
+
+        async function process() {
+            if (processing) return;
+            if (!targets.length) return notify('Warning', 'Please select a guest before');
+            const confirm = await Swal.fire({
+                icon: 'question', title: 'Are you sure you want to process meal for guests you choose?',
+                showCancelButton: true, confirmButtonText: 'Yes', cancelButtonText: 'No'
+            });
+            if (!confirm.isConfirmed) return;
+            processing = true;
+            $('#mch_ok').prop('disabled', true);
+            $.ajax({
+                url: '/Meal/ProcessMealChange', type: 'POST', traditional: true,
+                data: {
+                    type: type(), fromDate: value('mch_fromDate'), toDate: value('mch_toDate'),
+                    fromMeal: value('mch_fromMeal'), toMeal: value('mch_toMeal'), description: value('mch_description').trim(),
+                    reservationIds: targets.map(x => x.reservationid),
+                    __RequestVerificationToken: $(root + ' input[name="__RequestVerificationToken"]').val()
+                }
+            })
+                .done(res => {
+                    const skipped = res.skipped || [];
+                    Swal.fire({
+                        icon: skipped.length ? 'warning' : 'success',
+                        title: res.processed ? 'Process Successfully (' + res.processed + ')' : 'No guest was processed',
+                        text: skipped.length ? 'These guests were not processed:\n- ' + skipped.join('\n- ') : '',
+                        didOpen: popup => { const text = popup.querySelector('.swal2-html-container'); if (text) text.style.whiteSpace = 'pre-line'; }
+                    });
+                    if (!res.processed) return;
+                    setTargets([]);
+                    search();
+                })
+                .fail(xhr => Swal.fire({ icon: 'warning', title: 'Warning', text: errorText(xhr, 'Cannot process meal.') }))
+                .always(() => { processing = false; $('#mch_ok').prop('disabled', false); });
+        }
+
+        function selectedGuestIds() {
+            const fromSource = sourceGrid.getSelectedRowKeys();
+            const fromTarget = targetGrid.getSelectedRowKeys();
+            if (fromSource.length) return fromSource;
+            if (fromTarget.length) return fromTarget;
+            return currentId ? [currentId] : [];
+        }
+
+        function mealFlagCol(field, caption) {
+            return col(field, caption, { width: 70, alignment: 'center' });
+        }
+
+        function openDetails() {
+            const ids = selectedGuestIds();
+            if (!ids.length) return notify('Warning', 'Please select a guest before');
+            $.ajax({ url: '/Meal/GetMealDetails', traditional: true, data: { reservationIds: ids } })
+                .done(data => {
+                    if (!detailsModal) detailsModal = bootstrap.Modal.getOrCreateInstance(document.getElementById('mch_detailsModal'));
+                    detailsModal.show();
+                    detailGrid.option('dataSource', data.details || []);
+                    usingGrid.option('dataSource', data.dailyusing || []);
+                })
+                .fail(xhr => notify('Error', errorText(xhr, 'Cannot load meal details.')));
+        }
+
+        function init() {
+            if (sourceGrid) return;
+            window.initDateInputs(document.getElementById('mch_page'));
+            initZoneFilter();
+            sourceGrid = guestGrid('#mch_source');
+            targetGrid = guestGrid('#mch_target');
+            historyGrid = createGrid('#mch_history', [
+                col('frommeal', 'From meal'), date('fromdate', 'From date'), col('tomeal', 'To meal'), date('todate', 'To date'),
+                col('breakfast', 'BF', { width: 45 }), col('lunch', 'LN', { width: 45 }), col('dinner', 'DN', { width: 45 }),
+                col('type', 'Type', { width: 90 }), col('createdby', 'Created by'), date('createddate', 'Created date', { width: 100 })
+            ], { columnAutoWidth: true, height: 175 });
+            detailGrid = createGrid('#mch_detailGrid', [
+                col('guestname', 'Guest Name'), date('date', 'Date'),
+                mealFlagCol('breakfast', 'BF'), mealFlagCol('lunch', 'LN'), mealFlagCol('dinner', 'DN')
+            ], {
+                selection: { mode: 'single' },
+                summary: {
+                    totalItems: [
+                        { column: 'guestname', summaryType: 'count', displayFormat: '{0}' },
+                        { column: 'breakfast', summaryType: 'sum', displayFormat: '{0}' },
+                        { column: 'lunch', summaryType: 'sum', displayFormat: '{0}' },
+                        { column: 'dinner', summaryType: 'sum', displayFormat: '{0}' }
+                    ]
+                }
+            });
+            usingGrid = createGrid('#mch_usingGrid', [
+                col('stt', 'STT', { width: 50 }), date('usingdate', 'Using Date'),
+                mealFlagCol('breakfast', 'BF'), mealFlagCol('lunch', 'LN'), mealFlagCol('dinner', 'DN')
+            ]);
+            $('#mch_detailsModal').on('shown.bs.modal', () => {
+                detailGrid && detailGrid.updateDimensions();
+                usingGrid && usingGrid.updateDimensions();
+            });
+
+            $(root).off('.mmgt')
+                .on('click.mmgt', '#mch_search', search)
+                .on('click.mmgt', '#mch_readerConnect', () => {
+                    reader.start();
+                    if ($('#mch_readerConnect').attr('data-state') === 'Select reader')
+                        notify('Warning', $('#mch_readerConnect').attr('title'));
+                })
+                .on('click.mmgt', '#mch_ok', process)
+                .on('click.mmgt', '#mch_detail', openDetails)
+                .on('click.mmgt', '#mch_add', () => add(sourceGrid.getSelectedRowsData()))
+                .on('click.mmgt', '#mch_addAll', () => add(sourceGrid.getDataSource().items().slice()))
+                .on('click.mmgt', '#mch_remove', () => remove(false))
+                .on('click.mmgt', '#mch_removeAll', () => remove(true))
+                .on('change.mmgt', 'input[name="mch_type"]', changeType)
+                .on('change.mmgt', '#mch_searchType', changeSearchType)
+                .on('change.mmgt', '#mch_useArrFrom', function () { toggleDate('mch_arrFrom', this.checked); })
+                .on('change.mmgt', '#mch_useArrTo', function () { toggleDate('mch_arrTo', this.checked); })
+                // Đầu đọc thẻ gõ mã rồi gửi Enter nên tìm được luôn
+                .on('keydown.mmgt', '.mch-enter', e => { if (e.key === 'Enter') { e.preventDefault(); search(); } });
+
+            changeType();
+            initReader();
+            $('#mch_modal').off('hidden.bs.modal.mchReader').on('hidden.bs.modal.mchReader', () => { if (reader) reader.stop(); });
+        }
+        return { init: init };
+    })();
+    // Chạy sau khi layout nạp xong site.js (initDateInputs)
+    window.openModalMealChange = function () { mch_Module.init(); };
+</script>
+
+            </div>
+        </div>
+    </div>
+</div>
