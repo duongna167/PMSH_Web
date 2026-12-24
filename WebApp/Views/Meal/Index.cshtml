@@ -35,6 +35,7 @@
     #meal_modal .meal-stage {
         display: flex;
         flex-direction: column;
+        justify-content: flex-start;
         gap: 10px;
         min-width: 0;
         min-height: 0;
@@ -42,18 +43,18 @@
     }
     #meal_modal .meal-shift { flex: 0 0 auto; font-size: 12px; color: #444; min-height: 1.2em; }
     #meal_modal .meal-band {
-        flex: 1 1 0;
-        min-height: 0;
+        flex: 0 0 auto;
+        width: 100%;
+        height: auto;
         display: grid;
         grid-template-columns: minmax(0, 1fr) minmax(200px, 0.28fr);
         gap: 12px;
-        align-items: stretch;
-        padding: 10px 12px;
+        align-items: start;
+        padding: 14px 16px;
         border-radius: 4px;
         background: #f7f1c8;
         border: 1px solid #e2d48a;
     }
-    #meal_modal .meal-band.meal-past { background: #ececec; border-color: #d1d5db; }
     #meal_modal .meal-band > div:first-child {
         display: flex;
         flex-direction: column;
@@ -62,16 +63,16 @@
         min-height: 0;
     }
     #meal_modal .meal-photos {
-        flex: 1;
-        min-height: 0;
+        flex: none;
+        height: 270px;
         display: grid;
         grid-template-columns: repeat(4, minmax(0, 1fr));
-        gap: 10px;
+        gap: 12px;
+        width: 100%;
     }
     #meal_modal .meal-photo {
         width: 100%;
-        height: 100%;
-        min-height: 0;
+        height: 270px;
         background: #d9d9d9;
         border: 1px solid #bbb;
         display: flex;
@@ -85,8 +86,10 @@
         display: grid;
         grid-template-columns: auto minmax(0, 1fr);
         gap: 6px 10px;
-        align-content: center;
+        align-content: start;
         align-items: center;
+        align-self: start;
+        padding-top: 22px;
     }
     #meal_modal .meal-meta label { margin: 0; text-align: left; white-space: nowrap; }
     #meal_modal .meal-name { font-weight: 600; flex: 0 0 auto; }
@@ -137,9 +140,7 @@
                     </div>
                     <div class="meal-stage">
                         <div class="meal-shift" id="meal_shift"></div>
-                        <div class="meal-band" id="meal_current" data-slot="0"></div>
-                        <div class="meal-band meal-past" id="meal_past1" data-slot="1"></div>
-                        <div class="meal-band meal-past" id="meal_past2" data-slot="2"></div>
+                        <div class="meal-band" id="meal_current"></div>
                     </div>
                 </div>
             </div>
@@ -149,7 +150,7 @@
 <script src="~/js/meal-dash-reader.js" asp-append-version="true"></script>
 <script>
     var meal_Module = (function () {
-        let reader, processing = false, history = [];
+        let reader, processing = false;
         const token = () => $('#meal_modal input[name="__RequestVerificationToken"]').val();
 
         function isTopModal(id) {
@@ -186,28 +187,23 @@
                 '<div class="meal-note ' + esc(g.noteClass || '') + '">' + esc(g.note || '...') + '</div></div>';
         }
 
-        function paint() {
-            const rows = [history[0] || emptyGuest(), history[1] || emptyGuest(), history[2] || emptyGuest()];
-            renderBand(document.getElementById('meal_current'), rows[0]);
-            renderBand(document.getElementById('meal_past1'), rows[1]);
-            renderBand(document.getElementById('meal_past2'), rows[2]);
+        function paint(guest) {
+            renderBand(document.getElementById('meal_current'), guest || emptyGuest());
         }
 
         function applyResult(data) {
-            $('#meal_shift').text(data.shiftName || '');
+            if (data.shiftName) $('#meal_shift').text(data.shiftName);
             if (!data.guest) {
                 showToast('Warning', data.message || 'Invalid card.', false);
                 return;
             }
             const g = data.guest;
-            history.unshift({
+            paint({
                 name: g.name, roomNo: g.roomNo, cardId: g.cardId, arrival: g.arrival, departure: g.departure,
                 time: data.time, breakfast: g.breakfast, lunch: g.lunch, dinner: g.dinner,
                 usedBreakfast: g.usedBreakfast, usedLunch: g.usedLunch, usedDinner: g.usedDinner,
                 photos: g.photos || [], note: data.message || '', noteClass: data.status === 'valid' ? 'valid' : 'invalid'
             });
-            if (history.length > 3) history.length = 3;
-            paint();
         }
 
         function useCard(card) {
@@ -217,11 +213,7 @@
                 url: '/Meal/UseMeal', type: 'POST',
                 data: { cardId: card, __RequestVerificationToken: token() }
             })
-                .done(data => {
-                    if (!data || data.success === false && !data.guest)
-                        showToast('Warning', data.message || 'Cannot process the meal card.', false);
-                    applyResult(data || {});
-                })
+                .done(data => applyResult(data || {}))
                 .fail(xhr => showToast('Error', xhr.responseJSON?.message || 'Cannot process the meal card.', false))
                 .always(() => { processing = false; });
         }

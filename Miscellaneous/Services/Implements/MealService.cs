@@ -51,7 +51,7 @@ namespace Miscellaneous.Services.Implements
                 };
             }
 
-            if (rsv.Id <= 0)
+            if (rsv.Id <= 0 || AlreadyUsed(rsv.Id, shift.Id, card))
                 return Fail("invalidCard", "Guest already used this meal or the card is invalid.");
 
             var guest = LoadGuest(rsv.Id, card, rsv.RoomType);
@@ -66,22 +66,6 @@ namespace Miscellaneous.Services.Implements
                     Success = true,
                     Status = "invalid",
                     Message = "Invalid",
-                    ShiftName = shift.Label,
-                    Time = now.ToString("HH:mm"),
-                    Guest = guest
-                };
-            }
-
-            if (AlreadyUsed(rsv.Id, shift.Id, card))
-            {
-                MarkUsed(guest, shift.Id);
-                return new MealSwipeResult
-                {
-                    Success = true,
-                    Status = "alreadyUsed",
-                    Message = shift.Id == 1 ? "Guest already used breakfast."
-                        : shift.Id == 2 ? "Guest already used lunch."
-                        : "Guest already used dinner.",
                     ShiftName = shift.Label,
                     Time = now.ToString("HH:mm"),
                     Guest = guest
