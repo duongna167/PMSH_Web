@@ -6,5 +6,6 @@ namespace Administration.Services.Interfaces
     {
         List<PackageDetailDTO> GetPackageDetailsByPackageID(int packageId);
          public int Save(PackageDetailDTO dto);
+        (decimal Price, decimal PriceNet) CalculatePrices(string transCode, decimal amount, bool fromNet);
     }
 }
