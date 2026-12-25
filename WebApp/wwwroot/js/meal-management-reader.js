@@ -3,13 +3,13 @@
 
     window.MealManagementReader = {
         create: function (options) {
-            let socket = null, lease = null, reconnectTimer = null, stopped = true;
+            let socket = null, lease = null, reconnectTimer = null, stopped = true, generation = 0;
 
             function status(state, message) { options.onStatus(state, message || ''); }
             function enabled() { return !stopped && options.isEnabled(); }
 
             function stop() {
-                stopped = true;
+                stopped = true; generation++;
                 clearTimeout(reconnectTimer);
                 reconnectTimer = null;
                 if (lease) lease.dispose();
@@ -28,12 +28,15 @@
                 }, 3000);
             }
 
-            function connect() {
+            async function connect() {
                 if (stopped) return;
+                const attempt = ++generation;
                 const shared = window.oneSSharedReader;
-                const station = shared?.getStation() || window.oneSPmsCardReaderStation?.get() || '';
+                const station = await shared?.resolveStation() || '';
+                if (stopped || attempt !== generation) return;
                 if (!shared || !station) {
-                    status('Select reader', 'Open PMS from CardReaderAgent on the computer connected to the reader, then click Connect reader.');
+                    status('Disconnected', 'Waiting for the reader agent on this workstation.');
+                    retry();
                     return;
                 }
                 status('Connecting...');

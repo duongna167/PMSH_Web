@@ -3,6 +3,7 @@
   "use strict";
 
   var SDK_URL = document.currentScript.dataset.sdkUrl;
+  var SCAN_ENDPOINT = document.currentScript.dataset.websocketUrl || "";
   var sdkPromise = null;
   var activeScan = null;
   var generation = 0;
@@ -24,8 +25,6 @@
     return sdkPromise;
   }
 
-  var SCAN_HOST = "127.0.0.1";
-  var SCAN_PORT = "17778";
 
   var SCAN_PROFILE = {
     recognizeType: "passport",
@@ -142,12 +141,14 @@
       return state.readyPromise;
     }
 
+    var endpoint;
+    try { endpoint = new URL(SCAN_ENDPOINT); } catch (_) { return Promise.reject(new Error("Configure ProfileScanner:WebSocketUrl in the PMS settings.")); }
+    if (!["ws:", "wss:"].includes(endpoint.protocol) || endpoint.username || endpoint.password) return Promise.reject(new Error("The configured scanner endpoint must use WS or WSS without credentials."));
     var scanner = new WebFxScan({ mode: "prod" });
     state.scanner = scanner;
 
     state.readyPromise = scanner.connect({
-      ip: SCAN_HOST,
-      port: SCAN_PORT,
+      webSocketUrl: endpoint.href,
       errorCallback: function (e) { console.warn("[ProfileScanner] connection error", e); },
       closeCallback: function (e) {
         console.warn("[ProfileScanner] connection closed", e);

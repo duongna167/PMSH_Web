@@ -6,8 +6,7 @@ internal static class AgentLog
 {
     private static readonly object SyncRoot = new();
 
-    public static string DataDirectory { get; } = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "oneS", "PMSH", "HuneLockerAgent");
+    public static string DataDirectory { get; } = AppContext.BaseDirectory;
 
     private static readonly string LogDirectory = Path.Combine(DataDirectory, "logs");
 

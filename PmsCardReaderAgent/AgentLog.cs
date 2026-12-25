@@ -5,11 +5,7 @@ namespace PmsCardReaderAgent;
 internal static class AgentLog
 {
     private static readonly object SyncRoot = new();
-    private static readonly string LogDirectory = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "oneS",
-        "PmsCardReaderAgent",
-        "logs");
+    private static readonly string LogDirectory = Path.Combine(AppContext.BaseDirectory, "logs");
 
     public static void Info(string message) => Write("INFO", message);
     public static void Error(string message) => Write("ERROR", message);

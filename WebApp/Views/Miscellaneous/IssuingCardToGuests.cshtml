@@ -250,7 +250,7 @@
         }
 
         function stopAgentReader() {
-            readerState.stopped = true;
+            readerState.stopped = true; readerState.attempt = (readerState.attempt || 0) + 1;
             clearTimeout(readerState.timer);
             const socket = readerState.socket;
             readerState.socket = null;
@@ -260,11 +260,14 @@
         function startAgentReader() {
             stopAgentReader();
             readerState.stopped = false;
-            function connect() {
+            async function connect() {
                 if (readerState.stopped) return;
-                const station = window.oneSPmsCardReaderStation?.get() || '';
+                const attempt = readerState.attempt = (readerState.attempt || 0) + 1;
+                const station = await window.oneSSharedReader?.resolveStation() || '';
+                if (readerState.stopped || attempt !== readerState.attempt) return;
                 if (!station) {
-                    $('#igc_scan').attr('title', 'Open PMS from CardReaderAgent on the computer connected to the reader.');
+                    $('#igc_scan').attr('title', 'Waiting for the reader agent on this workstation.');
+                    readerState.timer = setTimeout(connect, 3000);
                     return;
                 }
                 $('#igc_scan').attr('title', 'Reader station: ' + station);

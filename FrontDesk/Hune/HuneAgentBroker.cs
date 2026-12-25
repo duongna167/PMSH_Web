@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using OneS.Devices;
 using System.Net.WebSockets;
 using System.Security.Cryptography;
 using System.Text;
@@ -6,7 +7,8 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 namespace FrontDesk.Hune;
-public sealed class HuneAgentBroker(IConfiguration configuration,IHuneAgentResultSink operations){
+public sealed class HuneAgentBroker(IConfiguration configuration,IHuneAgentResultSink operations,StationDiscoveryRegistry? discovery=null){
+ readonly StationDiscoveryRegistry registry=discovery??new StationDiscoveryRegistry();
  internal sealed class Connection(WebSocket socket){public WebSocket Socket=socket;public SemaphoreSlim Send=new(1,1);public SemaphoreSlim Commands=new(1,1);public bool Ready;public bool Simulation;public DateTime Seen=DateTime.UtcNow;}
  internal sealed class Pending(string station,int owner){public string Station=station;public int Owner=owner;public string Progress="Waiting";public TaskCompletionSource<JsonElement> Result=new(TaskCreationOptions.RunContinuationsAsynchronously);}
  readonly ConcurrentDictionary<string,Connection> stations=new(StringComparer.OrdinalIgnoreCase);
@@ -22,6 +24,7 @@ public sealed class HuneAgentBroker(IConfiguration configuration,IHuneAgentResul
   if(stations.ContainsKey(station)){context.Response.StatusCode=409;return;}
   using var socket=await context.WebSockets.AcceptWebSocketAsync();var connection=new Connection(socket);
   if(!stations.TryAdd(station,connection)){await socket.CloseAsync(WebSocketCloseStatus.PolicyViolation,"Duplicate station",CancellationToken.None);return;}
+  using var registration=registry.Register(station,context.Connection.RemoteIpAddress,()=>socket.State==WebSocketState.Open);
   try{
    var buffer=new byte[8192];using var message=new MemoryStream();
    while(socket.State==WebSocketState.Open&&!context.RequestAborted.IsCancellationRequested){

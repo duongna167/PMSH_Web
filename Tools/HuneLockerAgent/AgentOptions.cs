@@ -4,7 +4,9 @@ public sealed class AgentOptions
 {
     public bool AutoStart { get; set; } = true;
     public List<AgentServerOptions> Servers { get; set; } = [];
-    public string ServerUrl { get; set; } = "https://localhost:2511";
+    public string ServerId { get; set; } = "";
+    public List<string> PreviousServerUrls { get; set; } = [];
+    public string ServerUrl { get; set; } = string.Empty;
     public string StationId { get; set; } = "default";
     // Nên trùng StationId của agent đầu đọc SR10 trên cùng máy để màn web nhận đúng quầy.
     public bool UseMachineNameAsStationId { get; set; } = true;
@@ -39,6 +41,8 @@ public sealed class HuneOptions
 }
 
 public sealed class AgentServerOptions {
+ public string ServerId {get;set;}="";
+ public List<string> PreviousServerUrls {get;set;}=[];
  public string ServerUrl {get;set;}="";
  public string AgentToken {get;set;}="";
  public static string Identity(string url){var uri=new Uri(url);if(uri.Scheme!="http"&&uri.Scheme!="https"||!string.IsNullOrEmpty(uri.UserInfo)||!string.IsNullOrEmpty(uri.Query)||!string.IsNullOrEmpty(uri.Fragment))throw new ArgumentException("Use an HTTP(S) server URL without credentials, query or fragment.");return uri.GetLeftPart(UriPartial.Authority).ToLowerInvariant();}

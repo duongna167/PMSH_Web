@@ -60,6 +60,12 @@ const flush = async () => { for (let i = 0; i < 10; i++) await Promise.resolve()
     assert.equal(auth.redirects.length, 0, 'Do not leave before OK');
     auth.ok(); await flush(); assert.deepEqual(auth.redirects, ['/User/Index']);
     assert.equal(auth.timers.size, 0);
+    const replaced = browser(); await flush();
+    replaced.reply(401); replaced.tick(); await flush();
+    assert.equal(replaced.notices.length, 1, 'Heartbeat detects a login replaced on another device without user activity');
+    assert.equal(replaced.timers.size, 0, 'Replaced login stops heartbeats');
+    replaced.ok(); await flush();
+    assert.deepEqual(replaced.redirects, ['/User/Index'], 'Replaced login returns to sign-in after acknowledgement');
     const permissions = browser(); await flush(); permissions.reply(403);
     await permissions.window.fetch('/Protected'); await flush();
     assert.equal(permissions.notices.length, 0, '403 is not session expiry');

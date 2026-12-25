@@ -4358,7 +4358,8 @@ namespace NightAudit.Controllers
                 pt.BeginTransaction();
 
                 _EndNightAudit(ref _IsOK);
-
+                if (!_IsOK)
+                    return Json(new { code = 1, msg = "Kết thúc / mở khóa Night Audit: " + _Error });
 
                 pt.CommitTransaction();
                 return Json(new { code = 0, msg = "Check out was successfully" });
@@ -4373,6 +4374,16 @@ namespace NightAudit.Controllers
                 pt.CloseConnection();
             }
         }
+        // Capture the original cause before cleanup can overwrite _Error.
+        private JsonResult NightAuditFailure(string operation)
+        {
+            string error = _Error;
+            _logger.LogError("Night Audit failed at {Operation}: {Reason}", operation, error);
+            _EndNightAudit(ref _IsOK);
+            return Json(new { code = 1, msg = operation + ": " +
+                (string.IsNullOrWhiteSpace(error) ? "Không có thông tin lỗi chi tiết từ máy chủ." : error) });
+        }
+
         #region run night audit
         [HttpPost]
         public ActionResult RunNightAuditProcess()
@@ -4401,8 +4412,7 @@ namespace NightAudit.Controllers
                 _StartNightAudit(ref _IsOK);
                 if (!_IsOK)
                 {
-                    _EndNightAudit(ref _IsOK);
-                    return Json(new { code = 1, msg = "Loi System Checking 1" });
+                    return NightAuditFailure("System Checking - cập nhật trạng thái bắt đầu");
 
                 }
 
@@ -4410,8 +4420,7 @@ namespace NightAudit.Controllers
                 _NightAuditHistory(ref _IsOK, userName, userID, computerName);
                 if (!_IsOK)
                 {
-                    _EndNightAudit(ref _IsOK);
-                    return Json(new { code = 1, msg = "Loi System Checking 2" });
+                    return NightAuditFailure("System Checking - ghi lịch sử người chạy");
                 }
 
                 #endregion
@@ -4479,7 +4488,7 @@ namespace NightAudit.Controllers
                                 }
                             ))
                         .ToList();
-                    return Json(new { code = 1, msg = "loi check in not CI", data = data });
+                    return Json(new { code = 1, msg = "Còn khách đến trong ngày chưa Check In. Vui lòng kiểm tra danh sách khách.", data = data });
                 }
 
                 #endregion
@@ -4548,7 +4557,7 @@ namespace NightAudit.Controllers
                                 }
                             ))
                         .ToList();
-                    return Json(new { code = 1, msg = "Loi check out not C0", data = data });
+                    return Json(new { code = 1, msg = "Còn khách đến hạn chưa Check Out. Vui lòng kiểm tra danh sách khách.", data = data });
                 }
                 #endregion
 
@@ -4595,15 +4604,13 @@ namespace NightAudit.Controllers
                 _DeleteFolioDetail(ref _IsOK);
                 if (!_IsOK)
                 {
-                    _EndNightAudit(ref _IsOK);
-                    return Json(new { code = 1, msg = "Loi preprocess 2" });
+                    return NightAuditFailure("Preprocessing - xóa FolioDetail của lần chạy trước");
                 }
                 //Xóa dữ liệu temp trong đặt phòng
                 _DeleteRsvTemp(ref _IsOK);
                 if (!_IsOK)
                 {
-                    _EndNightAudit(ref _IsOK);
-                    return Json(new { code = 1, msg = "Loi preprocess 3" });
+                    return NightAuditFailure("Preprocessing - xóa booking nháp và dữ liệu liên quan");
                 }
 
                 #endregion
@@ -4643,8 +4650,7 @@ namespace NightAudit.Controllers
                 _CloseShift(ref _IsOK);
                 if (!_IsOK)
                 {
-                    _EndNightAudit(ref _IsOK);
-                    return Json(new { code = 1, msg = "Loi close cashier" });
+                    return NightAuditFailure("Automatic Closure of Open Cashiers - đóng ca thu ngân");
                 }
                 // Kết thúc.
 
@@ -4709,8 +4715,7 @@ namespace NightAudit.Controllers
                 _PostFixedCharge(ref _IsOK, _dtR, int.Parse(userID), userName);
                 if (!_IsOK)
                 {
-                    _EndNightAudit(ref _IsOK);
-                    return Json(new { code = 1, msg = "Loi posint fixed charge" });
+                    return NightAuditFailure("Posting Fixed Charge");
                 }
 
 
@@ -4803,8 +4808,7 @@ namespace NightAudit.Controllers
                 _UpdateRoomStatus_1(ref _IsOK, userName);
                 if (!_IsOK)
                 {
-                    _EndNightAudit(ref _IsOK);
-                    return Json(new { code = 1, msg = "Loi Posting chnage room status 1" });
+                    return NightAuditFailure("Change Room Status - cập nhật phòng OOO/OOS");
                 }
 
 
@@ -4812,16 +4816,14 @@ namespace NightAudit.Controllers
                 _ChangeRoomStatus_1(ref _IsOK);
                 if (!_IsOK)
                 {
-                    _EndNightAudit(ref _IsOK);
-                    return Json(new { code = 1, msg = "Loi Posting chnage room status 2" });
+                    return NightAuditFailure("Change Room Status - cập nhật trạng thái phòng / booking đến");
                 }
 
                 // B9.3. Chuyển trạng thái phiếu đặt phòng về DI đối với phòng sẽ đến ngày hôm sau
                 _ChangeRsvStatus_1(ref _IsOK);
                 if (!_IsOK)
                 {
-                    _EndNightAudit(ref _IsOK);
-                    return Json(new { code = 1, msg = "Loi Posting chnage room status 2" });
+                    return NightAuditFailure("Change Room Status - cập nhật booking sẽ đến");
                 }
                 pt.CloseConnection();
 
@@ -4831,8 +4833,7 @@ namespace NightAudit.Controllers
                 _ChangeRsvStatus_2(ref _IsOK, int.Parse(userID), userName);
                 if (!_IsOK)
                 {
-                    _EndNightAudit(ref _IsOK);
-                    return Json(new { code = 1, msg = "Loi Posting chnage room status 4" });
+                    return NightAuditFailure("Change Room Status - cập nhật booking sẽ đi");
                 }
 
                 pt.CloseConnection();
@@ -4843,8 +4844,7 @@ namespace NightAudit.Controllers
                 _ChangeRsvStatus_3(ref _IsOK);
                 if (!_IsOK)
                 {
-                    _EndNightAudit(ref _IsOK);
-                    return Json(new { code = 1, msg = "Loi Posting chnage room status 5" });
+                    return NightAuditFailure("Change Room Status - cập nhật No Show");
                 }
                 pt.CloseConnection();
                 pt.OpenConnection();
@@ -4853,8 +4853,7 @@ namespace NightAudit.Controllers
                 _ChangeRsvStatus_4(ref _IsOK, userID);
                 if (!_IsOK)
                 {
-                    _EndNightAudit(ref _IsOK);
-                    return Json(new { code = 1, msg = "Loi Posting chnage room status 6" });
+                    return NightAuditFailure("Change Room Status - xử lý xung đột trạng thái");
                 }
 
 
@@ -4904,24 +4903,21 @@ namespace NightAudit.Controllers
                 _FolioBalance(ref _IsOK);
                 if (!_IsOK)
                 {
-                    _EndNightAudit(ref _IsOK);
-                    return Json(new { code = 1, msg = "Loi update infomation system 1" });
+                    return NightAuditFailure("Update Information System - tính lại balance");
                 }
 
                 // B10.3. Chuyển trạng thái những phòng sạch sang trạng thái Clean non-check
                 _ChangeRoomStatus_2(ref _IsOK, userName);
                 if (!_IsOK)
                 {
-                    _EndNightAudit(ref _IsOK);
-                    return Json(new { code = 1, msg = "Loi update infomation system 2" });
+                    return NightAuditFailure("Update Information System - cập nhật Clean non-check");
                 }
 
                 // B10.4. Chuyển trạng thái phòng sang DO đối với những phòng sẽ đi vào ngày hôm sau
                 _ChangeRoomStatus_3(ref _IsOK, userName);
                 if (!_IsOK)
                 {
-                    _EndNightAudit(ref _IsOK);
-                    return Json(new { code = 1, msg = "Loi update infomation system 3" });
+                    return NightAuditFailure("Update Information System - cập nhật phòng sẽ đi");
                 }
 
 
@@ -4929,16 +4925,14 @@ namespace NightAudit.Controllers
                 _UpdateReseration(ref _IsOK);
                 if (!_IsOK)
                 {
-                    _EndNightAudit(ref _IsOK);
-                    return Json(new { code = 1, msg = "Loi update infomation system 4" });
+                    return NightAuditFailure("Update Information System - cập nhật thông tin Reservation");
                 }
 
                 // B10.6. Tính lại Return Guest
                 _ReturnGuest(ref _IsOK);
                 if (!_IsOK)
                 {
-                    _EndNightAudit(ref _IsOK);
-                    return Json(new { code = 1, msg = "Loi update infomation system 5" });
+                    return NightAuditFailure("Update Information System - tính lại Return Guest");
 
                 }
 
@@ -4946,8 +4940,7 @@ namespace NightAudit.Controllers
                 _CutoffAllotment(ref _IsOK, userName);
                 if (!_IsOK)
                 {
-                    _EndNightAudit(ref _IsOK);
-                    return Json(new { code = 1, msg = "Loi update infomation system 6" });
+                    return NightAuditFailure("Update Information System - CutOff Allotment");
                 }
 
                 #endregion
@@ -4992,8 +4985,7 @@ namespace NightAudit.Controllers
                 _ChangeBusinessDate(ref _IsOK);
                 if (!_IsOK)
                 {
-                    _EndNightAudit(ref _IsOK);
-                    return Json(new { code = 1, msg = "loi chnage business date" });
+                    return NightAuditFailure("Change Business Date");
                 }
                 // Kết thúc.
                 #endregion
@@ -5041,8 +5033,7 @@ namespace NightAudit.Controllers
                 _InsertExchangeRate(ref _IsOK, int.Parse(userID));
                 if (!_IsOK)
                 {
-                    _EndNightAudit(ref _IsOK);
-                    return Json(new { code = 1, msg = "Loi final" });
+                    return NightAuditFailure("Rechecking System - tạo tỷ giá cho ngày tiếp theo");
                 }
 
                 // B12.2. Update lại trạng thái chạy Night Audit khi đã chạy xong

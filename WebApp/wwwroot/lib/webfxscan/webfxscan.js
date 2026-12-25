@@ -982,6 +982,7 @@ class WebFxScanServer {
   async connect(props) {
     const self = this;
     const {
+      webSocketUrl,
       ip = "127.0.0.1",
       port = "17778",
       errorCallback,
@@ -1016,7 +1017,7 @@ class WebFxScanServer {
 
       try {
         self.state.socket = new WebSocket(
-          "ws://" + ip + ":" + port + "/webscan2"
+          webSocketUrl || ("ws://" + ip + ":" + port + "/webscan2")
         );
       } catch (e) {
         self.devLog("[ScanLib] connect() new WebSocket error:", e);
@@ -2539,6 +2540,7 @@ class WebFxScan {
 
   connect(props) {
     const {
+      webSocketUrl,
       ip = "",
       port = "",
       errorCallback = () => {},
@@ -2566,6 +2568,7 @@ class WebFxScan {
     }
 
     return this.serverInstance.connect({
+      webSocketUrl,
       ip,
       port,
       errorCallback,

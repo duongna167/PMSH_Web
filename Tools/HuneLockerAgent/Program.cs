@@ -10,6 +10,9 @@ if(args.Contains("--self-test")){await HuneAgentSelfChecks.Run();return 0;}
 const int ProtocolVersion = 1;
 var jsonOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web);
 
+using var instance=AgentInstance.TryAcquire();
+if(instance==null){AgentLog.Info("HuneLockerAgent is already running in this Windows session.");return 0;}
+
 var configPath = Path.Combine(AppContext.BaseDirectory, "appsettings.json");
 if (!File.Exists(configPath))
 {
@@ -18,14 +21,16 @@ if (!File.Exists(configPath))
 }
 var options = JsonSerializer.Deserialize<AgentOptions>(File.ReadAllText(configPath), new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
     ?? new AgentOptions();
-var servers=options.Servers.Count>0?options.Servers:new List<AgentServerOptions>{new(){ServerUrl=options.ServerUrl,AgentToken=options.AgentToken}};
+try { PortableStorage.Validate(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"oneS\PMSH\HuneLockerAgent")); }
+catch (Exception error) { AgentLog.Error(error.Message); return 1; }
+var servers=options.Servers.Count>0?options.Servers:new List<AgentServerOptions>{new(){ServerId=options.ServerId,PreviousServerUrls=options.PreviousServerUrls,ServerUrl=options.ServerUrl,AgentToken=options.AgentToken}};
+Dictionary<AgentServerOptions,string> journalPaths;
 try{
  if(servers.Count>16||servers.Any(s=>s.AgentToken.Trim().Length<16))throw new ArgumentException("Each server requires an agent token of at least 16 characters.");
  if(servers.Select(s=>AgentServerOptions.Identity(s.ServerUrl)).Distinct().Count()!=servers.Count)throw new ArgumentException("Duplicate server URLs are not supported.");
+ journalPaths=JournalStorage.Prepare(options,servers,configPath,AgentLog.DataDirectory);
 }catch(Exception error){AgentLog.Error(error.Message);return 1;}
 WindowsStartup.Configure(options.AutoStart);
-using var instance=AgentInstance.TryAcquire();
-if(instance==null){AgentLog.Info("HuneLockerAgent is already running in this Windows session.");return 0;}
 LegacyConfig.Apply(options.Hune);
 var stationId = Station.Resolve(options);
 
@@ -41,14 +46,7 @@ return 0;
 
 async Task RunServerAsync(AgentServerOptions endpoint){
  var identity=AgentServerOptions.Identity(endpoint.ServerUrl);
- var journalName=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(identity)));
- var journalDirectory=Path.Combine(AgentLog.DataDirectory,"servers",journalName);Directory.CreateDirectory(journalDirectory);
- var journalPath=Path.Combine(journalDirectory,"journal.json");
- var legacy=Path.Combine(AgentLog.DataDirectory,"journal.json");
- var ownerFile=Path.Combine(AgentLog.DataDirectory,"legacy-journal-owner.txt");
- if(File.Exists(legacy)&&!File.Exists(ownerFile))File.WriteAllText(ownerFile,AgentServerOptions.Identity(options.ServerUrl));
- if(File.Exists(legacy)&&File.Exists(ownerFile)&&File.ReadAllText(ownerFile)==identity&&!File.Exists(journalPath))File.Copy(legacy,journalPath);
- var journal=new CommandJournal(journalPath);var executor=new CommandExecutor(device,journal);
+ var journal=new CommandJournal(journalPaths[endpoint]);var executor=new CommandExecutor(device,journal);
  while(!shutdown.IsCancellationRequested){
   try{await RunAsync(shutdown.Token);}
   catch(OperationCanceledException)when(shutdown.IsCancellationRequested){}
@@ -59,6 +57,8 @@ async Task RunServerAsync(AgentServerOptions endpoint){
 async Task RunAsync(CancellationToken cancellationToken)
 {
     using var socket = new ClientWebSocket();
+    socket.Options.KeepAliveInterval = TimeSpan.FromSeconds(10);
+    socket.Options.KeepAliveTimeout = TimeSpan.FromSeconds(20);
     if (options.AllowInvalidServerCertificate)
         socket.Options.RemoteCertificateValidationCallback = (_, _, _, _) => true;
     socket.Options.SetRequestHeader("X-Locker-Agent-Token", endpoint.AgentToken);
@@ -69,7 +69,11 @@ async Task RunAsync(CancellationToken cancellationToken)
         Path = "/locker-device/ws",
         Query = "station=" + Uri.EscapeDataString(stationId)
     }.Uri;
-    await socket.ConnectAsync(uri, cancellationToken);
+    using (var connecting = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
+    {
+        connecting.CancelAfter(TimeSpan.FromSeconds(10));
+        await socket.ConnectAsync(uri, connecting.Token);
+    }
     AgentLog.Info("Đã kết nối máy chủ " + identity);
 
     var sendLock = new SemaphoreSlim(1, 1);

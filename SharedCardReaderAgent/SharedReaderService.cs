@@ -104,6 +104,7 @@ public sealed class SharedReaderService
             {
                 using var current = new ClientWebSocket();
                 current.Options.KeepAliveInterval = TimeSpan.FromSeconds(15);
+                current.Options.KeepAliveTimeout = TimeSpan.FromSeconds(20);
                 if (service.options.AllowInvalidServerCertificate)
                     current.Options.RemoteCertificateValidationCallback = (_, _, _, _) => true;
                 current.Options.SetRequestHeader("X-Card-Reader-Token", target.AgentToken);

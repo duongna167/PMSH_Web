@@ -1,6 +1,10 @@
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Configuration;
 using System.Data;
+using System.Xml.Linq;
+using BaseBusiness.Model;
+using BaseBusiness.bc;
+using BaseBusiness.util;
 
 namespace Billing.Services.Implements;
 
@@ -41,12 +45,20 @@ public sealed class SmcPaymentService
     public CardBalance Lookup(SqlConnection connection, SqlTransaction? transaction, string card)
     {
         card = Card(card);
+        RequireUsable(connection, transaction, card);
         using var command = new SqlCommand(smc + ".dbo.spSmcCardBalance_Web", connection, transaction) { CommandType = CommandType.StoredProcedure };
         command.Parameters.Add("@CardCode", SqlDbType.VarChar, 21).Value = card;
         using var reader = command.ExecuteReader();
         if (!reader.Read()) throw new InvalidOperationException("SMC did not return a card balance.");
         CheckDatabase(reader);
         return new CardBalance(reader.GetInt32(reader.GetOrdinal("AccountId")), card, reader.GetDecimal(reader.GetOrdinal("Balance")));
+    }
+
+    private void RequireUsable(SqlConnection connection, SqlTransaction? transaction, string card)
+    {
+        using var gate = new SqlCommand(smc + ".dbo.spSmcAssertCardUsable", connection, transaction) { CommandType = CommandType.StoredProcedure };
+        gate.Parameters.Add("@CardCode", SqlDbType.VarChar, 21).Value = card;
+        gate.ExecuteNonQuery();
     }
 
     public static void LockRequest(SqlConnection connection, SqlTransaction transaction, Guid request)
@@ -81,4 +93,208 @@ public sealed class SmcPaymentService
 
     public int VerifyPayment(SqlConnection connection, SqlTransaction transaction, string card, decimal amount, int pmsFolio,
         int reservation, string actor, Guid request) => Submit(connection, transaction, card, null, amount, pmsFolio, reservation, actor, request, true);
+
+    public sealed class BenefitGroup
+    {
+        public string GroupCode { get; set; } = "";
+        public decimal DiscountPercent { get; set; }
+        public decimal DiscountAmount { get; set; }
+        public int? RemainingUses { get; set; }
+        public bool Applied { get; set; }
+    }
+    public sealed class BenefitQuote
+    {
+        public string CardType { get; set; } = "";
+        public decimal Balance { get; set; }
+        public decimal GrossAmount { get; set; }
+        public decimal DiscountAmount { get; set; }
+        public decimal NetAmount { get; set; }
+        public List<BenefitGroup> Groups { get; set; } = new();
+    }
+    private string BenefitSourceJoin => @"
+ JOIN dbo.Transactions src ON src.Code=d.TransactionCode
+ LEFT JOIN dbo.Transactions adj ON adj.Code=NULLIF(src.AdjustmentCode,'')
+ LEFT JOIN " + smc + @".dbo.SmcBenefitPmsGroupMap gm ON gm.SourceGroupCode=CASE WHEN d.GroupCode='PKG' THEN adj.GroupCode ELSE d.GroupCode END AND gm.IsActive=1
+ LEFT JOIN " + smc + @".dbo.SmcBenefitPmsTransactionMap tm ON tm.SourceTransactionCode=d.TransactionCode AND tm.IsActive=1
+ -- PMS payments use STAY regardless of the original charge group.
+ -- Keep each source transaction's adjustment code for correct revenue/tax posting.
+ CROSS APPLY(SELECT CAST('STAY' AS varchar(20)) BenefitGroupCode,
+  COALESCE(NULLIF(tm.AdjustmentCode,''),NULLIF(src.AdjustmentCode,''),gm.AdjustmentCode) AdjustmentCode) map ";
+
+    public BenefitQuote EvaluateBenefit(SqlConnection connection, SqlTransaction? transaction, string card, int folioId, int reservationId,
+        bool consume = false, Guid? request = null, decimal? expectedNet = null, string actor = "")
+    {
+        using var total = new SqlCommand(@"
+SELECT CONVERT(decimal(18,2),dbo.getBalanceOfFolio(f.ID,'VND'))
+FROM dbo.Folio f WITH(UPDLOCK,HOLDLOCK) WHERE f.ID=@id AND f.ReservationID=@rsv;", connection, transaction);
+        total.Parameters.AddWithValue("@id", folioId); total.Parameters.AddWithValue("@rsv", reservationId);
+        var value = total.ExecuteScalar();
+        if (value == null) throw new InvalidOperationException("The selected folio does not belong to this reservation.");
+        decimal gross = Convert.ToDecimal(value);
+        // A folio can already contain deposits/other payments. Only the remaining
+        // share of its charges is eligible; never discount an amount already paid.
+        decimal chargeBase;
+        using (var charges = new SqlCommand(@"
+SELECT ISNULL(SUM(CASE WHEN g.Amount>0 THEN g.Amount ELSE 0 END),0) FROM (
+ SELECT GroupCode,SUM(AmountMaster) Amount FROM dbo.FolioDetail WITH(UPDLOCK,HOLDLOCK)
+ WHERE FolioID=@id AND ReservationID=@rsv AND CurrencyMaster='VND' AND Status=0 AND RowState=1
+  AND GroupCode NOT IN('PAY','Other') GROUP BY GroupCode) g;", connection, transaction)) {
+            charges.Parameters.AddWithValue("@id",folioId);charges.Parameters.AddWithValue("@rsv",reservationId);
+            chargeBase=Convert.ToDecimal(charges.ExecuteScalar());
+        }
+        decimal factor=chargeBase>0 ? Math.Min(1,Math.Max(0,gross)/chargeBase) : 0,available=Math.Max(0,gross);
+        var xml = new XElement("groups");
+        using (var grouped = new SqlCommand(@"
+SELECT map.BenefitGroupCode,SUM(d.AmountMaster) Amount
+FROM dbo.FolioDetail d WITH(UPDLOCK,HOLDLOCK) " + BenefitSourceJoin + @"
+WHERE d.FolioID=@id AND d.ReservationID=@rsv AND d.CurrencyMaster='VND' AND d.Status=0 AND d.RowState=1
+ AND d.GroupCode NOT IN('PAY','Other')
+GROUP BY map.BenefitGroupCode HAVING SUM(d.AmountMaster)>0;", connection, transaction)) {
+            grouped.Parameters.AddWithValue("@id", folioId); grouped.Parameters.AddWithValue("@rsv", reservationId);
+            using var reader = grouped.ExecuteReader();
+            while (reader.Read()) {
+                decimal eligible=Math.Min(available,decimal.Round(Convert.ToDecimal(reader[1])*factor,2,MidpointRounding.AwayFromZero));
+                available-=eligible;
+                xml.Add(new XElement("group", new XAttribute("code", Convert.ToString(reader[0])!), new XAttribute("amount",eligible)));
+            }
+        }
+        using var command = new SqlCommand(smc + ".dbo.spSmcBenefitEvaluate_Web", connection, transaction) { CommandType = CommandType.StoredProcedure };
+        command.Parameters.AddWithValue("@CardCode", Card(card)); command.Parameters.AddWithValue("@SourceSystem", "PMS");
+        command.Parameters.AddWithValue("@SourceDatabase", connection.Database); command.Parameters.AddWithValue("@SourceDocumentID", folioId);
+        command.Parameters.AddWithValue("@GrossAmount", gross); command.Parameters.AddWithValue("@Groups", xml.ToString(SaveOptions.DisableFormatting));
+        command.Parameters.AddWithValue("@Consume", consume); command.Parameters.AddWithValue("@RequestID", (object?)request ?? DBNull.Value);
+        command.Parameters.AddWithValue("@ExpectedNet", (object?)expectedNet ?? DBNull.Value); command.Parameters.AddWithValue("@Actor", actor);
+        using var result = command.ExecuteReader();
+        if (!result.Read()) throw new InvalidOperationException("SMC did not return a benefit quote.");
+        var quote = new BenefitQuote { CardType = Convert.ToString(result["CardType"])!, Balance = Convert.ToDecimal(result["Balance"]),
+            GrossAmount = Convert.ToDecimal(result["GrossAmount"]), DiscountAmount = Convert.ToDecimal(result["DiscountAmount"]), NetAmount = Convert.ToDecimal(result["NetAmount"]) };
+        if (result.NextResult()) while (result.Read()) quote.Groups.Add(new BenefitGroup {
+            GroupCode = Convert.ToString(result["GroupCode"])!, DiscountPercent = Convert.ToDecimal(result["DiscountPercent"]),
+            DiscountAmount = Convert.ToDecimal(result["DiscountAmount"]), RemainingUses = result["RemainingUses"] == DBNull.Value ? null : Convert.ToInt32(result["RemainingUses"]), Applied = Convert.ToBoolean(result["Applied"])
+        });
+        return quote;
+    }
+    public void AttachBenefit(SqlConnection connection, SqlTransaction transaction, Guid request, int folio)
+    {
+        using var command = new SqlCommand(smc + ".dbo.spSmcBenefitAttachFolio_Web", connection, transaction) { CommandType = CommandType.StoredProcedure };
+        command.Parameters.AddWithValue("@RequestID", request); command.Parameters.AddWithValue("@SmcFolioID", folio); command.ExecuteNonQuery();
+    }
+    // Post real negative adjustment rows, including proportional original tax/svc
+    // components, so the PMS folio settles to zero with the discounted wallet debit.
+    public void PostBenefitAdjustments(ProcessTransactions pt, BenefitQuote quote, int folio, int reservation,
+        int shift, int user, string actor, Guid request)
+    {
+        foreach (var benefit in quote.Groups.Where(x => x.Applied && x.DiscountAmount > 0)) {
+            using var select = new SqlCommand(@"
+SELECT d.*,map.AdjustmentCode BenefitAdjustmentCode
+FROM dbo.FolioDetail d WITH(UPDLOCK,HOLDLOCK) " + BenefitSourceJoin + @"
+WHERE d.FolioID=@folio AND d.ReservationID=@rsv AND d.Status=0 AND d.RowState=1 AND d.AmountMaster>0
+ AND d.CurrencyMaster='VND' AND d.GroupCode NOT IN('PAY','Other') AND map.BenefitGroupCode=@group ORDER BY d.ID;", pt.Connection, pt.Transaction);
+            select.Parameters.AddWithValue("@folio", folio); select.Parameters.AddWithValue("@rsv", reservation); select.Parameters.AddWithValue("@group", benefit.GroupCode);
+            var table = new DataTable(); using (var reader = select.ExecuteReader()) table.Load(reader);
+            var originals = ReadFolioLines(table);
+            if (originals.Count == 0) throw new InvalidOperationException("No source charges for the selected benefit.");
+            decimal total = originals.Sum(x => x.AmountMaster), allocated = 0;
+            for (int i = 0; i < originals.Count; i++) {
+                var original = originals[i];
+                decimal reduction = i == originals.Count - 1 ? quoteGroupRemaining(benefit.DiscountAmount, allocated) : decimal.Round(benefit.DiscountAmount * original.AmountMaster / total, 0, MidpointRounding.AwayFromZero);
+                allocated += reduction;
+                string adjustment = Convert.ToString(table.Rows[i]["BenefitAdjustmentCode"])!;
+                using var trans = new SqlCommand("SELECT ID FROM dbo.Transactions WHERE Code=@code AND IsActive=1 AND GroupCode NOT IN('PAY','Other')", pt.Connection, pt.Transaction);
+                trans.Parameters.AddWithValue("@code", adjustment);
+                if (trans.ExecuteScalar() == null) throw new InvalidOperationException("The benefit adjustment transaction is not configured or is a payment transaction.");
+                var childrenTable = new DataTable();
+                using (var children = new SqlCommand("SELECT * FROM dbo.FolioDetail WHERE FolioID=@folio AND TransactionNo=@number AND RowState<>1 AND Status=0 ORDER BY ID", pt.Connection, pt.Transaction)) {
+                    children.Parameters.AddWithValue("@folio", folio); children.Parameters.AddWithValue("@number", original.TransactionNo);
+                    using var reader = children.ExecuteReader(); childrenTable.Load(reader);
+                }
+                using (var ambiguous = new SqlCommand("SELECT COUNT(*) FROM dbo.FolioDetail WHERE FolioID=@folio AND TransactionNo=@number AND RowState=1 AND Status=0", pt.Connection, pt.Transaction)) {
+                    ambiguous.Parameters.AddWithValue("@folio", folio); ambiguous.Parameters.AddWithValue("@number", original.TransactionNo);
+                    if (Convert.ToInt32(ambiguous.ExecuteScalar()) != 1) throw new InvalidOperationException("The charge has an ambiguous tax group. Reconcile this folio before applying card benefits.");
+                }
+                var line = CloneBenefitLine(original, reduction, shift, user, actor, request);
+                line.TransactionCode = adjustment; line.Description = "Card benefit " + quote.CardType + " " + benefit.DiscountPercent + "%";
+                line.ID = (int)pt.Insert(line); line.TransactionNo = line.ID.ToString(); pt.Update(line);
+                var childrenList = ReadFolioLines(childrenTable);
+                decimal childAllocated = 0;
+                for (int n = 0; n < childrenList.Count; n++) {
+                    var child = childrenList[n];
+                    decimal part = n == childrenList.Count - 1 ? reduction - childAllocated : decimal.Round(reduction * child.AmountMaster / original.AmountMaster, 2, MidpointRounding.AwayFromZero);
+                    childAllocated += part;
+                    var adjustmentChild = CloneBenefitLine(child, part, shift, user, actor, request);
+                    adjustmentChild.TransactionNo = line.TransactionNo; pt.Insert(adjustmentChild);
+                }
+            }
+        }
+    }
+    private static List<FolioDetailModel> ReadFolioLines(DataTable table)
+    {
+        var lines = new List<FolioDetailModel>();
+        foreach (DataRow row in table.Rows) {
+            var line = new FolioDetailModel();
+            foreach (var property in typeof(FolioDetailModel).GetProperties().Where(x => x.CanWrite)) {
+                if (!table.Columns.Contains(property.Name) || row[property.Name] == DBNull.Value) continue;
+                property.SetValue(line, Convert.ChangeType(row[property.Name], Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType));
+            }
+            lines.Add(line);
+        }
+        return lines;
+    }
+    private static decimal quoteGroupRemaining(decimal total, decimal allocated) => total - allocated;
+    private static FolioDetailModel CloneBenefitLine(FolioDetailModel source, decimal reduction, int shift, int user, string actor, Guid request)
+    {
+        var line = System.Text.Json.JsonSerializer.Deserialize<FolioDetailModel>(System.Text.Json.JsonSerializer.Serialize(source))!;
+        decimal ratio = source.AmountMaster == 0 ? 0 : reduction / source.AmountMaster;
+        line.ID = 0; line.Quantity = 1; line.Price = line.Amount = line.AmountMaster = -reduction;
+        line.AmountGross = line.AmountMasterGross = -reduction;
+        line.AmountBeforeTax = -decimal.Round(source.AmountBeforeTax * ratio, 2, MidpointRounding.AwayFromZero);
+        line.AmountMasterBeforeTax = -decimal.Round(source.AmountMasterBeforeTax * ratio, 2, MidpointRounding.AwayFromZero);
+        line.Reference = "SMCB:" + request.ToString("N") + ":" + source.ID;
+        line.Supplement = "Automatic card benefit"; line.ShiftID = shift; line.UserID = line.UserInsertID = line.UserUpdateID = user;
+        line.UserName = actor; line.CreateDate = line.UpdateDate = DateTime.Now; line.TransactionDate = DateTime.Now;
+        line.IsPostedAR = false; line.ARTransID = 0; line.IsPrintVAT = 0;
+        return line;
+    }
+
+    public void ReverseBenefitPayment(ProcessTransactions pt, FolioDetailModel payment, int user, string actor, decimal requestedAmount)
+    {
+        if (Math.Abs(requestedAmount) != Math.Abs(payment.AmountMaster))
+            throw new InvalidOperationException("Only the full original card payment can be reversed with its benefit uses.");
+        if (payment.UserID != user || payment.CurrencyMaster != "VND" || payment.Status)
+            throw new InvalidOperationException("Only the original cashier can reverse an active VND card payment.");
+        var parts = (payment.Reference ?? "").Split(':');
+        if (parts.Length != 4 || parts[0] != "SMC" || !Guid.TryParseExact(parts[1], "N", out var request))
+            throw new InvalidOperationException("Legacy card payment requires reconciliation.");
+        using (var guard = new SqlCommand("SELECT State FROM " + smc + ".dbo.SmcBenefitApplication WITH(UPDLOCK,HOLDLOCK) WHERE RequestID=@id", pt.Connection, pt.Transaction)) {
+            guard.Parameters.AddWithValue("@id", request);
+            var state = guard.ExecuteScalar();
+            if (state == null || Convert.ToInt32(state) != 1) throw new InvalidOperationException("This payment has already been reversed or lacks benefit proof.");
+        }
+        using (var reverse = new SqlCommand(smc + ".dbo.spSmcBenefitReverse_Web", pt.Connection, pt.Transaction) { CommandType = CommandType.StoredProcedure }) {
+            reverse.Parameters.AddWithValue("@RequestID", request); reverse.Parameters.AddWithValue("@SourceSystem", "PMS");
+            reverse.Parameters.AddWithValue("@SourceDatabase", pt.Connection.Database); reverse.Parameters.AddWithValue("@SourceDocumentID", payment.FolioID);
+            reverse.Parameters.AddWithValue("@Actor", actor); reverse.ExecuteNonQuery();
+        }
+        var adjustments = new DataTable();
+        using (var select = new SqlCommand("SELECT * FROM dbo.FolioDetail WITH(UPDLOCK,HOLDLOCK) WHERE FolioID=@folio AND Reference LIKE @prefix AND Status=0 ORDER BY RowState,ID", pt.Connection, pt.Transaction)) {
+            select.Parameters.AddWithValue("@folio", payment.FolioID); select.Parameters.AddWithValue("@prefix", "SMCB:" + request.ToString("N") + ":%");
+            using var reader = select.ExecuteReader(); adjustments.Load(reader);
+        }
+        var transactionNumbers = new Dictionary<string, string>();
+        foreach (var source in ReadFolioLines(adjustments)) {
+            var line = CloneBenefitLine(source, source.AmountMaster, payment.ShiftID, user, actor, request);
+            line.Reference = "SMCBREV:" + request.ToString("N") + ":" + source.ID;
+            if (source.RowState == 1) {
+                line.ID = (int)pt.Insert(line); line.TransactionNo = line.ID.ToString(); pt.Update(line);
+                transactionNumbers[source.TransactionNo] = line.TransactionNo;
+            } else {
+                if (!transactionNumbers.TryGetValue(source.TransactionNo, out var number)) throw new InvalidOperationException("Missing benefit tax group.");
+                line.TransactionNo = number; pt.Insert(line);
+            }
+        }
+        var refund = CloneBenefitLine(payment, payment.AmountMaster, payment.ShiftID, user, actor, request);
+        refund.Reference = "SMCBREV:" + request.ToString("N") + ":" + payment.ID;
+        refund.Description = "Reverse internal card payment";
+        refund.ID = (int)pt.Insert(refund); refund.TransactionNo = refund.ID.ToString(); pt.Update(refund);
+    }
 }

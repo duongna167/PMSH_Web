@@ -10,15 +10,20 @@ using Microsoft.Win32;
 
 if (args.Contains("--self-test")) { SelfChecks.Run(); return; }
 
-var builder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = args, ContentRootPath = AppContext.BaseDirectory });
-builder.WebHost.UseUrls("http://127.0.0.1:17779");
-builder.Logging.ClearProviders();
-var app = builder.Build();
-var session = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
 var configPath = Path.Combine(AppContext.BaseDirectory, "hune.local.json");
 var options = File.Exists(configPath)
     ? JsonSerializer.Deserialize<Options>(File.ReadAllText(configPath), new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? new()
     : new Options();
+if (!Uri.TryCreate(options.ListenUrl, UriKind.Absolute, out var localEndpoint) || !localEndpoint.IsLoopback
+    || localEndpoint.Scheme is not ("http" or "https") || localEndpoint.AbsolutePath != "/"
+    || localEndpoint.UserInfo.Length > 0 || localEndpoint.Query.Length > 0 || localEndpoint.Fragment.Length > 0)
+    throw new InvalidOperationException("Configure ListenUrl as a loopback HTTP(S) origin in hune.local.json.");
+var localOrigin = localEndpoint.GetLeftPart(UriPartial.Authority);
+var builder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = args, ContentRootPath = AppContext.BaseDirectory });
+builder.WebHost.UseUrls(localOrigin);
+builder.Logging.ClearProviders();
+var app = builder.Build();
+var session = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
 var device = new Device(options);
 if(args.Contains("--test-card-number-allocation")){
  using var connection=CardNumberAllocator.Open(options.HDataConnectionString);using var transaction=connection.BeginTransaction(System.Data.IsolationLevel.Serializable);
@@ -59,13 +64,13 @@ if (args.Contains("--verify-log")) {
 var frameOrigins = string.Join(" ", options.AllowedPmsOrigins.Where(x => Uri.TryCreate(x, UriKind.Absolute, out var u) && (u.Scheme == "http" || u.Scheme == "https") && u.GetLeftPart(UriPartial.Authority) == x));
 app.Use(async (ctx, next) =>
 {
-    if (ctx.Request.Host.Value != "127.0.0.1:17779") { ctx.Response.StatusCode = 403; return; }
+    if (!string.Equals(ctx.Request.Host.Value, localEndpoint.Authority, StringComparison.OrdinalIgnoreCase)) { ctx.Response.StatusCode = 403; return; }
     ctx.Response.Headers.CacheControl = "no-store";
     ctx.Response.Headers["X-Content-Type-Options"] = "nosniff";
     ctx.Response.Headers["Content-Security-Policy"] = "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'self' " + frameOrigins;
     if (ctx.Request.Path.StartsWithSegments("/api") &&
         (ctx.Request.Headers["X-Hune-Session"] != session ||
-         (ctx.Request.Headers.Origin.Count > 0 && ctx.Request.Headers.Origin != "http://127.0.0.1:17779")))
+         (ctx.Request.Headers.Origin.Count > 0 && ctx.Request.Headers.Origin != localOrigin)))
     { ctx.Response.StatusCode = 403; return; }
     await next();
 });
@@ -92,12 +97,13 @@ async Task<IResult> Execute(Func<object> action) {
         ? "Cannot load the 32-bit HUNERF.dll or its dependencies." : e.Message }); }
     finally { device.Finish(); }
 }
-Console.WriteLine("HUNE Card Demo: http://127.0.0.1:17779");
+Console.WriteLine("HUNE Card Demo: " + localOrigin);
 Console.WriteLine("No automatic writes. Open the demo and read the card first.");
 await app.RunAsync();
 
 sealed class Options {
- public string[] AllowedPmsOrigins {get;set;} = ["http://192.168.0.139:8024", "http://192.168.0.139:8022", "http://localhost:5012", "http://127.0.0.1:5012"];
+ public string ListenUrl {get;set;} = "http://127.0.0.1:17779";
+ public string[] AllowedPmsOrigins {get;set;} = [];
  public Dictionary<string,string> RoomAddresses {get;set;} = new(StringComparer.OrdinalIgnoreCase);
  public string[] DemoRooms {get;set;} = [];
  public Dictionary<string,string> RoomPasswords {get;set;} = new(StringComparer.OrdinalIgnoreCase);

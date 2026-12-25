@@ -15,8 +15,12 @@ Deploy that folder to the PMS workstation, configure `appsettings.json`, then ru
 
 On the PMS server set `PmsCardReader:Enabled=true` and `DefaultStation` to the workstation name.
 Other workstations can open Payment with `?cardStation=<workstation-name>`; PMS stores this under its own browser storage key.
-Logs are in `%LOCALAPPDATA%/oneS/PmsCardReaderAgent/logs`.
+Logs are in `<thu-muc-chua-exe>/logs`.
 
 For separate PMS and SMC computers, both may use the name COM3: they are different physical ports.
 On one test PC, only one Agent may open the same physical COM3 at a time. Stop the SMC Agent while testing the PMS Agent.
 No database schema changes are required.
+
+## Portable (25/12/2026)
+
+Giữ nguyên thư mục ở nơi người dùng chọn rồi chạy Install.cmd. Startup trỏ tới Watch-Agent.ps1 tại đó; logs và dữ liệu Hune nằm cạnh exe. Không tạo thư mục cài oneS trong AppData. Khi chuyển nguyên thư mục, chạy lại Install.cmd để cập nhật đường dẫn startup. Uninstall chỉ tắt startup, không xóa thư mục hoặc journal. Dùng đúng binary portable mới; binary cũ vẫn có đường dẫn logs AppData.

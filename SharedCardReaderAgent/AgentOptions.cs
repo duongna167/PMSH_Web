@@ -4,7 +4,7 @@ public sealed class AgentOptions
 {
     public string StationId { get; set; } = "default";
     public bool UseMachineNameAsStationId { get; set; } = true;
-    public bool OpenBrowserOnStart { get; set; } = true;
+    public bool OpenBrowserOnStart { get; set; } = false;
     public string PortName { get; set; } = "COM5";
     public int BaudRate { get; set; } = 9600;
     public int CardReaderType { get; set; } = 4;

@@ -1,4 +1,4 @@
-﻿<style>
+<style>
     /* Container for the entire interface */
     .nightaudit-container {
         display: flex;
@@ -300,6 +300,33 @@
         });
     }
 
+    // Use text nodes so SQL/network errors cannot inject markup into the page.
+    function reportNightAuditFailure(step, response, xhr, statusText) {
+        let data = response || (xhr && xhr.responseJSON);
+        if (!data && xhr && xhr.responseText) {
+            try { data = JSON.parse(xhr.responseText); } catch (_) { /* HTML error pages are not user messages. */ }
+        }
+        let reason = data && (data.msg || data.message || data.detail || data.title);
+        if (typeof reason !== 'string' || !reason.trim()) {
+            if (xhr && xhr.status === 401) reason = 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.';
+            else if (xhr && xhr.status === 403) reason = 'Bạn không có quyền thực hiện thao tác này.';
+            else if (statusText === 'timeout') reason = 'Yêu cầu quá thời gian chờ. Cần kiểm tra trạng thái trên máy chủ trước khi chạy lại.';
+            else if (xhr && xhr.status === 0) reason = 'Mất kết nối tới máy chủ. Cần kiểm tra trạng thái xử lý trước khi chạy lại.';
+            else reason = 'Máy chủ không trả về nguyên nhân chi tiết.';
+        }
+        const http = xhr && xhr.status ? ' (HTTP ' + xhr.status + ')' : '';
+        const title = 'Night Audit dừng tại: ' + step;
+        const message = title + '\n' + reason + http;
+        let panel = $('#nightAuditError');
+        if (!panel.length) {
+            panel = $('<div>', { id: 'nightAuditError', role: 'alert', class: 'alert alert-danger' })
+                .css({ width: '100%', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' })
+                .insertBefore('.nightaudit-table_nightaudit');
+        }
+        panel.text((panel.text() ? panel.text() + '\n\n' : '') + message).show();
+        Swal.fire({ title: title, text: reason + http, icon: 'error', confirmButtonText: 'Đóng' });
+    }
+
     const totalTasks = 12;
 
     // Cuộn tới dòng đang chạy để luôn nhìn thấy biểu tượng tải
@@ -366,6 +393,7 @@
 
     // Xóa kết quả của lần chạy trước trước khi chạy lại
     function resetSteps() {
+        $('#nightAuditError').empty().hide();
         for (let i = 1; i <= totalTasks; i++) {
             $(`#timeBegin${i}, #timeEnd${i}, #process${i}, #status${i}`).text('...');
             $(`#status${i}`).removeClass('status-success status-fail');
@@ -383,9 +411,10 @@
             processData: false,
             contentType: false,
             success: function (data) {
-
+                if (!data || data.code != 0) reportNightAuditFailure("Kết thúc / mở khóa Night Audit", data);
             },
             error: function (xhr, statusText, err) {
+                reportNightAuditFailure("Kết thúc / mở khóa Night Audit", null, xhr, statusText);
             }
         });
     }
@@ -397,9 +426,16 @@
         let missing = [];
         try {
             const res = await $.getJSON('/NightAudit/MissingRoomRate');
-            if (res.success) missing = res.data;
+            if (!res || !res.success) {
+                reportNightAuditFailure('Kiểm tra giá phòng trước Night Audit', res);
+                $('#start').prop('disabled', false);
+                return;
+            }
+            missing = res.data;
         } catch (e) {
-            console.log(e);
+            reportNightAuditFailure('Kiểm tra giá phòng trước Night Audit', null, e);
+            $('#start').prop('disabled', false);
+            return;
         }
         // Tách 2 nhóm: thiếu giá (cần bổ sung giá) và quá ngày đi nhưng vẫn Checked In (cần check out / sửa ngày đi)
         const noRate = missing.filter(x => !x.overdue);
@@ -458,11 +494,12 @@
             success: function (data) {
                 const endTime1 = getCurrentTime();
                 $('#timeEnd1').text(endTime1);
-                if (data.code == 0) {
+                if (data && data.code == 0) {
                     setProcess('process1', '<i class="fa-solid fa-circle-check"></i>');
                     setStatus('status1', 'Success');
                     CheckInNotCI();
                 } else {
+                    reportNightAuditFailure("1 - System Checking", data);
                     setProcess('process1', '<i class="fa-solid fa-circle-xmark"></i>');
                     setStatus('status1', 'Fail');
                     hideProgressOverlay();
@@ -470,6 +507,7 @@
                 }
             },
             error: function (xhr, statusText, err) {
+                reportNightAuditFailure("1 - System Checking", null, xhr, statusText);
                 const endTime1 = getCurrentTime();
                 $('#timeEnd1').text(endTime1);
                 setProcess('process1', '<i class="fa-solid fa-circle-xmark"></i>');
@@ -494,17 +532,21 @@
             success: function (data) {
                 const endTime2 = getCurrentTime();
                 $('#timeEnd2').text(endTime2);
-                if (data.code == 0) {
+                if (data && data.code == 0) {
                     setProcess('process2', '<i class="fa-solid fa-circle-check"></i>');
                     setStatus('status2', 'Success');
                     CheckOutNotCO();
                 } else {
+                    reportNightAuditFailure("2 - Arrivals Not Yet Checked In", data);
+                    setProcess('process2', '<i class="fa-solid fa-circle-xmark"></i>');
+                    setStatus('status2', 'Fail');
                     hideProgressOverlay();
-                    openModalNotCheckIn(data.data);
+                    if (data && Array.isArray(data.data) && data.data.length) openModalNotCheckIn(data.data);
                     EndNightAudit();
                 }
             },
             error: function (xhr, statusText, err) {
+                reportNightAuditFailure("2 - Arrivals Not Yet Checked In", null, xhr, statusText);
                 const endTime2 = getCurrentTime();
                 $('#timeEnd2').text(endTime2);
                 setProcess('process2', '<i class="fa-solid fa-circle-xmark"></i>');
@@ -529,18 +571,22 @@
             success: function (data) {
                 const endTime3 = getCurrentTime();
                 $('#timeEnd3').text(endTime3);
-                if (data.code == 0) {
+                if (data && data.code == 0) {
                     setProcess('process3', '<i class="fa-solid fa-circle-check"></i>');
                     setStatus('status3', 'Success');
                     Preprocess();
                 } else {
+                    reportNightAuditFailure("3 - Departures Not Yet Checked Out", data);
+                    setProcess('process3', '<i class="fa-solid fa-circle-xmark"></i>');
+                    setStatus('status3', 'Fail');
                     hideProgressOverlay();
-                    openModalNotCheckOut(data.data);
+                    if (data && Array.isArray(data.data) && data.data.length) openModalNotCheckOut(data.data);
                     EndNightAudit();
 
                 }
             },
             error: function (xhr, statusText, err) {
+                reportNightAuditFailure("3 - Departures Not Yet Checked Out", null, xhr, statusText);
                 const endTime3 = getCurrentTime();
                 $('#timeEnd3').text(endTime3);
                 setProcess('process3', '<i class="fa-solid fa-circle-xmark"></i>');
@@ -565,11 +611,12 @@
             success: function (data) {
                 const endTime4 = getCurrentTime();
                 $('#timeEnd4').text(endTime4);
-                if (data.code == 0) {
+                if (data && data.code == 0) {
                     setProcess('process4', '<i class="fa-solid fa-circle-check"></i>');
                     setStatus('status4', 'Success');
                     CloseShift();
                 } else {
+                    reportNightAuditFailure("4 - Preprocessing", data);
                     setProcess('process4', '<i class="fa-solid fa-circle-xmark"></i>');
                     setStatus('status4', 'Fail');
                     hideProgressOverlay();
@@ -577,6 +624,7 @@
                 }
             },
             error: function (xhr, statusText, err) {
+                reportNightAuditFailure("4 - Preprocessing", null, xhr, statusText);
                 const endTime4 = getCurrentTime();
                 $('#timeEnd4').text(endTime4);
                 setProcess('process4', '<i class="fa-solid fa-circle-xmark"></i>');
@@ -601,11 +649,12 @@
             success: function (data) {
                 const endTime5 = getCurrentTime();
                 $('#timeEnd5').text(endTime5);
-                if (data.code == 0) {
+                if (data && data.code == 0) {
                     setProcess('process5', '<i class="fa-solid fa-circle-check"></i>');
                     setStatus('status5', 'Success');
                     PostingRoomCharge();
                 } else {
+                    reportNightAuditFailure("5 - Automatic Closure of Open Cashiers", data);
                     setProcess('process5', '<i class="fa-solid fa-circle-xmark"></i>');
                     setStatus('status5', 'Fail');
                     hideProgressOverlay();
@@ -613,6 +662,7 @@
                 }
             },
             error: function (xhr, statusText, err) {
+                reportNightAuditFailure("5 - Automatic Closure of Open Cashiers", null, xhr, statusText);
                 const endTime5 = getCurrentTime();
                 $('#timeEnd5').text(endTime5);
                 setProcess('process5', '<i class="fa-solid fa-circle-xmark"></i>');
@@ -651,7 +701,7 @@
                 $('#timeEnd6').text(endTime);
                 $('#timeEnd7').text(endTime);
                 $('#timeEnd8').text(endTime);
-                if (data.code == 0) {
+                if (data && data.code == 0) {
                     console.log(data);
                     setProcess('process6', '<i class="fa-solid fa-circle-check"></i>');
                     setStatus('status6', 'Success');
@@ -661,8 +711,8 @@
                     setStatus('status8', 'Success');
                     ChangeRoomStatus();
                 } else {
+                    reportNightAuditFailure("6–8 - Posting Room Charge / Fixed Charge / Packages", data);
                     console.log(data);
-                    showToast('Error', data.msg || 'Night Audit posting failed.', false);
                     setProcess('process6', '<i class="fa-solid fa-circle-xmark"></i>');
                     setStatus('status6', 'Fail');
                     setProcess('process7', '<i class="fa-solid fa-circle-xmark"></i>');
@@ -674,6 +724,7 @@
                 }
             },
             error: function (xhr, statusText, err) {
+                reportNightAuditFailure("6–8 - Posting Room Charge / Fixed Charge / Packages", null, xhr, statusText);
                 const endTime = getCurrentTime();
                 console.log(endTime);
                 $('#timeEnd6').text(endTime);
@@ -714,11 +765,12 @@
             success: function (data) {
                 const endTime9 = getCurrentTime();
                 $('#timeEnd9').text(endTime9);
-                if (data.code == 0) {
+                if (data && data.code == 0) {
                     setProcess('process9', '<i class="fa-solid fa-circle-check"></i>');
                     setStatus('status9', 'Success');
                     UpdateInformationSystem();
                 } else {
+                    reportNightAuditFailure("9 - Change Room Status", data);
                     setProcess('process9', '<i class="fa-solid fa-circle-xmark"></i>');
                     setStatus('status9', 'Fail');
                     hideProgressOverlay();
@@ -727,6 +779,7 @@
                 }
             },
             error: function (xhr, statusText, err) {
+                reportNightAuditFailure("9 - Change Room Status", null, xhr, statusText);
                 const endTime9 = getCurrentTime();
                 $('#timeEnd9').text(endTime9);
                 setProcess('process9', '<i class="fa-solid fa-circle-xmark"></i>');
@@ -760,11 +813,12 @@
             success: function (data) {
                 const endTime10 = getCurrentTime();
                 $('#timeEnd10').text(endTime10);
-                if (data.code == 0) {
+                if (data && data.code == 0) {
                     setProcess('process10', '<i class="fa-solid fa-circle-check"></i>');
                     setStatus('status10', 'Success');
                     ChangeBusinessDate();
                 } else {
+                    reportNightAuditFailure("10 - Update Information System", data);
                     setProcess('process10', '<i class="fa-solid fa-circle-xmark"></i>');
                     setStatus('status10', 'Fail');
                     hideProgressOverlay();
@@ -773,6 +827,7 @@
                 }
             },
             error: function (xhr, statusText, err) {
+                reportNightAuditFailure("10 - Update Information System", null, xhr, statusText);
                 const endTime10 = getCurrentTime();
                 $('#timeEnd10').text(endTime10);
                 setProcess('process10', '<i class="fa-solid fa-circle-xmark"></i>');
@@ -806,11 +861,12 @@
             success: function (data) {
                 const endTime11 = getCurrentTime();
                 $('#timeEnd11').text(endTime11);
-                if (data.code == 0) {
+                if (data && data.code == 0) {
                     setProcess('process11', '<i class="fa-solid fa-circle-check"></i>');
                     setStatus('status11', 'Success');
                     RecheckingSystem();
                 } else {
+                    reportNightAuditFailure("11 - Change Business Date", data);
                     setProcess('process11', '<i class="fa-solid fa-circle-xmark"></i>');
                     setStatus('status11', 'Fail');
                     hideProgressOverlay();
@@ -819,6 +875,7 @@
                 }
             },
             error: function (xhr, statusText, err) {
+                reportNightAuditFailure("11 - Change Business Date", null, xhr, statusText);
                 const endTime11 = getCurrentTime();
                 $('#timeEnd11').text(endTime11);
                 setProcess('process11', '<i class="fa-solid fa-circle-xmark"></i>');
@@ -852,11 +909,12 @@
             success: function (data) {
                 const endTime12 = getCurrentTime();
                 $('#timeEnd12').text(endTime12);
-                if (data.code == 0) {
+                if (data && data.code == 0) {
                     setProcess('process12', '<i class="fa-solid fa-circle-check"></i>');
                     setStatus('status12', 'Success');
                     Swal.fire({ title: 'Night Audit Complete!', icon: 'success', confirmButtonText: 'OK' });
                 } else {
+                    reportNightAuditFailure("12 - Rechecking System & Completed", data);
                     setProcess('process12', '<i class="fa-solid fa-circle-xmark"></i>');
                     setStatus('status12', 'Fail');
                     EndNightAudit();
@@ -864,6 +922,7 @@
                 hideProgressOverlay();
             },
             error: function (xhr, statusText, err) {
+                reportNightAuditFailure("12 - Rechecking System & Completed", null, xhr, statusText);
                 const endTime12 = getCurrentTime();
                 $('#timeEnd12').text(endTime12);
                 setProcess('process12', '<i class="fa-solid fa-circle-xmark"></i>');

@@ -102,8 +102,7 @@ namespace User.Controllers
 
                 var device = SingleDeviceLoginRegistry.GetDevice(HttpContext);
                 var machine = await SingleDeviceLoginRegistry.MachineNameAsync(HttpContext);
-                if (!_loginRegistry.TryAcquire(user.ID, device, machine, out var leaseToken, out var occupiedMachine))
-                    return Json(new { code = 9, msg = $"This account is already logged in on {occupiedMachine}. Please log out on that device before signing in here.", machine = occupiedMachine });
+                _loginRegistry.TryAcquire(user.ID, device, machine, out var leaseToken, out _);
                 acquired = true;
                 var previousUser = HttpContext.Session.GetInt32(SingleDeviceLoginRegistry.LeaseUserKey);
                 if (previousUser.HasValue && previousUser.Value != user.ID)

@@ -869,7 +869,8 @@ namespace Billing.Controllers
                             decimal paidAmount = -Convert.ToDecimal(reader["Amount"]);
                             string paidReference = Convert.ToString(reader["Reference"])!;
                             reader.Close();
-                            int verifiedFolio = smcService!.VerifyPayment(pt.Connection, pt.Transaction, smcCard, paidAmount,
+                            smcService!.EvaluateBenefit(pt.Connection, pt.Transaction, smcCard, folioID, reservationID, true, smcRequest, paidAmount, HttpContext.Session.GetString("LoginName") ?? "PMS");
+                            int verifiedFolio = paidAmount == 0 ? 0 : smcService!.VerifyPayment(pt.Connection, pt.Transaction, smcCard, paidAmount,
                                 folioID, reservationID, HttpContext.Session.GetString("LoginName") ?? "PMS", smcRequest);
                             if (paidReference != $"SMC:{smcRequest:N}:{smcCard}:{verifiedFolio}")
                                 throw new InvalidOperationException("The PMS receipt does not match its SMC payment. Reconciliation is required.");
@@ -937,9 +938,14 @@ namespace Billing.Controllers
                     shift.Parameters.AddWithValue("@id", shiftID);
                     shift.Parameters.AddWithValue("@user", HttpContext.Session.GetInt32("UserID")!.Value);
                     if (Convert.ToInt32(shift.ExecuteScalar()) != 1) throw new InvalidOperationException("The cashier shift is invalid or has been closed.");
-                    var card = smcService!.Lookup(pt.Connection, pt.Transaction, smcCard);
-                    smcFolioId = smcService.Debit(pt.Connection, pt.Transaction, card, amount, folioID, reservationID,
-                        HttpContext.Session.GetString("LoginName") ?? "PMS", smcRequest);
+                    var actor = HttpContext.Session.GetString("LoginName") ?? "PMS";
+                    decimal expectedNet = decimal.Parse(Request.Form["benefitNet"].ToString(), CultureInfo.InvariantCulture);
+                    var benefit = smcService!.EvaluateBenefit(pt.Connection, pt.Transaction, smcCard, folioID, reservationID, true, smcRequest, expectedNet, actor);
+                    smcService.PostBenefitAdjustments(pt, benefit, folioID, reservationID, shiftID, HttpContext.Session.GetInt32("UserID")!.Value, actor, smcRequest);
+                    amount = benefit.NetAmount;
+                    var card = smcService.Lookup(pt.Connection, pt.Transaction, smcCard);
+                    smcFolioId = amount == 0 ? 0 : smcService.Debit(pt.Connection, pt.Transaction, card, amount, folioID, reservationID, actor, smcRequest);
+                    smcService.AttachBenefit(pt.Connection, pt.Transaction, smcRequest, smcFolioId);
                 }
 
                 TransactionsModel trans = (TransactionsModel)TransactionsBO.Instance.FindByPrimaryKey(transID);
@@ -2148,7 +2154,21 @@ namespace Billing.Controllers
 
                 FolioDetailModel folioAdjust = (FolioDetailModel)FolioDetailBO.Instance.FindByPrimaryKey(folioDetailAdjustID);
                 if (folioAdjust != null && string.Equals(folioAdjust.TransactionCode, _configuration["SmcPayment:PaymentCode"] ?? "9402", StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidOperationException("Card payment adjustments must be reconciled through SMC.");
+                {
+                    int user = HttpContext.Session.GetInt32("UserID") ?? 0;
+                    if (user <= 0) throw new InvalidOperationException("Please sign in again.");
+                    string requestedRefundText = Request.Form["adjustNet"].ToString();
+                    if (!decimal.TryParse(requestedRefundText, NumberStyles.Any, CultureInfo.InvariantCulture, out decimal requestedRefund)
+                        || Math.Abs(requestedRefund) != Math.Abs(folioAdjust.AmountMaster))
+                        throw new InvalidOperationException("For a card payment, enter the full payment amount to reverse money and benefits together. Partial card refunds require reconciliation.");
+                    new SmcPaymentService(_configuration).ReverseBenefitPayment(pt, folioAdjust, user, HttpContext.Session.GetString("LoginName") ?? "PMS", requestedRefund);
+                    string refundBalanceError = "";
+                    if (!CasheringUtils.UpdateBalance(folioAdjust.ReservationID, folioAdjust.FolioID, pt, ref refundBalanceError)) throw new Exception(refundBalanceError);
+                    pt.CommitTransaction();
+                    return Json(new { code = 0, msg = "Card payment reversed. Money and benefit uses restored." });
+                }
+                if (folioAdjust != null && ((folioAdjust.Reference ?? "").StartsWith("SMCB:", StringComparison.Ordinal) || (folioAdjust.Reference ?? "").StartsWith("SMCBREV:", StringComparison.Ordinal)))
+                    throw new InvalidOperationException("Automatic card benefits must be reversed together with the original card payment.");
                 if (folioAdjust == null || folioAdjust.ID == 0)
                 {
                     pt.RollBack();

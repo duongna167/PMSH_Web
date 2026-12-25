@@ -22,6 +22,42 @@
         window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
     }
 
+    // Storage and URL values are only bootstrap hints. A live server response
+    // must identify this workstation before a reader connection is opened.
+    var discoveryRequest = null, nextDiscovery = 0, discoveryStarted = false;
+    function rememberStation(value) {
+        var previous = station;
+        station = normalize(value);
+        keys.forEach(function (key) {
+            try { if (station) localStorage.setItem(key, station); else localStorage.removeItem(key); } catch (_) { }
+            try { if (station) sessionStorage.setItem(key, station); else sessionStorage.removeItem(key); } catch (_) { }
+        });
+        if (previous && station !== previous && typeof leases !== 'undefined') {
+            leases.slice().forEach(function (lease) { lease.socket.close(); });
+        }
+    }
+    function resolveStation() {
+        if (discoveryRequest) return discoveryRequest;
+        if (Date.now() < nextDiscovery) return Promise.resolve(station);
+        var controller = new AbortController();
+        var timeout = setTimeout(function () { controller.abort(); }, 3000);
+        // Do not carry a station from another workstation/profile into a retry.
+        if (!discoveryStarted) { discoveryStarted = true; rememberStation(''); }
+        discoveryRequest = (async function () {
+            try {
+                var response = await fetch('/card-reader/resolve-station', {
+                    credentials: 'omit', cache: 'no-store', signal: controller.signal
+                });
+                if (!response.ok) { rememberStation(''); return ''; }
+                var result = await response.json();
+                rememberStation(result.ambiguous ? '' : result.stationId);
+            } catch (_) { rememberStation(''); }
+            finally { clearTimeout(timeout); nextDiscovery = Date.now() + (station ? 5000 : 1500); }
+            return station;
+        })().finally(function () { discoveryRequest = null; });
+        return discoveryRequest;
+    }
+
     var leases = [], heartbeat = null, seen = new Set();
     function canRead() { return !document.hidden && document.hasFocus(); }
     function send(lease, type) {
@@ -30,6 +66,7 @@
         }
     }
     function update() {
+        if (typeof fetch === "function" && typeof AbortController === "function") resolveStation();
         var winner = null;
         if (canRead()) leases.forEach(function (lease) {
             try { if (lease.socket.readyState === 1 && lease.enabled()) winner = lease; } catch (_) { }
@@ -72,7 +109,9 @@
     window.addEventListener('blur', update);
     document.addEventListener('visibilitychange', update);
     window.addEventListener('pagehide', function () { leases.slice().forEach(function (item) { send(item, 'reader-release'); }); });
-    window.oneSSharedReader = { lease: lease, accept: accept, canRead: canRead, getStation: function () { return station; } };
+    window.oneSSharedReader = { lease: lease, accept: accept, canRead: canRead, getStation: function () { return station; }, resolveStation: resolveStation };
+
+    if (typeof fetch === "function" && typeof AbortController === "function") resolveStation();
 
     // Keep existing MVC pages intact inside a same-origin shell. Direct bookmarks
     // are also wrapped, preserving their destination without exposing it in the address bar.

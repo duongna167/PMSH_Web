@@ -6,6 +6,8 @@ const view = fs.readFileSync('WebApp/Views/Miscellaneous/MealManagement.cshtml',
 new vm.Script(view.match(/<script>\s*([\s\S]*?)<\/script>/)[1]);
 
 // Exercise the actual reader client without a physical reader or database.
+(async () => {
+const flush = async () => { for (let i = 0; i < 4; i++) await Promise.resolve(); };
 const sockets = [], timers = new Map(), cards = [], statuses = [], seen = new Set();
 let nextTimer = 0, enabled = true, focused = true, disposed = 0, station = 'front-desk';
 class Socket {
@@ -14,7 +16,7 @@ class Socket {
     message(data) { this.onmessage({ data: JSON.stringify(data) }); }
 }
 const shared = {
-    getStation: () => station,
+    resolveStation: async () => station,
     lease(socket, canRead) {
         socket.canRead = canRead;
         return { dispose: () => disposed++ };
@@ -38,6 +40,7 @@ const reader = window.MealManagementReader.create({
     onCard: card => cards.push(card)
 });
 reader.start();
+await flush();
 assert.equal(sockets[0].url, 'wss://pms.example/Billing/PaymentCardReader?station=front-desk');
 assert.equal(sockets[0].canRead(), true);
 sockets[0].message({ type: 'status', connected: false });
@@ -60,6 +63,7 @@ assert.equal(cards.length, 1);
 sockets[0].close();
 assert.equal(timers.size, 1);
 const retry = [...timers.values()][0]; timers.clear(); retry();
+await flush();
 assert.equal(sockets.length, 2);
 sockets[0].message({ type: 'card', cardNumber: '123', scanId: 'stale' });
 assert.equal(cards.length, 1, 'ignore events from old connections');
@@ -69,8 +73,18 @@ assert.ok(disposed >= 2);
 assert.equal(sockets[1].canRead(), false);
 station = '';
 reader.start();
-assert.equal(statuses.at(-1), 'Select reader');
+await flush();
+assert.equal(statuses.at(-1), 'Disconnected');
 assert.equal(sockets.length, 2, 'never guess a station or read cards from another desk');
+assert.equal(timers.size, 1, 'retry station discovery while the reader agent is unavailable');
+station = 'front-desk';
+const discover = [...timers.values()][0]; timers.clear(); discover();
+await flush();
+assert.equal(sockets.length, 3, 'connect after the local reader agent becomes available');
+reader.stop();
+reader.start(); reader.stop();
+await flush();
+assert.equal(sockets.length, 3, 'stopping during station discovery prevents a stale connection');
 
 // Zone dropdown must use viewport coordinates after scrolling and resizing.
 const events = {}, handlers = {};
@@ -132,3 +146,4 @@ assert.ok(view.includes("$('#mmgt_cardId').val(card);"));
 assert.ok(view.includes("if (e.key === 'Enter') { e.preventDefault(); search(); }"));
 assert.ok(!/id="mmgt_cardId"[^>]*(?:readonly|disabled)/.test(view));
 console.log('PASS: meal reader routing/status/reconnect/focus/deduplication, manual card search, zone position after scroll, latest search wins.');
+})().catch(error => { console.error(error); process.exitCode = 1; });

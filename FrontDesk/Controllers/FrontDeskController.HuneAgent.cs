@@ -30,7 +30,8 @@ public partial class FrontDeskController{
    int owner=HttpContext.Session.GetInt32("UserID")!.Value;
    var command=AgentOperations.Start(request.Station,job,request.Serial,request.OldCardNo,owner);
    return Json(await AgentBroker.ExecuteAsync(request.Station,job.OperationId,owner,command));
-  }catch{return BadRequest(new{message="The key operation could not be confirmed. Inspect the card and check operation status; do not write again automatically."});}
+  }catch(Microsoft.Data.SqlClient.SqlException error) when(error.Number==51000){return BadRequest(new{message=error.Message});}
+  catch{return BadRequest(new{message="The key operation could not be confirmed. Inspect the card and check operation status; do not write again automatically."});}
  }
  [HttpPost,ValidateAntiForgeryToken,RequireFunction("fo_HuneKeyRoom_web")]
  public async Task<IActionResult> CancelHuneAgentOperation([FromBody] HuneAgentCancel request){await AgentBroker.CancelAsync(request.OperationId,HttpContext.Session.GetInt32("UserID")!.Value);return Json(new{ok=true});}

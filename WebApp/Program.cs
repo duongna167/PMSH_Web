@@ -55,8 +55,10 @@ using static BaseBusiness.Global;
 
 
 var builder = WebApplication.CreateBuilder(args);
+WebApp.Infrastructure.ConfiguredHosting.AddConfiguredHosting(builder);
 builder.Configuration.AddJsonFile("hune.agent.server.json",optional:true,reloadOnChange:true);
 builder.Services.AddDataProtection();
+builder.Services.AddSingleton<OneS.Devices.StationDiscoveryRegistry>();
 builder.Services.AddSingleton<FrontDesk.Hune.HuneAgentOperations>();
 builder.Services.AddSingleton<FrontDesk.Hune.IHuneAgentResultSink>(services=>services.GetRequiredService<FrontDesk.Hune.HuneAgentOperations>());
 builder.Services.AddSingleton<FrontDesk.Hune.HuneAgentBroker>();
@@ -287,6 +289,7 @@ builder.Services.AddSingleton<PmsCardReaderBroker>();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<User.Services.SingleDeviceLoginRegistry>();
 var app = builder.Build();
+WebApp.Infrastructure.ConfiguredHosting.UseConfiguredHosting(app);
 app.UseRequestLocalization();  // Ph?i ??t tr??c UseEndpoints
 app.UseDevExpressControls();
 System.Net.ServicePointManager.SecurityProtocol |= System.Net.SecurityProtocolType.Tls12;
@@ -295,7 +298,6 @@ System.Net.ServicePointManager.SecurityProtocol |= System.Net.SecurityProtocolTy
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Home/Error");
-    app.UseHsts();
 }
 
 var env = builder.Environment;
@@ -312,12 +314,23 @@ if (app.Environment.IsDevelopment() && Directory.Exists(nodeModulesPath))
 
 
 app.MapHub<TagScanHub>("/tagScanHub");
-app.UseHttpsRedirection();
 app.UseResponseCompression(); // ??t sau UseStaticFiles v� tr??c UseRouting
 app.UseRouting();
 app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(30) });
 // Đặt trước UseSession để việc hỏi trạng thái định kỳ không kéo dài phiên đăng nhập
 app.Use(WebApp.Infrastructure.NightAuditLock.StatusEndpoint);
+// Discovery is independent of user sessions and Night Audit; it cannot issue commands.
+app.Use(async (context, next) =>
+{
+    if (HttpMethods.IsGet(context.Request.Method) && context.Request.Path.Equals("/card-reader/resolve-station", StringComparison.OrdinalIgnoreCase))
+    {
+        context.Response.Headers.CacheControl = "no-store";
+        var result = context.RequestServices.GetRequiredService<OneS.Devices.StationDiscoveryRegistry>().Resolve(context.Connection.RemoteIpAddress);
+        await context.Response.WriteAsJsonAsync(new { stationId = result.StationId, ambiguous = result.Ambiguous });
+        return;
+    }
+    await next();
+});
 app.Map("/locker-device/ws", async context => await context.RequestServices.GetRequiredService<FrontDesk.Hune.HuneAgentBroker>().HandleAsync(context));
 app.UseSession();
 app.UseAuthentication();

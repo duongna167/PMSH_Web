@@ -2,7 +2,7 @@ namespace PmsCardReaderAgent;
 
 public sealed class AgentOptions
 {
-    public string ServerUrl { get; set; } = "http://localhost:5012";
+    public string ServerUrl { get; set; } = string.Empty;
     public string StationId { get; set; } = "default";
     public bool UseMachineNameAsStationId { get; set; } = true;
     public bool OpenBrowserOnStart { get; set; } = false;

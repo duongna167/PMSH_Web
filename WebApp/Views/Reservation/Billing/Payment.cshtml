@@ -44,6 +44,8 @@
                 </div>
                 <div id="smcPaymentMessage" class="small" role="status" aria-live="polite"></div>
                 <div class="payment-balances">
+                <div class="payment-field"><label>Loại thẻ</label><strong id="smcPaymentCardType">—</strong></div>
+                <div class="payment-field"><label>Ưu đãi</label><span id="smcPaymentBenefit">—</span></div>
                 <div class="payment-field">
                     <label for="smcPaymentBalance">Card Balance</label>
                     <div class="payment-money">
@@ -72,7 +74,7 @@
 </div>
 
 <script>
-    var smcPaymentState = { requestId: null, card: '', balance: null, sequence: 0, timer: null };
+    var smcPaymentState = { requestId: null, card: '', balance: null, net: null, gross: null, sequence: 0, timer: null };
     var smcReaderState = { socket: null, timer: null, stableTimer: null, stopped: true, connected: false, hadConnection: false, lastDrop: 0 };
     var paymentBillingSubmitInFlight = false;
     var paymentBillingSettlement = null;
@@ -102,6 +104,7 @@
     }
     function stopSmcReader() {
         smcReaderState.stopped = true;
+        smcReaderState.attempt = (smcReaderState.attempt || 0) + 1;
         clearTimeout(smcReaderState.timer); clearTimeout(smcReaderState.stableTimer);
         smcReaderState.stableTimer = null;
         const socket = smcReaderState.socket; smcReaderState.socket = null;
@@ -111,12 +114,15 @@
     }
     function startSmcReader() {
         stopSmcReader(); smcReaderState.stopped = false;
-        function connect() {
+        async function connect() {
             if (smcReaderState.stopped) return;
-            const station = window.oneSPmsCardReaderStation?.get() || '';
+            const attempt = smcReaderState.attempt = (smcReaderState.attempt || 0) + 1;
+            const station = await window.oneSSharedReader?.resolveStation() || '';
+            if (smcReaderState.stopped || attempt !== smcReaderState.attempt) return;
             if (!station) {
                 showSmcReaderStatus('disconnected', 'Select reader');
-                $('#smcReaderStatus').attr('title', 'Open PMS from CardReaderAgent on the computer connected to the reader.');
+                $('#smcReaderStatus').attr('title', 'Waiting for the reader agent on this workstation.');
+                smcReaderState.timer = setTimeout(connect, 3000);
                 return;
             }
             $('#smcReaderStatus').attr('title', 'Reader station: ' + station);
@@ -177,22 +183,31 @@
     async function lookupSmcPaymentCard() {
         const sequence = ++smcPaymentState.sequence;
         const card = $('#smcPaymentCard').val().trim();
-        smcPaymentState.card = ''; smcPaymentState.balance = null; renderSmcPayment();
+        smcPaymentState.card = ''; smcPaymentState.balance = null; smcPaymentState.net = null;
+        $('#smcPaymentCardType, #smcPaymentBenefit').text('—');
+        if (smcPaymentState.gross !== null) $('#amountPaymentBilling').val(formatVND(smcPaymentState.gross)); renderSmcPayment();
         $('#smcPaymentMessage').text('');
         if (!card) return;
         $('#smcPaymentMessage').text('Reading card details...');
         try {
-            const result = await $.getJSON('/Billing/SmcCardBalance', { cardNo: card });
+            const result = await $.getJSON('/Billing/SmcCardBalance', { cardNo: card, folioId: paymentBillingSettlement ? paymentBillingSettlement.folio.id : folioNoID, reservationId: paymentBillingSettlement ? paymentBillingSettlement.folio.reservationId : idReservation });
             if (sequence !== smcPaymentState.sequence || card !== $('#smcPaymentCard').val().trim()) return;
             if (result.code !== 0) throw new Error(result.msg || 'Unable to read card details.');
-            smcPaymentState.card = result.cardNo; smcPaymentState.balance = Number(result.balance); renderSmcPayment();
+            smcPaymentState.card = result.cardNo; smcPaymentState.balance = Number(result.balance);
+            smcPaymentState.net = Number(result.netAmount); smcPaymentState.gross = Number(result.grossAmount);
+            $('#amountPaymentBilling').val(formatVND(smcPaymentState.net));
+            $('#smcPaymentCardType').text(result.cardType || 'Thẻ thường');
+            $('#smcPaymentBenefit').text((result.benefits || []).map(function (b) { return (b.applied ? b.discountPercent + '% · ' + (b.remainingUses == null ? 'Không giới hạn' : 'Còn ' + b.remainingUses + ' lượt') : (b.remainingUses === 0 ? 'Đã hết lượt' : 'Không đủ điều kiện ưu đãi')); }).join('; ') || 'Không có ưu đãi');
+            renderSmcPayment();
         } catch (error) {
             if (sequence === smcPaymentState.sequence) $('#smcPaymentMessage').toggleClass('text-danger', true).text(error.message || 'Unable to load card details. Please try again.');
         }
     }
     $(document).off('input.smcPayment', '#smcPaymentCard').on('input.smcPayment', '#smcPaymentCard', function () {
         clearTimeout(smcPaymentState.timer); ++smcPaymentState.sequence;
-        smcPaymentState.card = ''; smcPaymentState.balance = null; renderSmcPayment();
+        smcPaymentState.card = ''; smcPaymentState.balance = null; smcPaymentState.net = null;
+        $('#smcPaymentCardType, #smcPaymentBenefit').text('—');
+        if (smcPaymentState.gross !== null) $('#amountPaymentBilling').val(formatVND(smcPaymentState.gross)); renderSmcPayment();
         $('#smcPaymentMessage').text('');
         smcPaymentState.timer = setTimeout(lookupSmcPaymentCard, 400);
     });
@@ -211,7 +226,7 @@
     function setPaymentBillingSettlementMode(folio) {
         const label = folio ? (folio.folioNo < 0 ? 'M' + (-folio.folioNo) : folio.folioNo) : '';
         $('#transactionModalLabel').text(folio ? 'Payment [Folio ' + label + ' - ' + folio.accountName + ']' : 'Payment');
-        $('#amountPaymentBilling').prop('readonly', !!folio).toggleClass('bg-light', !!folio);
+        $('#amountPaymentBilling').prop('readonly', true).toggleClass('bg-light', !!folio);
     }
     function openModalPaymentSettlement(folio) {
         return new Promise(function (resolve) {
@@ -233,14 +248,16 @@
     function clearPaymentBilling() {
         stopSmcReader(); clearTimeout(smcPaymentState.timer); ++smcPaymentState.sequence;
         smcReaderState.hadConnection = false; smcReaderState.lastDrop = 0;
-        smcPaymentState.requestId = newSmcRequestId(); smcPaymentState.card = ''; smcPaymentState.balance = null;
+        smcPaymentState.requestId = newSmcRequestId(); smcPaymentState.card = ''; smcPaymentState.balance = null; smcPaymentState.net = null;
+        $('#smcPaymentCardType, #smcPaymentBenefit').text('—');
+        if (smcPaymentState.gross !== null) $('#amountPaymentBilling').val(formatVND(smcPaymentState.gross));
         $('#smcPaymentCard').val(''); $('#smcPaymentMessage').text(''); renderSmcPayment();
     }
     function PostingPayment() {
         if (paymentBillingSubmitInFlight) return;
         const amount = paymentAmountValue();
         const settlement = paymentBillingSettlement;
-        if (!Number.isFinite(amount) || amount <= 0) { showToast('Warning', 'Please enter a valid payment amount.', false); return; }
+        if (!Number.isFinite(amount) || amount < 0) { showToast('Warning', 'Please enter a valid payment amount.', false); return; }
         if (!smcPaymentState.card || smcPaymentState.card !== $('#smcPaymentCard').val().trim() || smcPaymentState.balance === null) {
             showToast('Warning', 'Scan or enter a card number and wait for the card details.', false); return;
         }
@@ -255,6 +272,7 @@
         formData.append('smcCardNo', smcPaymentState.card);
         formData.append('paymentRequestId', smcPaymentState.requestId);
         formData.append('amount', settlement ? 0 : amount);
+        formData.append('benefitNet', amount);
         if (settlement) formData.append('settleFolio', '1');
         formData.append('shiftID', localStorage.getItem('shiftID') || '');
         formData.append('shiftName', localStorage.getItem('shiftName') || '');

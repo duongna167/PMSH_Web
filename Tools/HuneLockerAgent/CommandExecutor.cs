@@ -47,7 +47,9 @@ public sealed class CommandExecutor(IHuneDevice device,CommandJournal journal){
    var after=await Native(device.ReadCard);
    for(int i=0;i<2&&!device.Verify(after,request);i++){await Task.Delay(200);after=await Native(device.ReadCard);if(after.Ok&&after.CardSn!=expected)break;}
    bool verified=sdk==0&&after.CardSn==expected&&device.Verify(after,request);
-   var issued=Result(entry,verified?"Verified":"Unknown",sdk,verified?"Card written and verified successfully.":"Write verification is incomplete. Keep the card; do not retry automatically.");issued["cardSn"]=after.CardSn;issued["cardNo"]=after.CardNo;return issued;
+   var issued=Result(entry,verified?"Verified":"Unknown",sdk,verified?"Card written and verified successfully.":"Write verification is incomplete. Keep the card; do not retry automatically.");issued["cardSn"]=after.CardSn;issued["cardNo"]=after.CardNo;
+   if(verified){issued["readbackVerified"]=true;issued["keyExpiresAt"]=(after.Memory?.ExpiresAt??request.OutAt).ToString("O");}
+   return issued;
   }catch(Exception error){AgentLog.Error("Command failed: "+entry.OperationId+" / "+error.GetType().Name);return Result(entry,entry.Stage==CommandJournal.Writing?"Unknown":"FailedNoChange",null,"Device operation failed. Inspect the card before retrying.");}
   finally{Interlocked.Exchange(ref deviceBusy,0);gate.Release();cancelled.TryRemove(entry.OperationId,out _);}
  }

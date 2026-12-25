@@ -5,9 +5,11 @@ internal static class WindowsStartup{
  internal const string RunKey=@"Software\Microsoft\Windows\CurrentVersion\Run";
  public static void Configure(bool enabled){
   try{
-   var path=Environment.ProcessPath;if(string.IsNullOrWhiteSpace(path))return;
+   var path=Environment.ProcessPath;if(string.IsNullOrWhiteSpace(path)||!string.Equals(Path.GetFileName(path),"HuneLockerAgent.exe",StringComparison.OrdinalIgnoreCase))return;
    using var key=Registry.CurrentUser.CreateSubKey(RunKey,true);
    var command="\""+path+"\"";
+   var watcher=Path.Combine(AppContext.BaseDirectory,"Watch-Agent.ps1");
+   if(File.Exists(watcher))command="powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \""+watcher+"\" -ExecutableName HuneLockerAgent.exe";
    if(enabled){key.SetValue(ValueName,command,RegistryValueKind.String);AgentLog.Info("Automatic startup enabled for this Windows account.");}
    else if(string.Equals(Convert.ToString(key.GetValue(ValueName)),command,StringComparison.OrdinalIgnoreCase))key.DeleteValue(ValueName,false);
   }catch(Exception error){AgentLog.Error("Cannot update Windows startup: "+error.GetType().Name);}

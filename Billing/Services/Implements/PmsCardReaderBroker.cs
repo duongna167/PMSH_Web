@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using OneS.Devices;
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
@@ -14,6 +15,8 @@ public sealed class PmsCardReaderBroker
     private readonly ConcurrentDictionary<string, object> _agentGates = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, PmsReaderStationStatus> _stationStatus = new(StringComparer.OrdinalIgnoreCase);
     private readonly string _agentToken;
+    private readonly StationDiscoveryRegistry _discovery;
+    public StationResolution ResolveStation(System.Net.IPAddress? address) => _discovery.Resolve(address);
 
     public PmsReaderStationStatus GetStationStatus(string stationId)
     {
@@ -24,9 +27,10 @@ public sealed class PmsCardReaderBroker
         return new PmsReaderStationStatus(connected, connected ? "Card reader connected" : "Card Reader Agent is not connected", "", "");
     }
 
-    public PmsCardReaderBroker(IConfiguration configuration)
+    public PmsCardReaderBroker(IConfiguration configuration, StationDiscoveryRegistry? discovery = null)
     {
         _agentToken = configuration["PmsCardReader:AgentToken"] ?? string.Empty;
+        _discovery = discovery ?? new StationDiscoveryRegistry();
     }
 
     public async Task HandleAsync(HttpContext context)
@@ -51,6 +55,7 @@ public sealed class PmsCardReaderBroker
             }
 
             using var socket = await context.WebSockets.AcceptWebSocketAsync();
+            using var registration = _discovery.Register(stationId, context.Connection.RemoteIpAddress, () => socket.State == WebSocketState.Open);
             await RunAgentAsync(stationId, socket, context.RequestAborted);
             return;
         }

@@ -14,6 +14,24 @@ string Own(BrowserLoginRegistry registry, int id = 1)
 }
 
 var r = Fresh(); var t = Own(r);
+r.UpdateTab(1, "A", t, "active", true);
+var inFlight = r.BeginNavigation(1, "A", t)!;
+Check(r.TryAcquire(1, "B", "machine-B", out var replacement, out _, out var created), "new device signs in while the previous device is active");
+Check(created && replacement != t, "takeover issues a fresh lease token");
+Check(!r.Validate(1, "A", t, true), "previous device is invalidated immediately");
+Check(!r.UpdateTab(1, "A", t, "active", true), "previous device heartbeat is rejected");
+Check(r.BeginNavigation(1, "A", t) == null, "previous device cannot begin navigation");
+r.EndNavigation(1, "A", t, inFlight, false);
+r.Release(1, t);
+Check(r.Validate(1, "B", replacement, false), "delayed navigation and logout from the previous device preserve the new login");
+Check(r.TryAcquire(1, "B", "machine-B", out var sameDevice, out _, out created)
+    && sameDevice == replacement && !created, "same-browser login preserves its other tabs");
+Check(r.TryAcquire(2, "other", "machine-other", out var otherUser, out _, out _), "another account signs in independently");
+Check(r.TryAcquire(1, "A", "machine-A", out var latest, out _, out _), "previous device can sign in again and take ownership back");
+Check(!r.Validate(1, "B", replacement, true) && r.Validate(1, "A", latest, false), "only the latest device remains signed in");
+Check(r.Validate(2, "other", otherUser, false), "takeover leaves other accounts signed in");
+
+r = Fresh(); t = Own(r);
 r.UpdateTab(1, "A", t, "old", true);
 r.UpdateTab(1, "A", t, "old", false);
 now += TimeSpan.FromSeconds(5);
@@ -26,9 +44,7 @@ r.UpdateTab(1, "A", t, navigation!, true);
 Check(r.Validate(1, "A", t, false), "F5 completes without signing out");
 r.UpdateTab(1, "A", t, navigation!, false);
 now += TimeSpan.FromSeconds(14);
-Check(!r.TryAcquire(1, "B", "machine-B", out _, out _, out _), "another device is blocked at 14 seconds");
-now += TimeSpan.FromSeconds(1);
-Check(r.TryAcquire(1, "B", "machine-B", out var next, out _, out _), "another device acquires at 15 seconds after final close");
+Check(r.TryAcquire(1, "B", "machine-B", out var next, out _, out _), "another device acquires immediately without waiting for final-close grace");
 Check(!r.Validate(1, "A", t, true), "old session cannot resume after ownership transfer");
 Check(!r.UpdateTab(1, "A", t, "late", false), "a stale close cannot release the new owner");
 Check(r.Validate(1, "B", next, false), "new owner survives stale requests");

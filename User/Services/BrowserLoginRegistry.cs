@@ -56,12 +56,13 @@ namespace OneS.Login
                 foreach (var id in entries.Where(p => Expired(p.Value, now)).Select(p => p.Key).ToArray()) entries.Remove(id);
                 Entry entry;
                 created = false;
-                if (entries.TryGetValue(userId, out entry))
+                if (entries.TryGetValue(userId, out entry) && entry.Device == device)
                 {
                     token = entry.Token; occupied = entry.Machine;
-                    if (entry.Device != device) return false;
                     entry.Seen = now; return true;
                 }
+                // The latest authenticated device replaces the previous lease atomically.
+                // Old tokens cannot validate, touch, or release the replacement lease.
                 token = Guid.NewGuid().ToString("N"); occupied = ""; created = true;
                 entries[userId] = new Entry { Device = device, Machine = machine, Token = token, Seen = now };
                 return true;

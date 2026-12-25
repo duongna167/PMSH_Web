@@ -38,6 +38,11 @@ public sealed class HuneAgentOperations(IConfiguration configuration,IDataProtec
    insert.Parameters.AddWithValue("@id",job.OperationId);insert.Parameters.AddWithValue("@station",station);insert.Parameters.AddWithValue("@owner",owner);insert.Parameters.AddWithValue("@payload",protector.Protect(JsonSerializer.Serialize(payload,json)));insert.ExecuteNonQuery();
   }
   // The durable PMS operation is created before allocating; the same operation can never issue twice.
+  try{
+  using(var c=Pms())using(var tx=c.BeginTransaction()){
+   SmcHuneCardIntegration.Prepare(c,tx,SmcHuneCardIntegration.Database(configuration),job,serial,owner);
+   tx.Commit();
+  }
   int number=HuneVendorAllocation.Reserve(HData,job.OperationId,serial,job.Room);
   issue=issue with{CardNo=number};payload=payload with{Issue=issue};
   using(var c=Pms())using(var update=c.CreateCommand()){
@@ -45,6 +50,12 @@ public sealed class HuneAgentOperations(IConfiguration configuration,IDataProtec
   }
   HuneVendorAllocation.StartWrite(HData,job.OperationId);
   return new{type="command",protocolVersion=1,operationId=job.OperationId,propertyId=0,command="IssueCard",expectedCardSn=serial,oldCardNo,cardNo=number,roomPass=next,rooms=new[]{job.LockAddress},inAt=arrival,outAt=departure,alwaysOpen=false,openBolt=job.OpenBolt,terminateOld=job.TerminateOld,expiresAt=DateTime.UtcNow.AddSeconds(45)};
+  }catch{
+   // Start has not returned a native command yet; no encoder could have written this operation.
+   using var c=Pms();using var cancel=c.CreateCommand();
+   cancel.CommandText="EXEC "+SmcHuneCardIntegration.Database(configuration)+".dbo.spSmcCancelCardReplacement @id; UPDATE dbo.HuneAgentOperation SET State='FailedNoChange',UpdatedAt=SYSDATETIME() WHERE OperationID=@id";
+   cancel.Parameters.AddWithValue("@id",job.OperationId);cancel.ExecuteNonQuery();throw;
+  }
  }
  public JsonElement Complete(string station,Guid id,JsonElement agentResult){
   lock(completeGate){
@@ -57,14 +68,21 @@ public sealed class HuneAgentOperations(IConfiguration configuration,IDataProtec
    if(state=="Completed"&&stored!=null)return JsonSerializer.Deserialize<JsonElement>(stored);
    var payload=JsonSerializer.Deserialize<Payload>(protector.Unprotect(encrypted),json)!;
    var outcome=agentResult.GetProperty("outcome").GetString();
-   bool verified=outcome=="Verified"&&agentResult.TryGetProperty("cardSn",out var sn)&&sn.GetString()==payload.Serial&&agentResult.TryGetProperty("cardNo",out var no)&&no.GetInt32()==payload.Issue.CardNo;
+   DateTime physicalExpiry=default;
+   bool verified=outcome=="Verified"&&agentResult.TryGetProperty("readbackVerified",out var proof)&&proof.ValueKind==JsonValueKind.True
+    &&agentResult.TryGetProperty("keyExpiresAt",out var keyExpiry)&&keyExpiry.TryGetDateTime(out physicalExpiry)
+    &&physicalExpiry<=payload.Issue.OutAt&&physicalExpiry>payload.Issue.InAt
+    &&agentResult.TryGetProperty("cardSn",out var sn)&&sn.GetString()==payload.Serial&&agentResult.TryGetProperty("cardNo",out var no)&&no.GetInt32()==payload.Issue.CardNo;
    // Keep a durable copy before reconciliation. If either database is unavailable, no ACK is sent.
    Store(id,"Reconciling",agentResult.GetRawText());
    if(!HuneVendorAllocation.Finish(HData,id,verified,payload.Issue,payload.OldCardNo))throw new InvalidOperationException("Vendor reconciliation pending. Keep card for inspection.");
    var result=JsonNode.Parse(agentResult.GetRawText())!.AsObject();
-   if(verified){var saved=FrontDeskController.SaveHuneAgentKey(payload.Job,new(id,payload.Serial,payload.Issue.CardNo),payload.Owner);result["saved"]=JsonSerializer.SerializeToNode(saved,json);}
+   if(verified){var saved=FrontDeskController.SaveHuneAgentKey(payload.Job,new(id,payload.Serial,payload.Issue.CardNo),payload.Owner,SmcHuneCardIntegration.Database(configuration),physicalExpiry);result["saved"]=JsonSerializer.SerializeToNode(saved,json);}
+   else if(outcome=="FailedNoChange"){
+    using var c=Pms();using var cancel=c.CreateCommand();cancel.CommandText="EXEC "+SmcHuneCardIntegration.Database(configuration)+".dbo.spSmcCancelCardReplacement @id";cancel.Parameters.AddWithValue("@id",id);cancel.ExecuteNonQuery();
+   }
    else if(outcome=="Verified"){result["outcome"]="Unknown";result["message"]="Agent result did not match the allocated card. Keep card for inspection.";}
-   var text=result.ToJsonString();Store(id,"Completed",text);return JsonSerializer.Deserialize<JsonElement>(text);
+   var text=result.ToJsonString();Store(id,verified||outcome=="FailedNoChange"?"Completed":"ReconcileRequired",text);return JsonSerializer.Deserialize<JsonElement>(text);
   }
  }
  static void Store(Guid id,string state,string result){using var c=Pms();using var save=c.CreateCommand();save.CommandText="UPDATE dbo.HuneAgentOperation SET State=@state,ResultJson=@result,UpdatedAt=SYSDATETIME() WHERE OperationID=@id";save.Parameters.AddWithValue("@id",id);save.Parameters.AddWithValue("@state",state);save.Parameters.AddWithValue("@result",result);save.ExecuteNonQuery();}

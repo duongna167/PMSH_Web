@@ -20,11 +20,11 @@ Gói triển khai gồm `PMS`, `SMC`, `POS` và `Agent`. Cần nâng cấp cả 
 
 1. Cài đúng driver và xác định cổng trong Device Manager. Gói cho máy kiểm thử dùng COM5; máy khác có thể nhận cổng khác.
 2. Chỉnh `PortName`, `BaudRate` và ba `Targets` trong `appsettings.json` của gói. Giữ `UseMachineNameAsStationId=true` để mỗi máy có trạm riêng.
-3. Chạy `Install.cmd`. Bộ cài dừng các agent cũ có tên `CardReaderAgent`, `PmsCardReaderAgent`, `PosCardReaderAgent`, bỏ các mục HKCU Run cũ trỏ đúng các exe này, rồi cài một agent chung vào `%LOCALAPPDATA%\oneS\CardReaderAgent` và đăng ký chạy lúc đăng nhập Windows.
-4. Nếu cấu hình đang cài là kiểu một `ServerUrl`, bộ cài sao lưu và chuyển sang ba Targets, giữ cổng COM và tên trạm hiện tại. Nếu đã có Targets, bộ cài giữ cấu hình đó; muốn đổi địa chỉ/token phải sửa file đã cài rồi khởi động lại.
-5. Agent mở cả ba web để đăng ký trạm vào từng origin. Đăng nhập và mở màn hình cần đọc thẻ. Đóng phần mềm test COM như Terminal khi dùng agent.
+3. Chạy `Install.cmd` ngay tại thư mục đã chọn. Bộ cài dừng bản cũ đang đăng ký và cập nhật startup trỏ tới thư mục hiện tại; không chép exe/DLL vào AppData.
+4. Giữ cấu hình ba Targets và COM của máy quầy trong appsettings.json cạnh exe. Bộ cài không thay URL/token/COM; OpenBrowserOnStart được đặt false.
+5. Agent chạy nền, không tự mở website. Sau khi đăng nhập Windows, mở PMS/SMC/POS bằng trình duyệt bất kỳ; web tự tìm StationId theo kết nối agent của máy quầy. Đóng phần mềm test COM như Terminal khi dùng agent.
 
-Log: `%LOCALAPPDATA%\oneS\CardReaderAgent\logs`. COM lỗi sẽ được thử mở lại mỗi 3 giây; một web mất kết nối không làm ngừng các web còn lại. Không tự đoán cổng COM vì máy có thể có nhiều thiết bị khác nhau.
+Log: `<thu-muc-chua-exe>/logs`. COM lỗi sẽ được thử mở lại mỗi 3 giây; một web mất kết nối không làm ngừng các web còn lại. Không tự đoán cổng COM vì máy có thể có nhiều thiết bị khác nhau.
 
 ## URL gọn
 
@@ -64,3 +64,17 @@ Smoke test dùng ba broker thật và WebSocket loopback, không kết nối dat
 `Select reader` là chưa có mã trạm trên trình duyệt, khác với lỗi COM. `Connected` chỉ xác nhận agent mở được cổng đã cấu hình; mở COM1 trống vẫn có thể thành công trong khi đầu đọc Prolific thực tế nằm ở COM4. Luôn lấy PortName từ đúng dòng thiết bị đầu đọc trong Device Manager.
 
 Nếu chạy exe từ thư mục giải nén/Desktop thì phải sửa `appsettings.json` cạnh exe đó. File ở AppData chỉ áp dụng cho exe đã cài và đang chạy từ AppData. Có thể xem đường dẫn tiến trình trong Task Manager để xác định đúng bản.
+
+## Tự nhận trạm (24/12/2026)
+
+Cần cập nhật cả ba web và agent. /card-reader/resolve-station dùng IP kết nối thật và chỉ chọn khi có đúng một StationId; không lấy mã trạm cũ trong localStorage làm căn cứ khi discovery không thành công. Hai agent trên cùng máy dùng cùng StationId. Cùng máy server có thể mở web bằng IP LAN trong khi agent dùng localhost.
+
+Bộ cài ép OpenBrowserOnStart=false, giữ COM và token, đăng ký Watch-Agent.ps1 chạy ẩn lúc đăng nhập Windows; watchdog tự chạy lại agent nếu tiến trình thoát. Đây là khởi động sau đăng nhập Windows. Không cần mở trình duyệt để kích hoạt agent.
+
+PMS Hune dùng Tools/HuneLockerAgent (v2.2), SMC locker dùng HuneLockerAgent của repo SMC; giữ đúng gói tương ứng nghiệp vụ, không thay thế DLL hoặc journal giữa hai bản. Máy có Hune nhưng không có SR10 vẫn tự tìm được trạm. Không tự chọn agent quầy khác khi chỉ có một encoder trên toàn hệ thống.
+
+Triển khai LAN phải để server nhìn thấy IP thật của từng máy. Nếu proxy/NAT gộp nhiều quầy về một IP, discovery từ chối khi mơ hồ; cần cấu hình mạng/proxy đúng trước khi nghiệm thu. Không tin X-Forwarded-For từ client tùy ý.
+
+## Portable (25/12/2026)
+
+Giữ nguyên thư mục ở nơi người dùng chọn rồi chạy Install.cmd. Startup trỏ tới Watch-Agent.ps1 tại đó; logs và dữ liệu Hune nằm cạnh exe. Không tạo thư mục cài oneS trong AppData. Khi chuyển nguyên thư mục, chạy lại Install.cmd để cập nhật đường dẫn startup. Uninstall chỉ tắt startup, không xóa thư mục hoặc journal. Dùng đúng binary portable mới; binary cũ vẫn có đường dẫn logs AppData.

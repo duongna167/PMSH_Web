@@ -7,6 +7,7 @@ internal static class BrowserLaunchChecks
         var options = new AgentOptions
         {
             StationId = "thoan",
+            OpenBrowserOnStart = true,
             Targets = new()
             {
                 new() { Name = "PMS", ServerUrl = "http://localhost:8024/old?old=1#old" },
