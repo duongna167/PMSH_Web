@@ -33,9 +33,11 @@ namespace Miscellaneous.Services.Implements
             var card = (cardId ?? "").Trim().Replace("_", "");
             if (string.IsNullOrEmpty(card))
                 return Fail("invalidCard", "Card ID is required.");
+            if (!System.Text.RegularExpressions.Regex.IsMatch(card, @"^\d{1,21}$"))
+                return Fail("invalidCard", "Card ID must be numeric");
 
             if (!CanSell(card))
-                return Fail("invalidCard", "This card can no longer be used.");
+                return Fail("invalidCard", "This card can no longer be used");
 
             var now = DateTime.Now;
             var rsv = ResolveReservation(card);
@@ -51,12 +53,29 @@ namespace Miscellaneous.Services.Implements
                 };
             }
 
-            if (rsv.Id <= 0 || AlreadyUsed(rsv.Id, shift.Id, card))
-                return Fail("invalidCard", "Guest already used this meal or the card is invalid.");
+            if (rsv.Id <= 0)
+                return Fail("invalidCard", "Guest already used this meal or the card is invalid");
+
+            var usedAt = LastUsedAt(rsv.Id, shift.Id, card);
+            if (usedAt.HasValue)
+            {
+                var guestUsed = LoadGuest(rsv.Id, card, rsv.RoomType);
+                if (guestUsed != null) MarkUsed(guestUsed, shift.Id);
+                var meal = shift.Id == 1 ? "breakfast" : shift.Id == 2 ? "lunch" : "dinner";
+                return new MealSwipeResult
+                {
+                    Success = false,
+                    Status = "alreadyUsed",
+                    Message = "Guest already used " + meal + " (" + usedAt.Value.ToString("HH:mm") + ")",
+                    ShiftName = shift.Label,
+                    Time = now.ToString("HH:mm"),
+                    Guest = guestUsed
+                };
+            }
 
             var guest = LoadGuest(rsv.Id, card, rsv.RoomType);
             if (guest == null)
-                return Fail("invalidCard", "Guest already used this meal or the card is invalid.");
+                return Fail("invalidCard", "Guest already used this meal or the card is invalid");
 
             var entitled = Entitled(shift.Id, guest);
             if (!entitled)
@@ -65,7 +84,7 @@ namespace Miscellaneous.Services.Implements
                 {
                     Success = true,
                     Status = "invalid",
-                    Message = "Invalid",
+                    Message = "[INVALID]",
                     ShiftName = shift.Label,
                     Time = now.ToString("HH:mm"),
                     Guest = guest
@@ -74,7 +93,9 @@ namespace Miscellaneous.Services.Implements
 
             InsertUsing(rsv.Id, card, shift.Id);
             MarkUsed(guest, shift.Id);
-            var message = guest.CheckedOut ? "Valid — guest has checked out. Please collect the card." : "Valid";
+            var message = guest.CheckedOut
+                ? "[VALID] - GUEST HAS CHECKED OUT. PLEASE COLLECT THE CARD"
+                : "[VALID]";
             return new MealSwipeResult
             {
                 Success = true,
@@ -187,20 +208,22 @@ WHERE CONVERT(time, @Now) BETWEEN CONVERT(time, CONVERT(varchar(8), FromDate, 8)
             || shiftId == 2 && guest.Lunch == "Yes"
             || shiftId == 3 && guest.Dinner == "Yes";
 
-        private static bool AlreadyUsed(int reservationId, int shiftId, string card)
+        private static DateTime? LastUsedAt(int reservationId, int shiftId, string card)
         {
             var table = DataTableHelper.ExecuteQuery(@"
-SELECT TOP 1 ID FROM dbo.MealDailyUsing WITH (NOLOCK)
+SELECT TOP 1 UsingDate FROM dbo.MealDailyUsing WITH (NOLOCK)
 WHERE ReservationID = @RID AND MealShiftID = @Shift
   AND (CardID = @Card OR CardID = LEFT(@Card, 8))
-  AND DATEDIFF(DAY, UsingDate, dbo.getBusinessDate()) = 0 AND Inactive = 0",
+  AND DATEDIFF(DAY, UsingDate, dbo.getBusinessDate()) = 0 AND Inactive = 0
+ORDER BY UsingDate DESC",
                 new[]
                 {
                     new SqlParameter("@RID", reservationId),
                     new SqlParameter("@Shift", shiftId),
                     new SqlParameter("@Card", card)
                 });
-            return table.Rows.Count > 0;
+            if (table.Rows.Count == 0 || table.Rows[0][0] == DBNull.Value) return null;
+            return Convert.ToDateTime(table.Rows[0][0]);
         }
 
         private static void MarkUsed(MealSwipeGuest guest, int shiftId)
