@@ -178,6 +178,7 @@ namespace Billing.Services.Implements
             };
 
             DataTable myTable = DataTableHelper.getTableData("spSearchTransactionDetailInFolioByDev", param);
+            IncludedPackageDetailInfo.Append(myTable, invoiceNo);
             return myTable;
         }
     }

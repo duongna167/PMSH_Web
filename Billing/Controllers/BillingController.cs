@@ -3056,7 +3056,8 @@ namespace Billing.Controllers
                                   Supplement = !string.IsNullOrEmpty(d["Supplement"].ToString()) ? d["Supplement"] : "",
                                   Reference = !string.IsNullOrEmpty(d["Reference"].ToString()) ? d["Reference"] : "",
                                   UserName = !string.IsNullOrEmpty(d["UserName"].ToString()) ? d["UserName"] : "",
-                                  ShiftID = !string.IsNullOrEmpty(d["ShiftID"].ToString()) ? d["ShiftID"] : ""
+                                  ShiftID = !string.IsNullOrEmpty(d["ShiftID"].ToString()) ? d["ShiftID"] : "",
+                                  IsPackageInfo = d.Table.Columns.Contains("IsPackageInfo") && d["IsPackageInfo"] is bool packageInfo && packageInfo
                               }).ToList();
                 return Json(result);
             }

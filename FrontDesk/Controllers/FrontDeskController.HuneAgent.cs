@@ -18,7 +18,15 @@ public partial class FrontDeskController{
  [HttpPost,ValidateAntiForgeryToken,RequireFunction("fo_HuneKeyRoom_web")]
  public async Task<IActionResult> ReadHuneAgentCard([FromBody] HuneAgentRead request){
   if(request.OperationId==Guid.Empty||string.IsNullOrWhiteSpace(request.Station))return BadRequest(new{message="Select a connected Hune station."});
-  try{return Json(await AgentBroker.ExecuteAsync(request.Station,request.OperationId,HttpContext.Session.GetInt32("UserID")!.Value,new{type="command",protocolVersion=1,operationId=request.OperationId,propertyId=0,command=request.Wait?"WaitForCard":"ReadCard",previousSerial=request.PreviousSerial,expiresAt=DateTime.UtcNow.AddSeconds(request.Wait?60:10)}));}
+  try{
+   var result=await AgentBroker.ExecuteAsync(request.Station,request.OperationId,HttpContext.Session.GetInt32("UserID")!.Value,new{type="command",protocolVersion=1,operationId=request.OperationId,propertyId=0,command=request.Wait?"WaitForCard":"ReadCard",previousSerial=request.PreviousSerial,expiresAt=DateTime.UtcNow.AddSeconds(request.Wait?60:10)});
+   var response=JsonSerializer.SerializeToNode(result)!.AsObject();
+   if(result.TryGetProperty("outcome",out var outcome)&&outcome.GetString()=="Read"&&result.TryGetProperty("cardSn",out var serial)){
+    try{response["cardId"]=Miscellaneous.Services.Implements.MiscellaneousService.HuneMealCardId(serial.GetString()??"");}
+    catch(Miscellaneous.Services.Implements.HuneMealCardException){response["cardId"]=null;}
+   }
+   return Json(response);
+  }
   catch{return BadRequest(new{message="Cannot complete the card read. Check HuneLockerAgent and the encoder connection."});}
  }
  [HttpPost,ValidateAntiForgeryToken,RequireFunction("fo_HuneKeyRoom_web")]
@@ -31,6 +39,7 @@ public partial class FrontDeskController{
    var command=AgentOperations.Start(request.Station,job,request.Serial,request.OldCardNo,owner);
    return Json(await AgentBroker.ExecuteAsync(request.Station,job.OperationId,owner,command));
   }catch(Microsoft.Data.SqlClient.SqlException error) when(error.Number==51000){return BadRequest(new{message=error.Message});}
+  catch(Miscellaneous.Services.Implements.HuneMealCardException error){return BadRequest(new{message=error.Message+" No room key was written."});}
   catch{return BadRequest(new{message="The key operation could not be confirmed. Inspect the card and check operation status; do not write again automatically."});}
  }
  [HttpPost,ValidateAntiForgeryToken,RequireFunction("fo_HuneKeyRoom_web")]

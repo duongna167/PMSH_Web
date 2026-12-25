@@ -15,7 +15,7 @@ public static class HuneKeyGuestSearch
  public static DataTable Search(DateTime businessDate,int typeSearch,string room,string name,string group,string company,string confirmationNo,string crsNo,int zoneId,int guestType){
   using var connection=new SqlConnection(DBUtils.GetDBConnectionString());
   using var command=connection.CreateCommand();
-  command.CommandText=@"SELECT CONVERT(bit,0) AS [Select],a.KeyRoomStatus,a.RoomNo,a.ID AS ReservationID,a.ReservationNo,a.ProfileIndividualID,
+  command.CommandText=@"SELECT CONVERT(bit,0) AS [Select],a.KeyRoomStatus,a.RoomNo,a.ID AS ReservationID,a.CardID AS MealCardId,a.ReservationNo,a.ProfileIndividualID,
  a.RoomNo AS Room,a.LastName AS Name,a.CRSNo,a.ETA,a.ETD,a.RoomType,a.ConfirmationNo,a.ArrivalDate AS Arrival,a.DepartureDate AS Departure,
  a.BalanceVND,a.BalanceUSD,dbo.fnGetRsvStatus(a.Status) AS Status,a.CompanyName AS Company,a.GroupCode AS [Group],
  a.BusinessBlockCode AS BlockCode,a.AgentName AS Agent,a.SourceName AS Source,a.MarketCode AS Market,

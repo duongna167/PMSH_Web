@@ -40,19 +40,21 @@
         <div class="modal-content">
 
             <div class="modal-header flex-shrink-0">
-                <h5 class="modal-title" id="staticBackdropLabel">Package </h5>
+                <h5 class="modal-title" id="staticBackdropLabel">Reservation Package</h5>
                 @*  <button type="button" class="btn-close" onclick="closeModalPackage()"></button> *@
             </div>
             <div class="modal-body modal-package-body">
                 <div class="py-2 flex-shrink-0">
-                    <button class="mui-button mui-button-search" onclick="openModalNewPackage();">New</button>
+                    <button class="mui-button mui-button-search" id="btnNewPackage" onclick="openModalNewPackage();">New</button>
                     <button class="mui-button mui-button-search" onclick="openModalEditPackage();"
                         id="btnEditPackage">Edit</button>
                     <button class="mui-button mui-button-search" onclick="openModalDeletePackage();"
                         id="btnDeletePackage">Delete</button>
+                    <button class="mui-button mui-button-search" onclick="closeModalPackage()">OK</button>
                     <button class="mui-button mui-button-search" onclick="closeModalPackage()">Close</button>
                 </div>
                 <div class="mui-divider flex-shrink-0"></div>
+                <div id="packageSharingNote" class="small text-muted d-none">Packages are shared with the main guest. Manage packages from the main guest's reservation.</div>
                 <div class="mui-card mt-2 flex-grow-1 modal-package-gridHost border">
                     <div id="gridContainerPackage" class="gridContainer"></div>
                     <div id="gridContainerPackageDeitail" class="gridContainer d-none"></div>
@@ -144,13 +146,73 @@
     </div>
 </div>
 <script>
+    var reservationPackageDrafts = [];
+    var reservationPackageDraftVersion = 0;
+    var nextPackageDraftKey = 1;
+    var packageDraftBusy = false;
+    var packageReadOnly = false;
+
+    function isDraftPackageReservation() {
+        return (typeof idReservation === 'undefined' || Number(idReservation) <= 0) && $('#txtPackageDisplay').length > 0;
+    }
+
+    function resetReservationPackageDrafts() {
+        reservationPackageDrafts = [];
+        reservationPackageDraftVersion++;
+        packageDraftBusy = false;
+        selecteReservationPackage = null;
+    }
+
+    function appendReservationPackageDrafts(formData) {
+        reservationPackageDrafts.forEach(function (row, index) {
+            var prefix = 'DraftPackages[' + index + '].';
+            formData.append(prefix + 'PackageId', row.packageID);
+            formData.append(prefix + 'Quantity', row.qty);
+            formData.append(prefix + 'BeginDate', row.beginDate);
+            formData.append(prefix + 'EndDate', row.endDate);
+        });
+    }
+
+    function showDraftReservationPackages() {
+        packageReadOnly = false;
+        $('#btnNewPackage').prop('disabled', false);
+        $('#packageSharingNote').addClass('d-none');
+        selecteReservationPackage = null;
+        initializeDataGridPackage(reservationPackageDrafts.slice());
+        setHideButtonPackage();
+        syncReservationPackageField([...new Set(reservationPackageDrafts.map(function (row) { return row.package; }))].join(','));
+        $('#modalPackage').modal('show');
+        $('#modalPackage').off('shown.bs.modal.rsvPkg').one('shown.bs.modal.rsvPkg', modalPackageResizeGrids);
+    }
+
+    function draftPackagePreviewData(packageID, begin, end) {
+        return { packageID: packageID, beginDate: begin, endDate: end, currencyID: $('#txtRateCurrency').val() || 'VND' };
+    }
+
+    // Keep the package ID used by rate calculations separate from the displayed list of codes.
+    function syncReservationPackageField(codes) {
+        if (codes === undefined) {
+            var id = Number($('#txtPackage').val()) || 0;
+            codes = id > 0 ? ($('#txtPackage option:selected').text() || '').split(' - ')[0].trim() : '';
+            if (isDraftPackageReservation() && reservationPackageDrafts.length > 0) {
+                codes = [...new Set(reservationPackageDrafts.map(function (row) { return row.package; }))].join(',');
+            }
+        }
+        $('#txtPackageDisplay').val(codes || '');
+    }
+
     function openModalPackage() {
-        if (idReservation == 0) {
-            showToast("Warning", "Please choose booking", false);
+        if (isDraftPackageReservation()) {
+            showDraftReservationPackages();
             return;
         }
-        @* GetPackageetUp(); *@
-            GetPackageByReservationID();
+        if (typeof idReservation === 'undefined' || Number(idReservation) <= 0) {
+            showToast("Warning", "Please save the reservation before adding packages.", false);
+            return;
+        }
+        selecteReservationPackage = null;
+        setHideButtonPackage();
+        GetPackageByReservationID();
     }
 
     function closeModalPackage() {
@@ -158,12 +220,10 @@
 
     }
     function setHideButtonPackage() {
-        $('#btnEditPackage').hide();
-        $('#btnDeletePackage').hide();
+        $('#btnEditPackage, #btnDeletePackage').prop('disabled', true);
     }
     function setShowButtonPackage() {
-        $('#btnEditPackage').show();
-        $('#btnDeletePackage').show();
+        $('#btnEditPackage, #btnDeletePackage').prop('disabled', packageReadOnly);
     }
 
     function asPackageArray(v) {
@@ -174,18 +234,20 @@
     }
 
     function GetPackageByReservationID() {
-
+        if (isDraftPackageReservation()) { showDraftReservationPackages(); return; }
+        var requestedReservationID = Number(idReservation);
         $.ajax({
             url: '/Reservation/GetPackageByReservationID',
             type: 'get',
             dataType: 'json',
             data: {
-                reservationID: idReservation,
+                reservationID: requestedReservationID,
                 type: 2,
             },
             crossDomain: false,
             headers: { "X-CSRF-TOKEN-HEADERNAME": jQuery("input[name='__RequestVerificationToken']").val() },
             success: function (result) {
+                if (Number(idReservation) !== requestedReservationID) return;
                 var ok = result.success !== false && result.Success !== false;
                 var msg = result.message || result.Message || "";
                 var summary = asPackageArray(result.summary || result.Summary);
@@ -194,6 +256,14 @@
                     showToast("Error", msg || "Request failed", false);
                     return;
                 }
+                packageReadOnly = result.inheritedPackages === true;
+                $('#btnNewPackage').prop('disabled', packageReadOnly);
+                $('#packageSharingNote').toggleClass('d-none', !packageReadOnly);
+                if (typeof result.packages === 'string') {
+                    syncReservationPackageField(result.packages);
+                    if (!result.packages) $('#txtPackage').val(0);
+                }
+                selecteReservationPackage = null;
                 if ((!details || details.length === 0) && summary.length > 0) {
                     initializeDataGridPackage(summary);
                 } else {
@@ -212,6 +282,7 @@
     }
 
     function GetPackageByReservationDetail(dataDetail) {
+        if (isDraftPackageReservation()) { openModalEditPackage(); return; }
         $.ajax({
             url: '/Reservation/GetPackageByReservationID',
             type: 'get',
@@ -272,7 +343,7 @@
                 { dataField: "totalPrice", caption: "Price", width: 110, format: "#,##0", dataType: "number" },
                 { dataField: "totalPriceAfterTax", caption: "Price Net", width: 110, format: "#,##0", dataType: "number" },
                 { dataField: "currencyID", caption: "Curr", width: 70, },
-                { dataField: "postingRhythmID", caption: "Rhythm ID", width: 100 },
+                { dataField: "postingRhythm", caption: "Posting Rhythm", width: 140 },
                 { dataField: "beginDate", visible: false },
                 { dataField: "endDate", visible: false },
             ],
@@ -305,8 +376,8 @@
 
             },
             onRowDblClick: function (e) {
-                console.log('selecteReservationPackage', selecteReservationPackage);
-                GetPackageByReservationDetail(selecteReservationPackage);
+                selecteReservationPackage = e.data;
+                GetPackageByReservationDetail(e.data);
             }
         });
         modalPackageResizeGrids();
@@ -419,6 +490,14 @@
 
     // New: Begin/End = Arrival/Departure, Qty = 1
     function openModalNewPackage() {
+        if (packageReadOnly) return;
+        if (isDraftPackageReservation()) {
+            clearPackage();
+            pkgSetDate('beginDatePackage', $('#arrival').val());
+            pkgSetDate('endDatePackage', $('#departure').val());
+            $('#modalNewPackage').modal('show');
+            return;
+        }
         if (!idReservation || idReservation <= 0) { showToast("Warning", "Please choose booking", false); return; }
         clearPackage();
         $.get('/Reservation/GetReservationPackageScreen', { reservationID: idReservation }, function (res) {
@@ -432,9 +511,22 @@
 
     // Edit: chỉ sửa Qty / Begin / End; gói do Rate Code tạo thì hỏi trước
     function openModalEditPackage() {
+        if (packageReadOnly) return;
         if (!selecteReservationPackage) { showToast("Warning", "Please select a package to edit", false); return; }
         var row = selecteReservationPackage;
         var begin = pkgIso(row.beginDate), end = pkgIso(row.endDate);
+        if (isDraftPackageReservation()) {
+            clearPackage();
+            pkgScreen = { isEdit: true, draftKey: row.draftKey, packageID: row.packageID, rateCodeID: 0, oldBegin: begin, oldEnd: end };
+            $('#codePackageNew').val(row.package);
+            $('#postingRhythmPackage').val(row.postingRhythm);
+            $('#quantityPackage').val(row.qty);
+            $('#btnSearchPackage').prop('disabled', true);
+            pkgSetDate('beginDatePackage', begin);
+            pkgSetDate('endDatePackage', end);
+            $('#modalNewPackage').modal('show');
+            return;
+        }
         $.get('/Reservation/GetReservationPackageScreen', {
             reservationID: idReservation, packageID: row.packageID, rateCodeID: row.rateCodeID || 0, beginDate: begin, endDate: end
         }, async function (res) {
@@ -477,6 +569,8 @@
     }
 
     function SavePackage() {
+        if (packageReadOnly) return;
+        if (isDraftPackageReservation()) { saveDraftReservationPackage(); return; }
         var u = pkgUser();
         var fd = new FormData();
         fd.append('reservationID', idReservation);
@@ -505,6 +599,42 @@
             },
             error: function (xhr) { if (xhr.status == 401) sessionTimeout(); else showToast('Error', 'Save package failed', false); }
         });
+    }
+
+    function saveDraftReservationPackage() {
+        if (packageDraftBusy) return;
+        var quantity = Number($('#quantityPackage').val());
+        var begin = $('#beginDatePackage').val() || '', end = $('#endDatePackage').val() || '';
+        if (!pkgScreen.packageID || !Number.isInteger(quantity) || quantity <= 0) {
+            showToast('Warning', 'Please select a package and enter a quantity greater than zero.', false); return;
+        }
+        if (!begin || !end || begin > end || begin < $('#arrival').val() || end > $('#departure').val()) {
+            showToast('Warning', 'Package dates must be within the reservation stay.', false); return;
+        }
+        var version = reservationPackageDraftVersion, screen = pkgScreen;
+        packageDraftBusy = true;
+        $('#btnPkgScreenOK').prop('disabled', true);
+        $.get('/Reservation/PreviewReservationPackage', draftPackagePreviewData(screen.packageID, begin, end), function (res) {
+            if (version !== reservationPackageDraftVersion || !isDraftPackageReservation() || screen !== pkgScreen) return;
+            if (!res || res.code != 0) { showToast('Warning', (res && res.msg) || 'Cannot validate package.', false); return; }
+            var row = {
+                draftKey: screen.draftKey || nextPackageDraftKey++, packageID: res.packageID,
+                package: res.packageCode, description: res.description, rateCode: '', rateCodeID: 0,
+                qty: quantity, beginDate: begin, endDate: end, postingRhythm: res.postingRhythm,
+                currencyID: res.currencyID, totalPrice: res.totalPrice, totalPriceAfterTax: res.totalPriceAfterTax
+            };
+            var index = reservationPackageDrafts.findIndex(function (item) { return item.draftKey === screen.draftKey; });
+            if (index >= 0) reservationPackageDrafts[index] = row;
+            else reservationPackageDrafts.push(row);
+            closeModalNewPackage();
+            showDraftReservationPackages();
+        }).fail(function () { showToast('Error', 'Cannot validate package.', false); })
+            .always(function () {
+                if (version === reservationPackageDraftVersion) {
+                    packageDraftBusy = false;
+                    $('#btnPkgScreenOK').prop('disabled', false);
+                }
+            });
     }
 
     // ===== Chọn package (WinForm frmGenSearch "Package", Active = 1) =====
@@ -544,6 +674,18 @@
     }
     // Kiểm tra package còn hạn trong khoảng Begin-End và cùng loại tiền (WinForm btnPackage_Click)
     function pickPackage(row) {
+        if (isDraftPackageReservation()) {
+            var version = reservationPackageDraftVersion, screen = pkgScreen;
+            $.get('/Reservation/PreviewReservationPackage', draftPackagePreviewData(row.id, $('#beginDatePackage').val(), $('#endDatePackage').val()), function (res) {
+                if (version !== reservationPackageDraftVersion || !isDraftPackageReservation() || screen !== pkgScreen) return;
+                if (!res || res.code != 0) { showToast('Warning', (res && res.msg) || 'Cannot validate package.', false); return; }
+                pkgScreen.packageID = res.packageID;
+                $('#codePackageNew').val(res.packageCode);
+                $('#postingRhythmPackage').val(res.postingRhythm);
+                closeModalPackageetUp();
+            }).fail(function () { showToast('Error', 'Cannot validate package.', false); });
+            return;
+        }
         $.get('/Reservation/PickReservationPackage', {
             reservationID: idReservation, packageID: row.id,
             beginDate: $('#beginDatePackage').val(), endDate: $('#endDatePackage').val()
@@ -558,6 +700,7 @@
 
     // ===== Delete (WinForm frmReservationPackage.btnDelete_Click) =====
     async function openModalDeletePackage() {
+        if (packageReadOnly) return;
         if (!selecteReservationPackage) { showToast("Warning", "Please select a package to delete", false); return; }
         var row = selecteReservationPackage;
         var ask = await Swal.fire({
@@ -565,6 +708,11 @@
             showCancelButton: true, confirmButtonText: 'Yes', cancelButtonText: 'No', allowOutsideClick: false
         });
         if (!ask.isConfirmed) return;
+        if (isDraftPackageReservation()) {
+            reservationPackageDrafts = reservationPackageDrafts.filter(function (item) { return item.draftKey !== row.draftKey; });
+            showDraftReservationPackages();
+            return;
+        }
         var u = pkgUser();
         var fd = new FormData();
         fd.append('reservationID', idReservation);

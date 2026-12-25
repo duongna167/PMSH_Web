@@ -695,6 +695,7 @@ namespace Reservation.Services.Implements
                         a.TransactionCode,
                         a.CalculationRuleID,
                         a.PostingRhythmID,
+                        ISNULL(rhythm.Name, '') AS PostingRhythm,
                         a.PostingDay,
                         c.NoOfAdult, c.NoOfChild, c.NoOfChild1, c.NoOfChild2,
                         DATEDIFF(day, a.BeginDate, a.EndDate) AS Night
@@ -702,6 +703,7 @@ namespace Reservation.Services.Implements
                     INNER JOIN dbo.Package b WITH (NOLOCK) ON a.PackageID = b.ID
                     INNER JOIN dbo.Reservation c WITH (NOLOCK) ON a.ReservationID = c.ID
                     LEFT JOIN dbo.RateCode d WITH (NOLOCK) ON a.RateCodeID = d.ID
+                    LEFT JOIN dbo.RhythmPosting rhythm WITH (NOLOCK) ON a.PostingRhythmID = rhythm.ID
                     WHERE 
                         a.ReservationID = {0}
                         AND b.ID = {1}
@@ -753,6 +755,7 @@ namespace Reservation.Services.Implements
                                   TransactionCode = d["TransactionCode"]?.ToString() ?? string.Empty,
                                   CalculationRuleID = d["CalculationRuleID"] != DBNull.Value ? Convert.ToInt32(d["CalculationRuleID"]) : 0,
                                   PostingRhythmID = d["PostingRhythmID"] != DBNull.Value ? Convert.ToInt32(d["PostingRhythmID"]) : 0,
+                                  PostingRhythm = d["PostingRhythm"]?.ToString() ?? string.Empty,
                                   PostingDay = d["PostingDay"] != DBNull.Value ? Convert.ToDateTime(d["EndDate"]) : DateTime.MinValue,
 
                                   NoOfAdult = d["NoOfAdult"] != DBNull.Value ? Convert.ToInt32(d["NoOfAdult"]) : 0,
@@ -794,6 +797,7 @@ namespace Reservation.Services.Implements
                         a.TransactionCode,
                         a.CalculationRuleID,
                         a.PostingRhythmID,
+                        ISNULL(rhythm.Name, '') AS PostingRhythm,
                         a.PostingDay,
                         c.NoOfAdult, c.NoOfChild, c.NoOfChild1, c.NoOfChild2,
                         DATEDIFF(day, a.BeginDate, a.EndDate) AS Night
@@ -801,6 +805,7 @@ namespace Reservation.Services.Implements
                     INNER JOIN dbo.Package b WITH (NOLOCK) ON a.PackageID = b.ID
                     INNER JOIN dbo.Reservation c WITH (NOLOCK) ON a.ReservationID = c.ID
                     LEFT JOIN dbo.RateCode d WITH (NOLOCK) ON a.RateCodeID = d.ID
+                    LEFT JOIN dbo.RhythmPosting rhythm WITH (NOLOCK) ON a.PostingRhythmID = rhythm.ID
                     WHERE a.ReservationID = {0}
                     ",
                     reservationId);
@@ -830,6 +835,7 @@ namespace Reservation.Services.Implements
                             TransactionCode = d["TransactionCode"]?.ToString() ?? string.Empty,
                             CalculationRuleID = d["CalculationRuleID"] != DBNull.Value ? Convert.ToInt32(d["CalculationRuleID"]) : 0,
                             PostingRhythmID = d["PostingRhythmID"] != DBNull.Value ? Convert.ToInt32(d["PostingRhythmID"]) : 0,
+                            PostingRhythm = d["PostingRhythm"]?.ToString() ?? string.Empty,
                             PostingDay = d["PostingDay"] != DBNull.Value ? Convert.ToDateTime(d["EndDate"]) : DateTime.MinValue,
                             NoOfAdult = d["NoOfAdult"] != DBNull.Value ? Convert.ToInt32(d["NoOfAdult"]) : 0,
                             NoOfChild = d["NoOfChild"] != DBNull.Value ? Convert.ToInt32(d["NoOfChild"]) : 0,
@@ -1905,7 +1911,7 @@ namespace Reservation.Services.Implements
                 if (r.Status == 3 || r.Status == 7) continue;
                 result.Add(r);
             }
-            return result;
+            return new ArrayList(result.Cast<ReservationModel>().OrderByDescending(row => row.MainGuest).ThenBy(row => row.ID).ToList());
         }
 
         //Split

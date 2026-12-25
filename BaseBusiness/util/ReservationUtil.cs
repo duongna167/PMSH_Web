@@ -1522,6 +1522,8 @@ namespace BaseBusiness.util
                     IF_REN(mOR, ReservationID);
                     #endregion
 
+                    ReservationPackageSharing.SyncFromMain(ReservationPackageSharing.ResolveOwnerID(ReservationID, pt), pt);
+
                     //Xử lý bưa ăn của khách theo Package
                     ProcessMeal(pt, mOR, false);
 
@@ -1761,6 +1763,8 @@ namespace BaseBusiness.util
                     //if (ClassReservation.GetDateNoOfDay(mOR.ArrivalDate, _BusDate) <= 3)
                     IF_REN(mOR, ReservationID);
                     #endregion
+
+                    ReservationPackageSharing.SyncFromMain(ReservationPackageSharing.ResolveOwnerID(ReservationID));
 
                     //Xử lý bưa ăn của khách theo Package
                     ProcessMeal(null, mOR, false);

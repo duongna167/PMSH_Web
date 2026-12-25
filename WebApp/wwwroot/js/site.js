@@ -1,3 +1,17 @@
+// Secure UUID compatibility for HTTP deployments.
+(function () {
+    var provider = window.crypto || window.msCrypto;
+    if (!provider || typeof provider.randomUUID === 'function' || typeof provider.getRandomValues !== 'function') return;
+    provider.randomUUID = function () {
+        var bytes = new Uint8Array(16);
+        provider.getRandomValues(bytes);
+        bytes[6] = (bytes[6] & 15) | 64;
+        bytes[8] = (bytes[8] & 63) | 128;
+        var hex = Array.from(bytes, function (b) { return b.toString(16).padStart(2, '0'); }).join('');
+        return hex.slice(0, 8) + '-' + hex.slice(8, 12) + '-' + hex.slice(12, 16) + '-' + hex.slice(16, 20) + '-' + hex.slice(20);
+    };
+})();
+
 ﻿// Please see documentation at https://learn.microsoft.com/aspnet/core/client-side/bundling-and-minification
 // for details on configuring this project to bundle and minify static web assets.
 

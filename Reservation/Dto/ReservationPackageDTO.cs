@@ -28,6 +28,7 @@ namespace Reservation.Dto
             public string TransactionCode { get; set; }
             public int CalculationRuleID { get; set; }
             public int PostingRhythmID { get; set; }
+            public string PostingRhythm { get; set; } = string.Empty;
             public DateTime PostingDay { get; set; }
 
             public int NoOfAdult { get; set; }

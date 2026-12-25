@@ -2507,6 +2507,12 @@ namespace BaseBusiness.BO
         }
         public static int CopyTbReservationPackage(int ReservationID, int pNewReservationID, int UserID, ProcessTransactions pt)
         {
+            var target = pt.FindByPK("Reservation", pNewReservationID) as ReservationModel;
+            if (target != null && !target.MainGuest && target.NoOfRoom == 0 && !target.PostingMaster)
+            {
+                ReservationPackageSharing.SyncFromMain(ReservationPackageSharing.ResolveOwnerID(pNewReservationID, pt), pt);
+                return 0;
+            }
             //dbo.ReservationPackage
             Expression expP = new Expression("ReservationID", ReservationID, "=");
             ArrayList arrP = pt.FindByExpression("ReservationPackage", expP);
@@ -2546,6 +2552,7 @@ namespace BaseBusiness.BO
                 }
                 #endregion
             }
+            ReservationPackageSharing.SyncFromMain(pNewReservationID, pt);
             return 0;
         }
 

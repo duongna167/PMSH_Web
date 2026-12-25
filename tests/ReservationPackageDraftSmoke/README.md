@@ -1,0 +1,27 @@
+Run the client checks from the repository root:
+
+```powershell
+node tests/ReservationPackageDraftSmoke/client.cjs
+dotnet run --project tests/ReservationPackageDraftSmoke
+```
+
+Optional integration checks require access to the configured `oneSPMS_new` test database. Build the smoke project, then run from `WebApp` so the normal configuration is used:
+
+```powershell
+dotnet build tests/ReservationPackageDraftSmoke
+cd WebApp
+dotnet ../tests/ReservationPackageDraftSmoke/bin/Debug/net9.0/ReservationPackageDraftSmoke.dll --database
+```
+
+Integration checks use the actual preview, persistence, recalculation, and reservation-save methods. They roll back the successful fixture and deliberately fail the second draft in a full save, checking that no reservation, package, folio, amount, activity, or profile changes remain. SQL identity sequences can advance during these rollback checks.
+
+The checks also cover package inheritance for room sharers without duplicated chargeable rows, confirmation isolation, zero-priced included package information in Billing, and closing New Reservation independently of page-specific reset functions.
+
+An explicit repair command is available for an existing main reservation in the test database:
+
+```powershell
+# From WebApp; replace 117 with the main reservation ID to synchronize.
+dotnet ../tests/ReservationPackageDraftSmoke/bin/Debug/net9.0/ReservationPackageDraftSmoke.dll --database --sync-main 117
+```
+
+Unlike the smoke fixtures, this explicit command commits inherited package summaries and PackageOption flags on eligible room sharers. It does not create chargeable package copies or modify posted financial entries.

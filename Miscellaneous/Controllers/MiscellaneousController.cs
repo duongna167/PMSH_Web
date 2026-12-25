@@ -265,7 +265,6 @@ namespace Miscellaneous.Controllers
             ViewBag.BusinessDate = _iMiscellaneousService.GetMealBusinessDate().ToString("yyyy-MM-dd");
             ViewBag.ZoneCodes = PropertyUtils.ConvertToList<ZoneModel>(ZoneBO.Instance.FindAll())
                 .Select(z => z.Code).Where(c => !string.IsNullOrWhiteSpace(c)).OrderBy(c => c).ToList();
-
             ConnectCardReader();
             return View();
         }

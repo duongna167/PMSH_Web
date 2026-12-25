@@ -290,7 +290,7 @@
                     </button>
                     <button type="button" class="mui-button mui-button-new" onclick="scanReservationProfile(this)" id="btnScanReservation">Scan</button>
                     <button class="mui-button mui-button-new" onclick="resetForm()" id="btnClear">Clear</button>
-                    <button class="mui-button mui-button-new" onclick="closeForm()">
+                    <button type="button" class="mui-button mui-button-new" onclick="closeForm(this)">
                         Close
                     </button>
                 </div>
@@ -542,8 +542,12 @@
                                     <div class="nr-ctl"><input type="text" id="txtNetAmount" value="0" class="form-control nr-num" /></div>
                                                 </div>
                                 <div class="nr-row">
-                                    <label class="nr-lbl" for="txtPackage">Packages</label>
-                                    <div class="nr-ctl"><select id="txtPackage" class="form-control" asp-items="ViewBag.cboPackage"></select></div>
+                                    <label class="nr-lbl" for="txtPackageDisplay">Packages</label>
+                                    <div class="nr-ctl">
+                                        <select id="txtPackage" hidden asp-items="ViewBag.cboPackage"></select>
+                                        <input id="txtPackageDisplay" readonly class="form-control" />
+                                        <button type="button" onclick="openModalPackage()" class="btn-search-icon" aria-label="Open reservation packages"><i class="fa-solid fa-arrow-down"></i></button>
+                                    </div>
                                             </div>
                                 <div class="nr-row">
                                     <label class="nr-lbl" for="txtAllotment">Allotment</label>
@@ -917,7 +921,7 @@
         '#txtAgent', '#txtCompany', '#txtGroupCode', '#txtContact', '#txtContactPhone',
         '#arrivalShow', '#nights', '#departureShow', '#adults', '#c', '#c1', '#c2', '#numRooms',
         '#txtRoomType', '#txtRTC', '#roomSelect', '#txtRN', '#txtRateCode',
-        '#txtRateAmount', '#txtRateCurrency', '#txtNetAmount', '#txtPackage', '#txtAllotment',
+        '#txtRateAmount', '#txtRateCurrency', '#txtNetAmount', '#txtPackageDisplay', '#txtAllotment',
         '#txtDiscountPercent', '#txtDiscountAmount', '#txtReason',
         '#txtResType', '#txtMarket', '#txtSource', '#txtPersonInCharge', '#txtPayment', '#txtCRSNo', '#txtBooker', '#txtETA', '#txtETD',
         '#txtPreference', '#txtPromotion', '#txtItemInventory', '#txtColor',
@@ -1127,11 +1131,13 @@
         });
     })();
     var checkEdit = false;
+    var reservationSaving = false;
 
     $(document).ready(async function () {
         await window.initDateInputs();
         applyNewReservationTabOrder();
         $("#txtRateCurrency").val('VND');
+        resetReservationPackageDrafts();
         checkEdit = false;
         var result = @Json.Serialize(ViewBag.Reservation);
         console.log('resultViewBag.Reservation:',result);
@@ -1357,6 +1363,7 @@
         $("#dropOffDate").val(result.dropOffDepartureDate.split("T")[0]);
         $("#dropOffDescription").val(result.dropOffDescription);
         $("#txtPackage").val(result.packageId);
+        syncReservationPackageField(result.packages || '');
         $("#txtRateCodeID").val(result.rateCodeId);
         $("#txtRateCode").val(result.rateCode);
         $("#txtRateCurrency").val(result.currencyId || "VND");
@@ -2441,6 +2448,11 @@
     }
 
    function OkReservation(type, closeAfterSave) {
+        if (reservationSaving) return;
+        if (packageDraftBusy) {
+            showToast('Warning', 'Please wait for the package selection to finish.', false);
+            return;
+        }
         if (closeAfterSave === undefined) closeAfterSave = true;
         // Booking đã Check Out không được sửa
         if (checkEdit && Number(reservationStatus) === 2) {
@@ -2531,7 +2543,8 @@
         formData.append('dropOffDescription', $("#dropOffDescription").val());
         formData.append('packageID', $("#txtPackage").val());
         formData.append('passport', $("#txtPassport").val());
-        formData.append('packages', $('#txtPackage').find('option:selected').text());
+        formData.append('packages', $('#txtPackageDisplay').val() || '');
+        if (!checkEdit) appendReservationPackageDrafts(formData);
         formData.append('rateCodeID', $("#txtRateCodeID").val());
         formData.append('rateCode', $("#txtRateCode").val());
         formData.append('rateAmount', $("#txtRateAmount").val());
@@ -2561,6 +2574,8 @@
         formData.append('crsNo', ($('#txtCRSNo').val() || '').trim());
         formData.append('promotionId', $('#txtPromotion').val() || '');
 
+        reservationSaving = true;
+        $('#btnSaveReservation, #btnOkReservation').prop('disabled', true);
         $.ajax({
             url: '/Reservation/SaveReservation',
             type: 'POST',
@@ -2571,9 +2586,11 @@
                 if (data.code == 0) {
                      $("#btnSearchResv").trigger("click");
                     if (closeAfterSave) {
-                    resetForm();
-                    $('#newReservationModal').modal('hide');
+                    closeForm();
                     } else {
+                        idReservation = Number(data.id) || Number(idReservation) || 0;
+                        checkEdit = idReservation > 0;
+                        resetReservationPackageDrafts();
                         // Save: giữ form, nạp lại booking vừa lưu ở chế độ sửa (có ID → bật Option, nút chức năng phía dưới)
                         showToast('Success', data.msg || 'Saved successfully.', true);
                         reloadReservationForm(Number(data.id) || Number(idReservation) || 0);
@@ -2584,7 +2601,11 @@
 
             },
             error: function (xhr, statusText, err) {
-
+                showToast('Error', 'Could not save the reservation. Please try again.', false);
+            },
+            complete: function () {
+                reservationSaving = false;
+                $('#btnSaveReservation, #btnOkReservation').prop('disabled', false);
             }
         });
 
@@ -2614,13 +2635,21 @@
             }
         });
     }
-    function closeForm() {
-        resetForm();
-        $('#newReservationModal').modal('hide');
+    function closeForm(button) {
+        // Closing must not depend on page-specific grid/reset code.
+        var modal = button ? $(button).closest('.modal') : $('#partial-content').closest('.modal');
+        if (!modal.length) modal = $('#newReservationModal');
+        modal.modal('hide');
+        resetReservationPackageDrafts();
+        idReservation = 0;
+        checkEdit = false;
+        // The layout will load a fresh form on the next open, on every page.
+        if (typeof isFormLoaded !== 'undefined') isFormLoaded = false;
         $('#txtName').removeClass('is-invalid is-valid').attr('aria-invalid', 'false');
     }
 
     function resetForm() {
+        resetReservationPackageDrafts();
         checkEdit = false;
         profileIndividualID = 0;
         // Trong modal context (SearchReservation), không reset các biến toàn cục dùng chung
@@ -2715,6 +2744,7 @@
         $("#dropOffDate").val('');
         $("#dropOffDescription").val('');
         $("#txtPackage").val(0);
+        syncReservationPackageField('');
         $("#txtPassport").val('');
         $("#txtIdentityCard").val('');
         $("#txtRateCodeID").val('');
@@ -2798,6 +2828,9 @@
         $('#txtAllotmentID').val('');
         $('#txtAllotment').val('');
         $('#txtPackage').val(0);
+        if (reservationPackageDrafts.length > 0) {
+            syncReservationPackageField([...new Set(reservationPackageDrafts.map(function (row) { return row.package; }))].join(','));
+        } else syncReservationPackageField('');
         $('#txtItemInventory').val(0);
         $('#txtPreference').val('');
     }

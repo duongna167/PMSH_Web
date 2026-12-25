@@ -81,7 +81,7 @@ var huneKeys = (function(){
     function date(value){return value?moment(value).format('DD/MM/YYYY'):''}
     function init(){
         if(grid)return;
-        var cols=[['Process','Process',65],['Room','Rm',65],['HuneCardSerial','Key',115],['MainGuest','MG',45],['Name','Name',180],['FirstName','FirstName',95],['BalanceUSD','Balance',100],['BalanceVND','Balance(VND)',110],['RoomType','R.Type',75],['Arrival','Arrival',100],['Departure','Departure',100],['Adult','A',40],['Child','1',40],['Child1','2',40],['Child2','3',40],['Status','Status',90],['Rate','Rate',100],['ReservationHolder','Holder',100],['Group','Group',90],['ConfirmationNo','Conf.No',90],['CRSNo','CRS.No',90]];
+        var cols=[['Process','Process',65],['Room','Rm',65],['HuneCardSerial','Key',115],['MealCardId','Card ID',100],['MainGuest','MG',45],['Name','Name',180],['FirstName','FirstName',95],['BalanceUSD','Balance',100],['BalanceVND','Balance(VND)',110],['RoomType','R.Type',75],['Arrival','Arrival',100],['Departure','Departure',100],['Adult','A',40],['Child','1',40],['Child1','2',40],['Child2','3',40],['Status','Status',90],['Rate','Rate',100],['ReservationHolder','Holder',100],['Group','Group',90],['ConfirmationNo','Conf.No',90],['CRSNo','CRS.No',90]];
         grid=$('#hk_grid').dxDataGrid({dataSource:[],keyExpr:'ReservationID',height:350,showBorders:true,columnAutoWidth:false,allowColumnReordering:false,allowColumnResizing:false,
           selection:{mode:'multiple',showCheckBoxesMode:'always'},paging:{pageSize:20},pager:{visible:true,showInfo:true},
           columns:cols.map(function(c){var col={dataField:c[0],caption:c[1],width:c[2]};if(c[0]==='HuneCardSerial')col.calculateCellValue=function(row){return row.HuneCardSerial||''};if(['Arrival','Departure'].includes(c[0])){col.dataType='date';col.format='dd/MM/yyyy'}if(['BalanceUSD','BalanceVND','Rate'].includes(c[0]))col.customizeText=function(e){return Number(e.value||0).toLocaleString('vi-VN')};return col}),
@@ -131,7 +131,7 @@ var huneKeys = (function(){
                     if(result.outcome!=='Read')throw Error(result.message||'Cannot read this card.');
                     var mappings=await $.getJSON('/FrontDesk/GetHuneRoomMappings');var matches=Object.keys(mappings).filter(function(room){var address=mappings[room];return /^\d{1,10}$/.test(room)&&((Number(address.slice(2,4))-1)*32+Number(address.slice(4,6))-1)*100+Number(address.slice(6,9))===result.packedRoom&&Number(address.slice(9,11))===result.door;});
                     var room=matches.length===1?'Room '+matches[0]:'Hune room code '+(result.packedRoom??'?');
-                    $('#hk_deviceResult').text('[PHYSICAL CARD] Card read successfully.\nSerial: '+result.cardSn+'\nCard Number: '+result.cardNo+'\nAddress: '+room+'\nExpiry: '+(result.expiresAt?moment(result.expiresAt).format('DD/MM/YYYY HH:mm:ss'):'Unavailable'));
+                    $('#hk_deviceResult').text('[PHYSICAL CARD] Card read successfully.\nSerial: '+result.cardSn+'\nCard Number: '+result.cardNo+'\nCard ID: '+(result.cardId||'Unavailable')+'\nAddress: '+room+'\nExpiry: '+(result.expiresAt?moment(result.expiresAt).format('DD/MM/YYYY HH:mm:ss'):'Unavailable'));
                 }finally{if(readOperation===verifyId)readOperation=null;}
                 return;
             }
@@ -163,8 +163,8 @@ var huneKeys = (function(){
             if(issued.outcome!=='Verified'||!issued.saved)throw Error(issued.message||'Write outcome is unknown. Keep the card for inspection.');
             var saved=issued.saved;
             if(saved.terminateOld)rows.forEach(function(other){if(Number(other.ReservationID)!==job.reservationId&&String(other.Room||'').trim()===String(saved.room||'').trim()){other.HuneCardSerial='';other.KeyRoomStatus='';}});
-            var row=rows.find(function(r){return Number(r.ReservationID)===job.reservationId;});if(row)row.HuneCardSerial=saved.serial;grid.refresh();
-            setState('Success');$('#hk_deviceResult').text('Card written and verified successfully.\nSerial: '+saved.serial+'\nCard Number: '+saved.cardNo);previousSerial=saved.serial;position++;nativeWriting=false;await nextJob(station);
+            var row=rows.find(function(r){return Number(r.ReservationID)===job.reservationId;});if(row){row.HuneCardSerial=saved.serial;if(saved.mealCardId)row.MealCardId=saved.mealCardId;}grid.refresh();
+            setState('Success');$('#hk_deviceResult').text('Card written and verified successfully.\nSerial: '+saved.serial+'\nCard Number: '+saved.cardNo+(saved.mealCardId?'\nCard ID: '+saved.mealCardId:''));previousSerial=saved.serial;position++;nativeWriting=false;await nextJob(station);
         }catch(error){$('#hk_deviceResult').text(failure(error));stopBatch(failure(error));}
         finally{clearInterval(countdownTimer);clearInterval(progressTimer);nativeWriting=false;}
     }

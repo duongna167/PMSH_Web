@@ -76,6 +76,7 @@ namespace Reservation.Dto
         public string? PackageId { get; set; }
         public string? Passport { get; set; }
         public string? Packages { get; set; }
+        public List<ReservationPackageDraftRequest> DraftPackages { get; set; } = new();
         public string? RateCodeId { get; set; }
         public string? RateCode { get; set; }
         public string? RateAmount { get; set; }
