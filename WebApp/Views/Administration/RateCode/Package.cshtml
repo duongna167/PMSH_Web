@@ -23,6 +23,11 @@
     max-height: 100px !important;
     overflow-y: auto;
 }
+    #pak_modalMain #pak_price,
+    #pak_modalMain #pak_priceAfterTax,
+    #pak_modalMain #pak_allowanceAmount {
+        text-align: right;
+    }
 
     /* Full-height detail grid inside 4:3 modal (same flex pattern as ItemCategory forms + modal-ratio .mui-card) */
     #pak_modalMain .pak_modalFill {
@@ -356,7 +361,7 @@
                                                     Price ++
                                                 </label>
                                                 <div class="col-md-8">
-                                                    <input type="number" class="form-control" name="pak_price" id="pak_price" />
+                                                    <input type="text" class="form-control" name="pak_price" id="pak_price" inputmode="numeric" autocomplete="off" />
                                                     <div class="invalid-feedback"></div>
                                                 </div>
                                             </div>
@@ -368,7 +373,7 @@
                                                     Price Net
                                                 </label>
                                                 <div class="col-md-8">
-                                                    <input type="number" class="form-control" name="pak_priceAfterTax" id="pak_priceAfterTax" />
+                                                    <input type="text" class="form-control" name="pak_priceAfterTax" id="pak_priceAfterTax" inputmode="numeric" autocomplete="off" />
                                                     <div class="invalid-feedback"></div>
                                                 </div>
                                             </div>
@@ -380,7 +385,7 @@
                                                     Allowance
                                                 </label>
                                                 <div class="col-md-8">
-                                                    <input type="number" class="form-control" id="pak_allowanceAmount" name="pak_allowanceAmount" />
+                                                    <input type="text" class="form-control" id="pak_allowanceAmount" name="pak_allowanceAmount" inputmode="numeric" autocomplete="off" />
                                                     <div class="invalid-feedback"></div>
                                                 </div>
                                             </div>
@@ -525,6 +530,7 @@
         let packageLoadRequest = 0;
 
         let selectedDetailRow = null;
+        let pakPriceCalcLock = false;
 
         const sel = {
             modalMain: "#pak_modalMain",
@@ -822,6 +828,68 @@
             $(document).off("click.pak", sel.btnDeleteDetail).on("click.pak", sel.btnDeleteDetail, function () {
                 deleteDetail();
             });
+
+            $(document).off("blur.pakPrice", sel.price).on("blur.pakPrice", sel.price, function () {
+                recalcPackagePrices(false);
+            });
+            $(document).off("blur.pakPrice", sel.priceAfterTax).on("blur.pakPrice", sel.priceAfterTax, function () {
+                recalcPackagePrices(true);
+            });
+            $(document).off("blur.pakPrice", sel.allowanceAmount).on("blur.pakPrice", sel.allowanceAmount, function () {
+                const n = pakParseMoney($(this).val());
+                $(this).val(n == null ? "" : pakFormatMoney(n));
+            });
+            $(document).off("change.pakPrice", sel.transactionCodeDT).on("change.pakPrice", sel.transactionCodeDT, function () {
+                recalcFromTransChange();
+            });
+            const tsEl = document.querySelector(sel.transactionCodeDT);
+            if (tsEl && tsEl.tomselect && !tsEl.dataset.pakPriceTs) {
+                tsEl.dataset.pakPriceTs = "1";
+                tsEl.tomselect.on("change", recalcFromTransChange);
+            }
+        }
+
+        function recalcFromTransChange() {
+            const plus = String($(sel.price).val() || "").trim();
+            const net = String($(sel.priceAfterTax).val() || "").trim();
+            if (plus !== "") recalcPackagePrices(false);
+            else if (net !== "") recalcPackagePrices(true);
+        }
+
+        function pakParseMoney(value) {
+            const s = String(value ?? "").trim().replace(/\./g, "").replace(",", ".");
+            if (s === "") return null;
+            const n = parseFloat(s);
+            return Number.isNaN(n) ? null : n;
+        }
+        function pakFormatMoney(n) {
+            if (n == null || n === "") return "";
+            const num = Number(n);
+            if (Number.isNaN(num)) return "";
+            return Math.round(num).toLocaleString("vi-VN");
+        }
+        function recalcPackagePrices(fromNet) {
+            if (pakPriceCalcLock) return;
+            const src = fromNet ? sel.priceAfterTax : sel.price;
+            const amount = pakParseMoney($(src).val());
+            if (amount == null || amount < 0) return;
+            const trans = String(pakTsRaw(sel.transactionCodeDT) || "").trim();
+            if (!trans || trans === "0") {
+                $(src).val(pakFormatMoney(amount));
+                return;
+            }
+            pakPriceCalcLock = true;
+            $.get("/Administration/RateCode/CalculatePackagePrice", { transCode: trans, amount: amount, fromNet: fromNet })
+                .done(function (res) {
+                    if (!res || res.success === false) {
+                        $(src).val(pakFormatMoney(amount));
+                        return;
+                    }
+                    $(sel.price).val(pakFormatMoney(res.price));
+                    $(sel.priceAfterTax).val(pakFormatMoney(res.priceNet));
+                })
+                .fail(function () { $(src).val(pakFormatMoney(amount)); })
+                .always(function () { pakPriceCalcLock = false; });
         }
 
         function openSearch() {
@@ -893,8 +961,8 @@
                     { dataField: "id", visible: false },
                     { dataField: "transCode", caption: "Trans. Code", width: 90 },
                     { dataField: "transactionDescription", caption: "Description",cssClass: "col-description"},
-                    { dataField: "price", caption: "Price ++", format: "#,##0", dataType: "number", width: 70 },
-                    { dataField: "priceAfterTax", caption: "Price Net", format: "#,##0", dataType: "number", width: 70 },
+                    { dataField: "price", caption: "Price ++", format: "#,##0", dataType: "number", width: 90, alignment: "right", customizeText: e => pakFormatMoney(e.value) },
+                    { dataField: "priceAfterTax", caption: "Price Net", format: "#,##0", dataType: "number", width: 90, alignment: "right", customizeText: e => pakFormatMoney(e.value) },
                     { dataField: "currencyID", caption: "Currency", width: 80 },
                     { dataField: "startDate", caption: "Start Date", width: 80, dataType: "date", format: "dd/MM/yyyy" },
                     { dataField: "endDate", caption: "End Date", width: 80, dataType: "date", format: "dd/MM/yyyy" },
@@ -921,9 +989,9 @@
             setTomSelectValue(sel.transactionCodeDT,d.transCode ?? "");
             setTomSelectValue(sel.currencyID,d.currencyID ?? "");
 
-            $(sel.price).val(d.price);
-            $(sel.priceAfterTax).val(d.priceAfterTax);
-            $(sel.allowanceAmount).val(d.allowanceAmount);
+            $(sel.price).val(pakFormatMoney(d.price));
+            $(sel.priceAfterTax).val(pakFormatMoney(d.priceAfterTax));
+            $(sel.allowanceAmount).val(d.allowanceAmount == null || d.allowanceAmount === "" ? "" : pakFormatMoney(d.allowanceAmount));
 
             setTomSelectValue(sel.rhythmPostingID,d.rhythmPostingID ?? "");
             setTomSelectValue(sel.calculationRuleID,d.calculationRuleID ?? "");
@@ -1090,12 +1158,9 @@
             let rhythm = parseInt(String(pakTsRaw(sel.rhythmPostingID)).trim(), 10);
             if (Number.isNaN(rhythm)) rhythm = 0;
 
-            const priceStr = $(sel.price).val();
-            const priceNetStr = $(sel.priceAfterTax).val();
-            const allowanceStr = $(sel.allowanceAmount).val();
-            const price = priceStr === "" || priceStr === null ? null : parseFloat(priceStr);
-            const priceAfterTax = priceNetStr === "" || priceNetStr === null ? null : parseFloat(priceNetStr);
-            const allowanceAmount = allowanceStr === "" || allowanceStr === null ? null : parseFloat(allowanceStr);
+            const price = pakParseMoney($(sel.price).val());
+            const priceAfterTax = pakParseMoney($(sel.priceAfterTax).val());
+            const allowanceAmount = pakParseMoney($(sel.allowanceAmount).val());
 
             return {
                 ID: parseInt($(sel.packageDetailID).val(), 10) || 0,

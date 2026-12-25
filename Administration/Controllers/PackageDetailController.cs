@@ -68,6 +68,22 @@ namespace Administration.Controllers
             }
         }
 
+        [HttpGet("CalculatePackagePrice")]
+        public IActionResult CalculatePackagePrice(string transCode, decimal amount, bool fromNet)
+        {
+            if (string.IsNullOrWhiteSpace(transCode))
+                return BadRequest(new { success = false, message = "Transaction Code is required." });
+            try
+            {
+                var (price, priceNet) = _packagedetail.CalculatePrices(transCode, amount, fromNet);
+                return Ok(new { success = true, price, priceNet });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new { success = false, message = ex.Message });
+            }
+        }
+
         [HttpPost("SaveDetailPackage")]
         public IActionResult SaveDetailPackage([FromBody] PackageDetailDTO dto)
         {
