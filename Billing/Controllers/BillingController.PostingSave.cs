@@ -4,6 +4,7 @@ using BaseBusiness.Contants;
 using BaseBusiness.Model;
 using BaseBusiness.util;
 using Billing.Dto;
+using Billing.Services.Implements;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using System;
@@ -128,6 +129,7 @@ namespace Billing.Controllers
                 DateTime sysDate = TextUtils.GetSystemDate();
                 DateTime businessDate = TextUtils.GetBusinessDateTime();
                 string lastInvoiceNo = string.Empty;
+                var payments = new Dictionary<int, PostingPaymentSnapshot>();
                 _logger.LogInformation(
                     "PostingSaveDetail started. TraceId={TraceId}, ReservationID={ReservationID}, FolioNo={FolioNo}, DetailCount={DetailCount}, ConfirmNo={ConfirmNo}",
                     traceId,
@@ -160,8 +162,10 @@ namespace Billing.Controllers
                         item.Quantity,
                         item.RoomID);
 
-                    lastInvoiceNo = PostDetailItem(context, item, request.ChkExpressService, pt, sysDate, businessDate, traceId, index);
+                    lastInvoiceNo = PostDetailItem(context, item, request.ChkExpressService, pt, sysDate, businessDate, traceId, index, payments);
                 }
+
+                foreach (var snapshot in payments.Values) snapshot.AssertUnchanged(pt);
 
                 ExecutePostingStep(
                     traceId,
@@ -232,7 +236,8 @@ namespace Billing.Controllers
             DateTime sysDate,
             DateTime businessDate,
             string traceId,
-            int itemIndex)
+            int itemIndex,
+            Dictionary<int, PostingPaymentSnapshot> payments)
         {
             if (string.IsNullOrWhiteSpace(sourceItem.TransactionCode))
             {
@@ -297,6 +302,8 @@ namespace Billing.Controllers
             {
                 throw new Exception(string.IsNullOrWhiteSpace(message) ? "Could not resolve folio." : message);
             }
+
+            if (!payments.ContainsKey(folioId)) payments.Add(folioId, PostingPaymentSnapshot.Capture(pt, folioId));
 
             string currencyId = string.IsNullOrWhiteSpace(sourceItem.CurrencyID)
                 ? context.CurrencyLocal

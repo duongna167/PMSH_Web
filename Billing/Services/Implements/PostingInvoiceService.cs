@@ -41,6 +41,8 @@ namespace Billing.Services.Implements
 
                 if (folioId <= 0) return false;
 
+                var payments = PostingPaymentSnapshot.Capture(pt, folioId);
+
                 FolioDetailModel mFD_Group = new();
                 FolioDetailModel mFD_Subgroup = new();
                 FolioDetailModel mFD_Detail = new();
@@ -123,6 +125,7 @@ namespace Billing.Services.Implements
                     request.BusinessDate,
                     rsvId,
                     folioId,
+                    payments,
                     ref message);
 
                 return true;
@@ -523,6 +526,7 @@ namespace Billing.Services.Implements
             DateTime _BusinessDate,
             int _RsvID,
             int FolioID,
+            PostingPaymentSnapshot payments,
             ref string _Message)
         {
             mFD_Group.Price = mFD_Group.Amount;
@@ -551,6 +555,7 @@ namespace Billing.Services.Implements
                 Property = "PMS"
             });
 
+            payments.AssertUnchanged(pt);
             pt.CommitTransaction();
             pt.CloseConnection();
         }

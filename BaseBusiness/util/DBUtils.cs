@@ -72,7 +72,7 @@ namespace BaseBusiness.util
 			}
 			s1 = s1.Substring(0, s1.Length - 1);
 			s2 = s2.Substring(0, s2.Length - 1);
-			return string.Format("INSERT INTO {0} ({1}) VALUES ({2})  SELECT @@IDENTITY AS 'ID'", tableName, s1, s2);
+			return string.Format("INSERT INTO {0} ({1}) VALUES ({2})  SELECT SCOPE_IDENTITY() AS 'ID'", tableName, s1, s2);
 		}
 
 		public static string SQLUpdate(BaseModel model)

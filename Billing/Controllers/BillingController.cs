@@ -830,11 +830,14 @@ namespace Billing.Controllers
         private ActionResult PostPaymentCore()
         {
             ProcessTransactions pt = new ProcessTransactions();
+            string paymentStage = "ValidateRequest";
+            string traceId = HttpContext.TraceIdentifier;
+            Guid smcRequest = Guid.Empty;
+            int reservationID = 0, folioID = 0, receiptID = 0;
             try
             {
                 bool smcPayment = Request.Form["paymentMethod"] == "SMC";
                 SmcPaymentService? smcService = smcPayment ? new SmcPaymentService(_configuration) : null;
-                Guid smcRequest = Guid.Empty;
                 string smcCard = "";
                 if (smcPayment)
                 {
@@ -844,15 +847,19 @@ namespace Billing.Controllers
                     if (!Guid.TryParse(Request.Form["paymentRequestId"], out smcRequest) || smcRequest == Guid.Empty)
                         return Json(new { code = 1, msg = "Invalid payment request. Please reopen Payment." });
                 }
+                paymentStage = "OpenTransaction";
                 pt.OpenConnection();
                 pt.BeginTransaction();
 
-                int reservationID = int.Parse(Request.Form["rsvID"].ToString());
+                reservationID = int.Parse(Request.Form["rsvID"].ToString());
                 int transID = int.Parse(Request.Form["transID"].ToString());
-                int folioID = int.Parse(Request.Form["folioNoID"].ToString());
+                folioID = int.Parse(Request.Form["folioNoID"].ToString());
+                _logger.LogInformation("Card payment started. TraceId={TraceId}, RequestId={RequestId}, SqlServer={SqlServer}, Database={Database}, ReservationID={ReservationID}, FolioID={FolioID}",
+                    traceId, smcRequest, pt.Connection.DataSource, pt.Connection.Database, reservationID, folioID);
 
                 if (smcPayment)
                 {
+                    paymentStage = "CheckExistingReceipt";
                     SmcPaymentService.LockRequest(pt.Connection, pt.Transaction, smcRequest);
                     using var duplicate = new SqlCommand("SELECT FolioID,ReservationID,Amount,Reference,UserID FROM dbo.FolioDetail WHERE Reference LIKE @prefix", pt.Connection, pt.Transaction);
                     duplicate.Parameters.AddWithValue("@prefix", "SMC:" + smcRequest.ToString("N") + ":%");
@@ -874,7 +881,9 @@ namespace Billing.Controllers
                                 folioID, reservationID, HttpContext.Session.GetString("LoginName") ?? "PMS", smcRequest);
                             if (paidReference != $"SMC:{smcRequest:N}:{smcCard}:{verifiedFolio}")
                                 throw new InvalidOperationException("The PMS receipt does not match its SMC payment. Reconciliation is required.");
+                            paymentStage = "CommitVerifiedReceipt";
                             pt.CommitTransaction();
+                            _logger.LogInformation("Card payment retry verified. TraceId={TraceId}, RequestId={RequestId}, FolioID={FolioID}", traceId, smcRequest, folioID);
                             return Json(new { code = 0, msg = "This payment was already completed. The card has not been charged again." });
                         }
                     }
@@ -940,17 +949,24 @@ namespace Billing.Controllers
                     if (Convert.ToInt32(shift.ExecuteScalar()) != 1) throw new InvalidOperationException("The cashier shift is invalid or has been closed.");
                     var actor = HttpContext.Session.GetString("LoginName") ?? "PMS";
                     decimal expectedNet = decimal.Parse(Request.Form["benefitNet"].ToString(), CultureInfo.InvariantCulture);
+                    paymentStage = "EvaluateBenefit";
                     var benefit = smcService!.EvaluateBenefit(pt.Connection, pt.Transaction, smcCard, folioID, reservationID, true, smcRequest, expectedNet, actor);
+                    paymentStage = "PostBenefitAdjustments";
                     smcService.PostBenefitAdjustments(pt, benefit, folioID, reservationID, shiftID, HttpContext.Session.GetInt32("UserID")!.Value, actor, smcRequest);
                     amount = benefit.NetAmount;
+                    paymentStage = "ReadWallet";
                     var card = smcService.Lookup(pt.Connection, pt.Transaction, smcCard);
+                    paymentStage = "DebitWallet";
                     smcFolioId = amount == 0 ? 0 : smcService.Debit(pt.Connection, pt.Transaction, card, amount, folioID, reservationID, actor, smcRequest);
+                    paymentStage = "AttachBenefit";
                     smcService.AttachBenefit(pt.Connection, pt.Transaction, smcRequest, smcFolioId);
                 }
 
+                paymentStage = "CreateReceipt";
                 TransactionsModel trans = (TransactionsModel)TransactionsBO.Instance.FindByPrimaryKey(transID);
-                string invoiceNo = (FolioDetailBO.GetTopInvoiceNo() + 1).ToString();
-                string transactionNo = (FolioDetailBO.GetTopTransactioNo()).ToString();
+                // Benefits above have already inserted uncommitted FolioDetail rows.
+                // The BO numbering helpers open a second connection and can wait on
+                // this transaction's own locks. Use the new receipt ID, as posting does.
 
                 #region insert vào folio detail
                 FolioDetailModel folioDetail = new FolioDetailModel();
@@ -960,8 +976,8 @@ namespace Billing.Controllers
                 folioDetail.CashierNo = shiftName;
                 folioDetail.ReservationID = folioDetail.OriginReservationID = reservationID;
                 folioDetail.FolioID = folioDetail.OriginFolioID = folio[0].ID;
-                folioDetail.InvoiceNo = invoiceNo;
-                folioDetail.TransactionNo = transactionNo;
+                folioDetail.InvoiceNo = "0";
+                folioDetail.TransactionNo = "0";
                 folioDetail.ReceiptNo = "";
                 folioDetail.TransactionDate = TextUtils.GetBusinessDateTime();
                 folioDetail.ProfitCenterID = 2;
@@ -1008,26 +1024,35 @@ namespace Billing.Controllers
                 folioDetail.ARTransID = 0;
                 folioDetail.IsTransfer = false;
                 folioDetail.ID = (int)pt.Insert(folioDetail);
+                receiptID = folioDetail.ID;
+                folioDetail.InvoiceNo = folioDetail.TransactionNo = folioDetail.ID.ToString(CultureInfo.InvariantCulture);
+                pt.Update(folioDetail);
                 InsertPostingHistory(pt, folioDetail, "[PAY]", 9);
                 #endregion
 
                 #region update lại balance của reservation và folio
                 // Như WinForms: folio chỉ tính dòng của folio đó, booking chỉ tính các folio của chính nó
                 string balanceError = "";
+                paymentStage = "UpdateBalances";
                 if (!CasheringUtils.UpdateBalance(reservationID, folio[0].ID, pt, ref balanceError))
                     throw new Exception(balanceError);
                 #endregion
                 using var balanceCommand = new SqlCommand("SELECT BalanceVND FROM dbo.Folio WHERE ID=@id", pt.Connection, pt.Transaction);
                 balanceCommand.Parameters.AddWithValue("@id", folio[0].ID);
                 decimal folioBalance = Convert.ToDecimal(balanceCommand.ExecuteScalar());
+                paymentStage = "CommitPayment";
                 pt.CommitTransaction();
-                return Json(new { code = 0, msg = "Payment was posted successfully", balanceVND = folioBalance });
+                _logger.LogInformation("Card payment committed. TraceId={TraceId}, RequestId={RequestId}, ReservationID={ReservationID}, FolioID={FolioID}, ReceiptID={ReceiptID}, SmcFolioID={SmcFolioID}, Amount={Amount}, BalanceVND={BalanceVND}",
+                    traceId, smcRequest, reservationID, folioID, receiptID, smcFolioId, amount, folioBalance);
+                return Json(new { code = 0, msg = "Payment was posted successfully", balanceVND = folioBalance, receiptId = receiptID, paymentRequestId = smcRequest, traceId });
 
             }
             catch (Exception ex)
             {
                 try { pt.RollBack(); } catch (InvalidOperationException) { } catch (NullReferenceException) { }
-                return Json(new { code = 1, msg = ex.Message });
+                _logger.LogError(ex, "Card payment failed. TraceId={TraceId}, RequestId={RequestId}, Stage={Stage}, ReservationID={ReservationID}, FolioID={FolioID}, ReceiptID={ReceiptID}",
+                    traceId, smcRequest, paymentStage, reservationID, folioID, receiptID);
+                return Json(new { code = 1, msg = ex.Message + " (Mã tra cứu: " + traceId + ")", traceId });
             }
             finally
             {
@@ -1061,7 +1086,7 @@ namespace Billing.Controllers
                         // Cùng điều kiện với dbo.getBalanceOfFolio (công thức của WinForms)
                         DataTable sum = TextUtils.Select(
                             "SELECT ISNULL(SUM(Amount), 0), ISNULL(SUM(CASE WHEN Amount > 0 THEN Amount ELSE 0 END), 0) " +
-                            "FROM FolioDetail WITH (NOLOCK) " +
+                            "FROM FolioDetail WITH (READCOMMITTEDLOCK) " +
                             $"WHERE FolioID IN ({folioIds}) AND CurrencyID = 'VND' AND RowState = 1 AND Status = 0 " +
                             "AND TransactionCode <> ISNULL(dbo.fnGetConfigsystem('CheckedInDepositCode'), '')");
                         balance = Convert.ToDecimal(sum.Rows[0][0]);

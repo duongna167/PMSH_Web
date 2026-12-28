@@ -112,14 +112,14 @@ public sealed class SmcPaymentService
         public List<BenefitGroup> Groups { get; set; } = new();
     }
     private string BenefitSourceJoin => @"
- JOIN dbo.Transactions src ON src.Code=d.TransactionCode
+ LEFT JOIN dbo.Transactions src ON src.Code=d.TransactionCode
  LEFT JOIN dbo.Transactions adj ON adj.Code=NULLIF(src.AdjustmentCode,'')
  LEFT JOIN " + smc + @".dbo.SmcBenefitPmsGroupMap gm ON gm.SourceGroupCode=CASE WHEN d.GroupCode='PKG' THEN adj.GroupCode ELSE d.GroupCode END AND gm.IsActive=1
  LEFT JOIN " + smc + @".dbo.SmcBenefitPmsTransactionMap tm ON tm.SourceTransactionCode=d.TransactionCode AND tm.IsActive=1
  -- PMS payments use STAY regardless of the original charge group.
  -- Keep each source transaction's adjustment code for correct revenue/tax posting.
  CROSS APPLY(SELECT CAST('STAY' AS varchar(20)) BenefitGroupCode,
-  COALESCE(NULLIF(tm.AdjustmentCode,''),NULLIF(src.AdjustmentCode,''),gm.AdjustmentCode) AdjustmentCode) map ";
+  COALESCE(NULLIF(LTRIM(RTRIM(tm.AdjustmentCode)),''),NULLIF(LTRIM(RTRIM(src.AdjustmentCode)),''),NULLIF(LTRIM(RTRIM(gm.AdjustmentCode)),'')) AdjustmentCode) map ";
 
     public BenefitQuote EvaluateBenefit(SqlConnection connection, SqlTransaction? transaction, string card, int folioId, int reservationId,
         bool consume = false, Guid? request = null, decimal? expectedNet = null, string actor = "")
@@ -172,6 +172,10 @@ GROUP BY map.BenefitGroupCode HAVING SUM(d.AmountMaster)>0;", connection, transa
             GroupCode = Convert.ToString(result["GroupCode"])!, DiscountPercent = Convert.ToDecimal(result["DiscountPercent"]),
             DiscountAmount = Convert.ToDecimal(result["DiscountAmount"]), RemainingUses = result["RemainingUses"] == DBNull.Value ? null : Convert.ToInt32(result["RemainingUses"]), Applied = Convert.ToBoolean(result["Applied"])
         });
+        result.Close();
+        // Reject invalid mappings while reading the card as well as on Post.
+        // Existing-request verification must not revalidate subsequently changed charges/config.
+        if (!consume) BuildBenefitPlan(connection, transaction, quote, folioId, reservationId);
         return quote;
     }
     public void AttachBenefit(SqlConnection connection, SqlTransaction transaction, Guid request, int folio)
@@ -184,25 +188,10 @@ GROUP BY map.BenefitGroupCode HAVING SUM(d.AmountMaster)>0;", connection, transa
     public void PostBenefitAdjustments(ProcessTransactions pt, BenefitQuote quote, int folio, int reservation,
         int shift, int user, string actor, Guid request)
     {
-        foreach (var benefit in quote.Groups.Where(x => x.Applied && x.DiscountAmount > 0)) {
-            using var select = new SqlCommand(@"
-SELECT d.*,map.AdjustmentCode BenefitAdjustmentCode
-FROM dbo.FolioDetail d WITH(UPDLOCK,HOLDLOCK) " + BenefitSourceJoin + @"
-WHERE d.FolioID=@folio AND d.ReservationID=@rsv AND d.Status=0 AND d.RowState=1 AND d.AmountMaster>0
- AND d.CurrencyMaster='VND' AND d.GroupCode NOT IN('PAY','Other') AND map.BenefitGroupCode=@group ORDER BY d.ID;", pt.Connection, pt.Transaction);
-            select.Parameters.AddWithValue("@folio", folio); select.Parameters.AddWithValue("@rsv", reservation); select.Parameters.AddWithValue("@group", benefit.GroupCode);
-            var table = new DataTable(); using (var reader = select.ExecuteReader()) table.Load(reader);
-            var originals = ReadFolioLines(table);
-            if (originals.Count == 0) throw new InvalidOperationException("No source charges for the selected benefit.");
-            decimal total = originals.Sum(x => x.AmountMaster), allocated = 0;
-            for (int i = 0; i < originals.Count; i++) {
-                var original = originals[i];
-                decimal reduction = i == originals.Count - 1 ? quoteGroupRemaining(benefit.DiscountAmount, allocated) : decimal.Round(benefit.DiscountAmount * original.AmountMaster / total, 0, MidpointRounding.AwayFromZero);
-                allocated += reduction;
-                string adjustment = Convert.ToString(table.Rows[i]["BenefitAdjustmentCode"])!;
-                using var trans = new SqlCommand("SELECT ID FROM dbo.Transactions WHERE Code=@code AND IsActive=1 AND GroupCode NOT IN('PAY','Other')", pt.Connection, pt.Transaction);
-                trans.Parameters.AddWithValue("@code", adjustment);
-                if (trans.ExecuteScalar() == null) throw new InvalidOperationException("The benefit adjustment transaction is not configured or is a payment transaction.");
+        foreach (var plan in BuildBenefitPlan(pt.Connection, pt.Transaction, quote, folio, reservation)) {
+                var original = plan.Original;
+                decimal reduction = plan.Reduction;
+                var adjustment = plan.Adjustment;
                 var childrenTable = new DataTable();
                 using (var children = new SqlCommand("SELECT * FROM dbo.FolioDetail WHERE FolioID=@folio AND TransactionNo=@number AND RowState<>1 AND Status=0 ORDER BY ID", pt.Connection, pt.Transaction)) {
                     children.Parameters.AddWithValue("@folio", folio); children.Parameters.AddWithValue("@number", original.TransactionNo);
@@ -213,7 +202,11 @@ WHERE d.FolioID=@folio AND d.ReservationID=@rsv AND d.Status=0 AND d.RowState=1 
                     if (Convert.ToInt32(ambiguous.ExecuteScalar()) != 1) throw new InvalidOperationException("The charge has an ambiguous tax group. Reconcile this folio before applying card benefits.");
                 }
                 var line = CloneBenefitLine(original, reduction, shift, user, actor, request);
-                line.TransactionCode = adjustment; line.Description = "Card benefit " + quote.CardType + " " + benefit.DiscountPercent + "%";
+                line.TransactionCode = adjustment.Code;
+                line.TransactionGroupID = adjustment.TransactionGroupID; line.GroupCode = adjustment.GroupCode;
+                line.TransactionSubgroupID = adjustment.TransactionSubGroupID; line.SubgroupCode = adjustment.SubgroupCode;
+                line.GroupType = adjustment.GroupType;
+                line.Description = "Card benefit " + quote.CardType + " " + plan.Benefit.DiscountPercent + "%";
                 line.ID = (int)pt.Insert(line); line.TransactionNo = line.ID.ToString(); pt.Update(line);
                 var childrenList = ReadFolioLines(childrenTable);
                 decimal childAllocated = 0;
@@ -224,8 +217,73 @@ WHERE d.FolioID=@folio AND d.ReservationID=@rsv AND d.Status=0 AND d.RowState=1 
                     var adjustmentChild = CloneBenefitLine(child, part, shift, user, actor, request);
                     adjustmentChild.TransactionNo = line.TransactionNo; pt.Insert(adjustmentChild);
                 }
+        }
+    }
+
+    private sealed record BenefitPosting(FolioDetailModel Original, TransactionsModel Adjustment, BenefitGroup Benefit, decimal Reduction);
+
+    private List<BenefitPosting> BuildBenefitPlan(SqlConnection connection, SqlTransaction? transaction, BenefitQuote quote, int folio, int reservation)
+    {
+        var plan = new List<BenefitPosting>();
+        foreach (var benefit in quote.Groups.Where(x => x.Applied && x.DiscountAmount > 0)) {
+            using var select = new SqlCommand(@"
+SELECT d.*,map.AdjustmentCode BenefitAdjustmentCode
+FROM dbo.FolioDetail d WITH(UPDLOCK,HOLDLOCK) " + BenefitSourceJoin + @"
+WHERE d.FolioID=@folio AND d.ReservationID=@rsv AND d.Status=0 AND d.RowState=1 AND d.AmountMaster>0
+ AND d.CurrencyMaster='VND' AND d.GroupCode NOT IN('PAY','Other') AND map.BenefitGroupCode=@group ORDER BY d.ID;", connection, transaction);
+            select.Parameters.AddWithValue("@folio", folio); select.Parameters.AddWithValue("@rsv", reservation); select.Parameters.AddWithValue("@group", benefit.GroupCode);
+            var table = new DataTable(); using (var reader = select.ExecuteReader()) table.Load(reader);
+            var originals = ReadFolioLines(table);
+            if (originals.Count == 0) throw new InvalidOperationException("No source charges for the selected benefit.");
+            var reductions = AllocateDiscount(benefit.DiscountAmount, originals.Select(x => x.AmountMaster).ToArray());
+            for (int i = 0; i < originals.Count; i++) {
+                var original = originals[i];
+                decimal reduction = reductions[i];
+                if (reduction == 0) continue;
+                string adjustment = Convert.ToString(table.Rows[i]["BenefitAdjustmentCode"])!;
+                using var trans = new SqlCommand(@"SELECT t.*,g.Code ActualGroupCode FROM dbo.Transactions t
+LEFT JOIN dbo.TransactionGroup g ON g.ID=t.TransactionGroupID WHERE t.Code=@code;", connection, transaction);
+                trans.Parameters.AddWithValue("@code", adjustment);
+                using var reader = trans.ExecuteReader();
+                bool found = reader.Read();
+                ValidateAdjustment(original.ID, original.TransactionCode, adjustment, found,
+                    found && Convert.ToBoolean(reader["IsActive"]), found ? Convert.ToString(reader["GroupCode"]) : null,
+                    found ? Convert.ToString(reader["ActualGroupCode"]) : null, PaymentCode);
+                var target = new TransactionsModel { Code = adjustment,
+                    TransactionGroupID = Convert.ToInt32(reader["TransactionGroupID"]), GroupCode = Convert.ToString(reader["GroupCode"])!,
+                    TransactionSubGroupID = Convert.ToInt32(reader["TransactionSubGroupID"]), SubgroupCode = Convert.ToString(reader["SubgroupCode"])!,
+                    GroupType = Convert.ToInt32(reader["GroupType"]) };
+                plan.Add(new BenefitPosting(original, target, benefit, reduction));
             }
         }
+        return plan;
+    }
+
+    internal static void ValidateAdjustment(int line, string source, string adjustment, bool found, bool active, string? group, string? actualGroup, string paymentCode)
+    {
+        string? reason = string.IsNullOrWhiteSpace(adjustment) ? "chưa cấu hình mã điều chỉnh ưu đãi"
+            : !found ? $"mã điều chỉnh {adjustment} không tồn tại"
+            : !active ? $"mã điều chỉnh {adjustment} đã ngừng hoạt động"
+            : adjustment == paymentCode || group is "PAY" or "Other" || actualGroup is "PAY" or "Other"
+                ? $"mã điều chỉnh {adjustment} thuộc nhóm thanh toán/Other"
+            : string.IsNullOrWhiteSpace(group) || string.IsNullOrWhiteSpace(actualGroup) ? $"mã điều chỉnh {adjustment} thiếu nhóm giao dịch hợp lệ" : null;
+        if (reason != null) throw new InvalidOperationException($"Không thể thanh toán thẻ: dòng {line}, mã phí {source}: {reason}. Kiểm tra AdjustmentCode hoặc mapping ưu đãi PMS trong SMC. Chưa trừ tiền ví.");
+    }
+
+    internal static decimal[] AllocateDiscount(decimal discount, decimal[] amounts)
+    {
+        decimal total = amounts.Sum();
+        if (discount < 0 || discount > total || amounts.Any(x => x <= 0))
+            throw new InvalidOperationException("The benefit discount exceeds its source charges.");
+        var result = new decimal[amounts.Length];
+        decimal remaining = discount, future = total;
+        for (int i = 0; i < amounts.Length; i++) {
+            future -= amounts[i];
+            decimal share = i == amounts.Length - 1 ? remaining : decimal.Round(discount * amounts[i] / total, 2, MidpointRounding.AwayFromZero);
+            result[i] = Math.Clamp(share, Math.Max(0, remaining - future), Math.Min(amounts[i], remaining));
+            remaining -= result[i];
+        }
+        return result;
     }
     private static List<FolioDetailModel> ReadFolioLines(DataTable table)
     {
@@ -240,7 +298,6 @@ WHERE d.FolioID=@folio AND d.ReservationID=@rsv AND d.Status=0 AND d.RowState=1 
         }
         return lines;
     }
-    private static decimal quoteGroupRemaining(decimal total, decimal allocated) => total - allocated;
     private static FolioDetailModel CloneBenefitLine(FolioDetailModel source, decimal reduction, int shift, int user, string actor, Guid request)
     {
         var line = System.Text.Json.JsonSerializer.Deserialize<FolioDetailModel>(System.Text.Json.JsonSerializer.Serialize(source))!;
