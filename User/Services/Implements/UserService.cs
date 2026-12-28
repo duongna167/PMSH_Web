@@ -1,4 +1,5 @@
-﻿using BaseBusiness.BO;
+﻿using BaseBusiness.Auth;
+using BaseBusiness.BO;
 using BaseBusiness.Model;
 using BaseBusiness.util;
 using BaseBusiness.Util;
@@ -171,12 +172,18 @@ namespace User.Services.Implements
             var idColumn = isDataRight ? "FormAndFunctionDataID" : "FormAndFunctionID";
             var catalog = isDataRight ? "FormAndFunctionData" : "FormAndFunction";
             var inactiveFilter = isDataRight ? "" : " AND ISNULL(ff.Inactive, 0) = 0";
+            var groupIdsSql = AdminGroupRights.UseDefaultFullRights(userGroupId, isDataRight)
+                ? $@"SELECT ID AS Id FROM {catalog} WITH (NOLOCK)
+    WHERE ISNULL(IsHide, 0) = 0
+      {(isDataRight ? "" : "AND ISNULL(Inactive, 0) = 0")}
+      AND LTRIM(RTRIM(ISNULL(Code, N''))) <> N''"
+                : $@"SELECT {idColumn} AS Id
+    FROM UserGroupRightDistribution WITH (NOLOCK)
+    WHERE UserGroupID = @UserGroupID AND ISNULL({idColumn}, 0) > 0";
 
             var sql = $@"
 ;WITH GroupIds AS (
-    SELECT {idColumn} AS Id
-    FROM UserGroupRightDistribution WITH (NOLOCK)
-    WHERE UserGroupID = @UserGroupID AND ISNULL({idColumn}, 0) > 0
+    {groupIdsSql}
 ),
 UserIds AS (
     SELECT {idColumn} AS Id

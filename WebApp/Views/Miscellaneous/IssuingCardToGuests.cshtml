@@ -358,12 +358,28 @@
         function init() {
             window.initDateInputs(document.getElementById('igc_page'));
             initTomSelect('#igc_zone');
+            const zone = document.getElementById('igc_zone')?.tomselect;
+            if (zone) {
+                // TomSelect positions by document offset; pin uses viewport coords so the list stays under Zone while scrolling.
+                zone.positionDropdown = function () { pinTomSelectDropdown(zone); };
+                const reposition = () => { if (zone.isOpen) zone.positionDropdown(); };
+                window.addEventListener('scroll', reposition, true);
+                window.addEventListener('resize', reposition);
+            }
             grid = $('#igc_grid').dxDataGrid({
                 dataSource: [], keyExpr: 'reservationid', height: 420,
                 showBorders: true, showRowLines: true, allowColumnResizing: true, columnResizingMode: 'widget',
                 paging: { enabled: false }, scrolling: { mode: 'virtual', showScrollbar: 'always' }, noDataText: '',
                 filterRow: { visible: true },
                 selection: { mode: 'multiple', showCheckBoxesMode: 'always', selectAllMode: 'allPages' },
+                onRowClick: e => {
+                    if (e.rowType !== 'data' || !e.key) return;
+                    const t = e.event && e.event.target;
+                    if (t && $(t).closest('.dx-checkbox, .dx-select-checkbox, .dx-command-select').length) return;
+                    const keys = e.component.getSelectedRowKeys();
+                    if (keys.indexOf(e.key) >= 0) e.component.deselectRows([e.key]);
+                    else e.component.selectRows([e.key], true);
+                },
                 columns: [
                     col('cardid', 'Card ID', 100), col('confirmationno', 'Conf. No', 90), col('mainguest', 'M', 40),
                     col('nat', 'Nat', 55), col('title', 'Title', 55), col('account', 'Guest Name', 180),

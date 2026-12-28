@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Linq;
+using BaseBusiness.Auth;
 using BaseBusiness.BO;
 using BaseBusiness.Model;
 using BaseBusiness.util;
@@ -105,6 +106,8 @@ ORDER BY a.LoginName",
             }
             groupIds = LoadDistIds("UserGroupRightDistribution", "UserGroupID", groupOwner, idColumn);
             var leaves = new HashSet<int>(GetLeafIds(isDataRight));
+            if (AdminGroupRights.IsAdminGroup(groupOwner) && groupIds.Count == 0)
+                groupIds = new HashSet<int>(leaves);
             if (!isUser)
                 return groupIds.Where(leaves.Contains).ToList();
             var granted = new HashSet<int>(groupIds);
