@@ -55,7 +55,7 @@
 <label><input type="radio" name="hk_type" value="1">Guest in house</label>
 <div class="hk-key-options">
 <label title="After using the replacement at the door, previous guest cards for the room may stop working."><input type="checkbox" id="hk_terminateOld">Terminate old card</label>
-<label title="Transfer the previous card's account, balance and services to the new physical card. This is separate from revoking the old door key."><input type="checkbox" id="hk_replaceCard">Replace previous card and keep balance/services</label>
+<div style="font-size:12px">Replacing a guest card transfers its SSMC account, balance and services automatically.</div>
 <label hidden style="display:none" title="Allow the card to open the door when the inside deadbolt is engaged, if supported by the lock."><input type="checkbox" id="hk_openBolt">Open bolt</label>
 </div>
 </div></div>
@@ -97,7 +97,7 @@ var huneKeys = (function(){
           complete:function(){grid.endCustomLoading()}
         });
     }
-    function clear(){ $('#huneKey_modal input:not([type]),#huneKey_modal input[type=text]').val('');$('#hk_terminateOld,#hk_openBolt,#hk_replaceCard').prop('checked',false);$('#hk_zone,#hk_guest').val('0');$('input[name=hk_type][value=2]').prop('checked',true);search()}
+    function clear(){ $('#huneKey_modal input:not([type]),#huneKey_modal input[type=text]').val('');$('#hk_terminateOld,#hk_openBolt').prop('checked',false);$('#hk_zone,#hk_guest').val('0');$('input[name=hk_type][value=2]').prop('checked',true);search()}
     function post(url,data){return $.ajax({url:url,method:'POST',contentType:'application/json',headers:{RequestVerificationToken:$('#huneKey_modal input[name=__RequestVerificationToken]').val()},data:JSON.stringify(data)})}
     function failure(error){return error?.responseJSON?.message||error?.message||'Unable to complete the key operation.'}
     var readOperation=null,progressTimer=null,countdownTimer=null;
@@ -137,10 +137,8 @@ var huneKeys = (function(){
             }
             var terminate=$('#hk_terminateOld').prop('checked');
             if(terminate){var confirmation=await Swal.fire({title:'Terminate old room cards?',text:'After this new card is used at the door, ALL previous guest cards for the room may stop working, including roommate cards. Issue roommate replacements afterwards with this option OFF.',icon:'warning',showCancelButton:true,confirmButtonText:'Issue card'});if(!confirmation.isConfirmed)return;}
-            var replace=$('#hk_replaceCard').prop('checked');
-            if(replace&&!window.confirm('Replace the selected guest card and transfer its balance and services? A card still holding a locker will require review.'))return;
-            queue=await post('/FrontDesk/PrepareHuneKeyBatch',{reservationIds:selected.map(function(r){return Number(r.ReservationID)}),terminateOld:terminate,openBolt:false,replaceExistingCard:replace});
-            $('#hk_terminateOld,#hk_openBolt,#hk_replaceCard').prop('checked',false);position=0;previousSerial='';batchActive=true;
+            queue=await post('/FrontDesk/PrepareHuneKeyBatch',{reservationIds:selected.map(function(r){return Number(r.ReservationID)}),terminateOld:terminate,openBolt:false});
+            $('#hk_terminateOld,#hk_openBolt').prop('checked',false);position=0;previousSerial='';batchActive=true;
             $('#huneDevice_modal').addClass('hune-compact').modal('show');await nextJob(station);
         }catch(error){$('#hk_deviceResult').text(failure(error));stopBatch(failure(error));}
     }
@@ -164,7 +162,7 @@ var huneKeys = (function(){
             var saved=issued.saved;
             if(saved.terminateOld)rows.forEach(function(other){if(Number(other.ReservationID)!==job.reservationId&&String(other.Room||'').trim()===String(saved.room||'').trim()){other.HuneCardSerial='';other.KeyRoomStatus='';}});
             var row=rows.find(function(r){return Number(r.ReservationID)===job.reservationId;});if(row){row.HuneCardSerial=saved.serial;if(saved.mealCardId)row.MealCardId=saved.mealCardId;}grid.refresh();
-            setState('Success');$('#hk_deviceResult').text('Card written and verified successfully.\nSerial: '+saved.serial+'\nCard Number: '+saved.cardNo+(saved.mealCardId?'\nCard ID: '+saved.mealCardId:''));previousSerial=saved.serial;position++;nativeWriting=false;await nextJob(station);
+            setState('Success');$('#hk_deviceResult').text('Card written and verified successfully.\nSerial: '+saved.serial+'\nCard Number: '+saved.cardNo+(saved.mealCardId?'\nCard ID: '+saved.mealCardId:'')+(saved.cardReplaced?'\nSSMC balance and services transferred to the new card.':''));previousSerial=saved.serial;position++;nativeWriting=false;await nextJob(station);
         }catch(error){$('#hk_deviceResult').text(failure(error));stopBatch(failure(error));}
         finally{clearInterval(countdownTimer);clearInterval(progressTimer);nativeWriting=false;}
     }
@@ -201,7 +199,7 @@ var huneKeys = (function(){
     $(document).off('hidden.bs.modal.huneDevice','#huneDevice_modal').on('hidden.bs.modal.huneDevice','#huneDevice_modal',function(){stopBatch()});
     $(document).off('hidden.bs.modal.huneKeys','#huneKey_modal').on('hidden.bs.modal.huneKeys','#huneKey_modal',function(){stopBatch();if(request)request.abort()});
     $(document).off('shown.bs.modal.huneKeys','#huneKey_modal').on('shown.bs.modal.huneKeys','#huneKey_modal',function(){if(grid)grid.updateDimensions()});
-    return {open:function(){init();$('#hk_terminateOld,#hk_openBolt,#hk_replaceCard').prop('checked',false);$('#huneKey_modal').modal('show');loadStations().catch(function(e){showToast('Warning',failure(e),false)});search()},search:search,clear:clear,device:device,reportLost:reportLost,excel:excel,checkAll:function(){init();if(grid.getSelectedRowKeys().length===rows.length)grid.clearSelection();else grid.selectAll()}};
+    return {open:function(){init();$('#hk_terminateOld,#hk_openBolt').prop('checked',false);$('#huneKey_modal').modal('show');loadStations().catch(function(e){showToast('Warning',failure(e),false)});search()},search:search,clear:clear,device:device,reportLost:reportLost,excel:excel,checkAll:function(){init();if(grid.getSelectedRowKeys().length===rows.length)grid.clearSelection();else grid.selectAll()}};
 })();
 function openHuneKeyRoom(){huneKeys.open()}
 </script>

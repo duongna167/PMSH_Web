@@ -1,0 +1,13 @@
+# Automatic SSMC balance preservation when issuing a replacement Hune card
+
+PMS derives the previous Card ID from the latest verified Hune issue for the selected reservation. When another physical card is issued, the existing SMC replacement preparation/completion procedures run automatically. A browser checkbox cannot disable or choose a different source wallet. First issuance and writing the same physical card do not transfer accounts.
+
+Preparation validates both SMC identities, compatible card type, the new card being unused, existing lockers/other operations and the source account. Do not overwrite a destination card already holding somebody else's account or services. Preparation does not move money.
+
+Only verified native write/readback can complete the replacement. The existing spSmcCompleteCardReplacement keeps the AccountID, wallet entries, vouchers, expiration dates and service counters; it switches the account to the new Card ID and disables the old IdentityKey. Consequently the old Card ID has no available account balance and cannot spend, while the new Card ID accesses the original full available balance. This is not a recharge, withdrawal or new voucher issue; historical ledger records remain intact.
+
+The SMC completion and PMS key/card save use the same cross-database SQL transaction. OperationID makes completion replay idempotent. A database failure rolls back the account/card changes; uncertain native outcomes must be reconciled rather than issuing another native write. SSMC online spending revocation is separate from offline door-key revocation/Terminate old card.
+
+Deployment uses the existing SmcPayment SsmcDatabase/BookingDatabase configuration and the already installed SMC card-replacement procedures on the same SQL Server. Publish the matching WebApp/FrontDesk artifacts. The server requires a readback-capable agent returning readbackVerified and keyExpiresAt. The checked workstation had an older 2.2 executable; deploy the compatible 3.0 build while preserving its configuration and journals.
+
+Checks: Tools/SmcCardReplacementChecks reads procedure definitions without changing live data, then copies them into a uniquely named local-only test database. Its non-expired-service fixture stubs the archive dependency, which is outside these wallet checks. Synthetic 500000 normal + 200000 voucher balances verify old-card zero/new-card 700000, voucher expiry preservation, no duplicate financial entries, disabled old card, replay protection and rollback after injected failure. The test database is removed afterwards. No customer funds or physical cards are used.

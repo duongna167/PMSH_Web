@@ -24,7 +24,7 @@ public sealed class HuneAgentOperations(IConfiguration configuration,IDataProtec
    if(Convert.ToInt32(check.ExecuteScalar())!=1)throw new InvalidOperationException("Reservation or room mapping changed. Search and prepare again.");
   }
   using(var eligibility=Pms())job=job with{AddMealCard=Miscellaneous.Services.Implements.MiscellaneousService.HasHuneMealPackage(eligibility,null,job.ReservationId)};
-  if(job.AddMealCard){using var c=Pms();using var t=c.BeginTransaction();Miscellaneous.Services.Implements.MiscellaneousService.ValidateHuneMealCard(c,t,job.ReservationId,Miscellaneous.Services.Implements.MiscellaneousService.HuneMealCardId(serial));t.Rollback();}
+  {using var c=Pms();using var t=c.BeginTransaction();Miscellaneous.Services.Implements.MiscellaneousService.ValidateHuneMealCard(c,t,job.ReservationId,Miscellaneous.Services.Implements.MiscellaneousService.HuneMealCardId(serial));t.Rollback();}
   var arrival=DateTime.Parse(job.InAt,CultureInfo.InvariantCulture);var departure=DateTime.Parse(job.OutAt,CultureInfo.InvariantCulture);
   if(departure<=arrival||departure<=DateTime.Now)throw new InvalidOperationException("Reservation stay is invalid or expired.");
   string previous;

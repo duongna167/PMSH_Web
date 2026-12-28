@@ -187,11 +187,14 @@ try {
     $registryChanged = $true
     foreach ($entry in $oldEntries) { if ($entry.Name -ne $runValueName) { Remove-ItemProperty -LiteralPath $RunKeyPath -Name $entry.Name -ErrorAction SilentlyContinue } }
     $command = 'powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $watchPath + '" -ExecutableName ' + $executableName
+    $restartAfterExit = $null -ne $configuration.PSObject.Properties['RestartAfterExit'] -and [bool]$configuration.RestartAfterExit
+    if (-not $restartAfterExit) { $command = '"' + $executablePath + '"' }
     New-ItemProperty -LiteralPath $RunKeyPath -Name $runValueName -Value $command -PropertyType String -Force | Out-Null
     [IO.File]::WriteAllText((Join-Path $agentDirectory 'portable-agent.json'), '{"schema":1,"dataRoot":"."}')
     Remove-Item -LiteralPath $migrationPending -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath (Join-Path $agentDirectory 'agent.disabled') -Force -ErrorAction SilentlyContinue
-    if (-not $NoLaunch) { Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-WindowStyle','Hidden','-File',('"' + $watchPath + '"'),'-ExecutableName',$executableName) -WorkingDirectory $agentDirectory -WindowStyle Hidden }
+    if (-not $NoLaunch -and $restartAfterExit) { Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-WindowStyle','Hidden','-File',('"' + $watchPath + '"'),'-ExecutableName',$executableName) -WorkingDirectory $agentDirectory -WindowStyle Hidden }
+    if (-not $NoLaunch -and -not $restartAfterExit) { Start-Process -FilePath $executablePath -WorkingDirectory $agentDirectory -WindowStyle Hidden }
 } catch {
     if ($registryChanged) {
         Remove-ItemProperty -LiteralPath $RunKeyPath -Name $runValueName -ErrorAction SilentlyContinue

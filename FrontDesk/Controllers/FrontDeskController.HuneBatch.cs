@@ -50,13 +50,12 @@ public partial class FrontDeskController
             var guest=Convert.ToString(row[1])??"";
             row.Close();
             string oldCard="";
-            if(selection.ReplaceExistingCard){
+            { // Replacement is derived from stored key history, never from a browser toggle.
                 using var previous=connection.CreateCommand();
                 previous.CommandText="SELECT TOP(1) Serial FROM dbo.HuneReservationKeyIssue WHERE ReservationID=@id ORDER BY ID DESC";
                 previous.Parameters.AddWithValue("@id",id);
                 var previousSerial=Convert.ToString(previous.ExecuteScalar());
-                if(string.IsNullOrWhiteSpace(previousSerial))return BadRequest(new{message=$"Reservation {id} has no previous key to replace."});
-                oldCard=SmcHuneCardIntegration.CardCode(connection,null,SmcHuneCardIntegration.Database(HttpContext.RequestServices.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>()),previousSerial);
+                if(!string.IsNullOrWhiteSpace(previousSerial))oldCard=SmcHuneCardIntegration.CardCode(connection,null,SmcHuneCardIntegration.Database(HttpContext.RequestServices.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>()),previousSerial);
             }
             var addMealCard=Miscellaneous.Services.Implements.MiscellaneousService.HasHuneMealPackage(connection,null,id);
             jobs.Add(new(Guid.NewGuid(),id,room,guest,arrival.ToString("yyyy-MM-ddTHH:mm:ss"),departure.ToString("yyyy-MM-ddTHH:mm:ss"),selection.TerminateOld,selection.OpenBolt,lockAddress,oldCard,addMealCard,HttpContext.Session.GetString("LoginName")??""));
@@ -104,11 +103,12 @@ END";
         command.Parameters.Add("@user",SqlDbType.Int).Value=userId;
         command.Parameters.Add("@terminate",SqlDbType.Bit).Value=job.TerminateOld;
         command.Parameters.Add("@openbolt",SqlDbType.Bit).Value=job.OpenBolt;
-        var addMealCard=job.AddMealCard&&Miscellaneous.Services.Implements.MiscellaneousService.HasHuneMealPackage(connection,transaction,job.ReservationId);
-        if(addMealCard)Miscellaneous.Services.Implements.MiscellaneousService.AssignHuneMealCard(connection,transaction,job.ReservationId,Miscellaneous.Services.Implements.MiscellaneousService.HuneMealCardId(result.Serial),userId,job.UserName);
+        var cardId=Miscellaneous.Services.Implements.MiscellaneousService.HuneMealCardId(result.Serial);
+        Miscellaneous.Services.Implements.MiscellaneousService.AssignHuneMealCard(connection,transaction,job.ReservationId,cardId,userId,job.UserName);
         command.ExecuteNonQuery();
         SmcHuneCardIntegration.Record(connection,transaction,smc,job,result.Serial,physicalExpiry);
+        var cardReplaced=job.ReplaceCardCode.Length>0&&job.ReplaceCardCode!=SmcHuneCardIntegration.CardCode(connection,transaction,smc,result.Serial);
         transaction.Commit();
-        return new{reservationId=job.ReservationId,cardNo=result.CardNo,serial=result.Serial,room=job.Room,terminateOld=job.TerminateOld,mealCardId=addMealCard?Miscellaneous.Services.Implements.MiscellaneousService.HuneMealCardId(result.Serial):null};
+        return new{reservationId=job.ReservationId,cardNo=result.CardNo,serial=result.Serial,room=job.Room,terminateOld=job.TerminateOld,cardReplaced,mealCardId=cardId};
     }
 }

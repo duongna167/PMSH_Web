@@ -11,6 +11,9 @@ using Microsoft.Extensions.Configuration;
 using Reservation.Controllers;
 using Reservation.Dto;
 using Billing.Services.Implements;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc.Rendering;
+using Reservation.Services.Implements;
 
 static void Check(bool value, string message)
 {
@@ -44,6 +47,21 @@ using var connection = new SqlConnection(config.GetConnectionString("DefaultConn
 connection.Open();
 object Scalar(string sql) { using var command = new SqlCommand(sql, connection); return command.ExecuteScalar()!; }
 Check((string)Scalar("SELECT DB_NAME()") == "oneSPMS_new", "integration checks target the test database");
+if (args.Contains("--form-context"))
+{
+    var formController = new ReservationController(null!, null!, config, new ReservationService(), null!, null!, null!, null!, null!, null!, null!, null!, null!, null!);
+    formController.ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() };
+    formController.Request.Headers["X-Requested-With"] = "XMLHttpRequest";
+    var independent = (PartialViewResult)formController.NewReservation(null!);
+    Check(independent.ViewData!["SuppressDuplicateReservationOptionPartials"] is false, "AJAX from an independent page includes Packages and the complete options runtime by default");
+    foreach (var name in new[] { "cboPackage", "cboNationality", "cboRoomType", "cboRoom", "cboRoomClass", "cboTransaction" })
+        Check(independent.ViewData[name] is IEnumerable<SelectListItem> items && items.Any(), "independent New Reservation initializes " + name);
+    var reused = (PartialViewResult)formController.NewReservation(null!, withOptions: false);
+    Check(reused.ViewData!["SuppressDuplicateReservationOptionPartials"] is true, "Search Reservation can explicitly reuse its existing options without duplicate dialogs");
+    var reopened = (PartialViewResult)formController.NewReservation(null!, withOptions: true);
+    Check(reopened.ViewData!["SuppressDuplicateReservationOptionPartials"] is false, "save/reopen can request a fresh options runtime when the old form is replaced");
+    return;
+}
 int syncIndex = Array.IndexOf(args, "--sync-main");
 if (syncIndex >= 0 && syncIndex + 1 < args.Length)
 {

@@ -2,6 +2,7 @@ Run the client checks from the repository root:
 
 ```powershell
 node tests/ReservationPackageDraftSmoke/client.cjs
+node tests/ReservationPackageDraftSmoke/form-context.cjs
 dotnet run --project tests/ReservationPackageDraftSmoke
 ```
 
@@ -16,6 +17,13 @@ dotnet ../tests/ReservationPackageDraftSmoke/bin/Debug/net9.0/ReservationPackage
 Integration checks use the actual preview, persistence, recalculation, and reservation-save methods. They roll back the successful fixture and deliberately fail the second draft in a full save, checking that no reservation, package, folio, amount, activity, or profile changes remain. SQL identity sequences can advance during these rollback checks.
 
 The checks also cover package inheritance for room sharers without duplicated chargeable rows, confirmation isolation, zero-priced included package information in Billing, and closing New Reservation independently of page-specific reset functions.
+
+To check independent-page AJAX initialization, including server lookups, without writing reservation data:
+
+```powershell
+# From WebApp, after building the smoke project:
+dotnet ../tests/ReservationPackageDraftSmoke/bin/Debug/net9.0/ReservationPackageDraftSmoke.dll --database --form-context
+```
 
 An explicit repair command is available for an existing main reservation in the test database:
 

@@ -30,7 +30,7 @@ try{
  if(servers.Select(s=>AgentServerOptions.Identity(s.ServerUrl)).Distinct().Count()!=servers.Count)throw new ArgumentException("Duplicate server URLs are not supported.");
  journalPaths=JournalStorage.Prepare(options,servers,configPath,AgentLog.DataDirectory);
 }catch(Exception error){AgentLog.Error(error.Message);return 1;}
-WindowsStartup.Configure(options.AutoStart);
+WindowsStartup.Configure(options.AutoStart,options.RestartAfterExit);
 LegacyConfig.Apply(options.Hune);
 var stationId = Station.Resolve(options);
 

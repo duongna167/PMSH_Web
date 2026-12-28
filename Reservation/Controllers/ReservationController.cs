@@ -125,7 +125,7 @@ namespace Reservation.Controllers
         }
 
         [RequireFunction("resv_ReservationNew")]
-        public IActionResult NewReservation(string key, bool withOptions = false)
+        public IActionResult NewReservation(string key, bool withOptions = true)
         {
             int? id = null;
             if (!string.IsNullOrEmpty(key))
@@ -152,6 +152,9 @@ namespace Reservation.Controllers
             ViewBag.cboMemberType = ListItemHelper.GetMemberTypeProvider();
 
             ViewBag.cboRoomType = ListItemHelper.GetRoomTyeProvider();
+            ViewBag.cboRoom = ListItemHelper.GetRoomProvider();
+            ViewBag.cboRoomClass = ListItemHelper.GetRoomClassProvider();
+            ViewBag.cboTransaction = ListItemHelper.GetTransactionProvider(true, "Choose Transaction");
             ViewBag.cboCurrency = ListItemHelper.GetCurrencyProvider();
             ViewBag.cboPackage = ListItemHelper.GetPackagesProvider();
             ViewBag.cboReason = ListItemHelper.GetReasonProvider();
@@ -193,10 +196,8 @@ namespace Reservation.Controllers
 
             if (Request.Headers["X-Requested-With"] == "XMLHttpRequest")
             {
-                // NewReservation được nhúng vào modal trên SearchReservation — trang đó đã include
-                // Options/* (Billing, Deposit, …). Không render lại để tránh trùng id DOM (modal Billing
-                // bị bind nhầm vào bản ẩn, lần đầu mở Billing chỉ thấy Loading).
-                // withOptions = true: trang đang mở chưa có các popup Options (mở New Reservation từ trang khác Search Reservation)
+                // AJAX does not imply that the caller is SearchReservation. Include a self-contained
+                // options runtime unless the client explicitly confirms a reusable host on the page.
                 ViewBag.SuppressDuplicateReservationOptionPartials = !withOptions;
                 return PartialView(); // hoặc PartialView("_NewReservationPartial")
             }

@@ -38,3 +38,6 @@ Uninstall.cmd chỉ dừng agent/watchdog của đúng thư mục và gỡ start
 HTTP/HTTPS, URL theo setting, tự nhận trạm trên ba web và ServerId ổn định của Hune vẫn giữ nguyên. Thay đổi portable nằm ở agent; không cần sửa database hoặc triển khai lại web chỉ vì đổi nơi đặt exe. Các file cũ đã build không tự đổi hành vi: phải dùng binary và bộ cài portable mới.
 
 Kiểm thử đã dùng thư mục/registry fixture riêng: đăng ký tại chỗ, chuyển thư mục, uninstall giữ dữ liệu, xung đột journal, lệnh đang ghi, logs/journal cạnh exe dù current directory thay đổi và watchdog tự phục hồi. Không ghi thẻ thật hoặc sửa startup của agent production trong kiểm thử.
+
+## Startup compatibility
+RestartAfterExit defaults to false: Windows login starts the agent, but End task does not immediately restart it. Set RestartAfterExit=true only when an explicitly requested watchdog is needed. AutoStart and the existing server/device settings are preserved during upgrade.

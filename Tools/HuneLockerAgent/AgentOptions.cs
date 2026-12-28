@@ -3,6 +3,7 @@ namespace HuneLockerAgent;
 public sealed class AgentOptions
 {
     public bool AutoStart { get; set; } = true;
+    public bool RestartAfterExit { get; set; } = false;
     public List<AgentServerOptions> Servers { get; set; } = [];
     public string ServerId { get; set; } = "";
     public List<string> PreviousServerUrls { get; set; } = [];

@@ -21,7 +21,7 @@ public partial class MiscellaneousService{
   command.Parameters.Add("@id",SqlDbType.Int).Value=reservationId;return Convert.ToInt32(command.ExecuteScalar())==1;
  }
  public static string HuneMealCardId(string serial){
-  if(!long.TryParse(serial,NumberStyles.None,CultureInfo.InvariantCulture,out var value))throw new HuneMealCardException("Invalid Hune serial for meal card. No card was written.");
+  if(!long.TryParse(serial,NumberStyles.None,CultureInfo.InvariantCulture,out var value))throw new HuneMealCardException("Invalid Hune serial for Card ID. No card was written.");
   var hex=value.ToString("X8",CultureInfo.InvariantCulture);if(hex.Length>8)hex=hex[^8..];
   var reversed=hex.Substring(6,2)+hex.Substring(4,2)+hex.Substring(2,2)+hex.Substring(0,2);
   return int.Parse(reversed.Substring(2,2),NumberStyles.HexNumber,CultureInfo.InvariantCulture).ToString("D3",CultureInfo.InvariantCulture)+int.Parse(reversed.Substring(4,4),NumberStyles.HexNumber,CultureInfo.InvariantCulture).ToString("D5",CultureInfo.InvariantCulture);
@@ -29,13 +29,13 @@ public partial class MiscellaneousService{
  public static void ValidateHuneMealCard(SqlConnection connection,SqlTransaction transaction,int reservationId,string cardId){
   using(var card=new SqlCommand("SELECT COUNT(*) FROM dbo.Card WITH(UPDLOCK,HOLDLOCK) WHERE ID=@card",connection,transaction)){
    card.Parameters.Add("@card",SqlDbType.NVarChar,21).Value=cardId;
-   if(Convert.ToInt32(card.ExecuteScalar())!=1)throw new HuneMealCardException("Meal card "+cardId+" is not registered in Card Management. Register it before cutting a key for this reservation with meals.");
+   if(Convert.ToInt32(card.ExecuteScalar())!=1)throw new HuneMealCardException("Card ID "+cardId+" is not registered in Card Management. Register it before cutting a key.");
   }
   var guest=ReadCardGuest(connection,transaction,reservationId);
-  if(guest==null||!IsActive(guest.Status))throw new HuneMealCardException("Reservation does not allow assigning a meal card.");
+  if(guest==null||!IsActive(guest.Status))throw new HuneMealCardException("Reservation does not allow assigning a Card ID.");
   using var duplicate=new SqlCommand("SELECT COUNT(*) FROM dbo.Reservation WITH(UPDLOCK,HOLDLOCK) WHERE CardID=@card AND ID<>@id AND Status IN(0,1,5,6)",connection,transaction);
   duplicate.Parameters.Add("@card",SqlDbType.NVarChar,21).Value=cardId;duplicate.Parameters.Add("@id",SqlDbType.Int).Value=reservationId;
-  if(Convert.ToInt32(duplicate.ExecuteScalar())>0)throw new HuneMealCardException("Meal card "+cardId+" is already assigned to another active guest.");
+  if(Convert.ToInt32(duplicate.ExecuteScalar())>0)throw new HuneMealCardException("Card ID "+cardId+" is already assigned to another active guest.");
  }
  public static void AssignHuneMealCard(SqlConnection connection,SqlTransaction transaction,int reservationId,string cardId,int userId,string userName){
   ValidateHuneMealCard(connection,transaction,reservationId,cardId);
