@@ -214,7 +214,11 @@ WHERE CONVERT(time, @Now) BETWEEN CONVERT(time, CONVERT(varchar(8), FromDate, 8)
 SELECT TOP 1 UsingDate FROM dbo.MealDailyUsing WITH (NOLOCK)
 WHERE ReservationID = @RID AND MealShiftID = @Shift
   AND (CardID = @Card OR CardID = LEFT(@Card, 8))
-  AND DATEDIFF(DAY, UsingDate, dbo.getBusinessDate()) = 0 AND Inactive = 0
+  AND Inactive = 0
+  AND (
+        DATEDIFF(DAY, UsingDate, dbo.getBusinessDate()) = 0
+     OR DATEDIFF(DAY, UsingDate, GETDATE()) = 0
+      )
 ORDER BY UsingDate DESC",
                 new[]
                 {
