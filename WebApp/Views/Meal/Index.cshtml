@@ -122,15 +122,18 @@
         grid-column: 2;
         grid-row: 2;
         display: grid;
-        grid-template-columns: auto minmax(0, 1fr);
+        grid-template-columns: auto max-content;
         grid-template-rows: repeat(5, 1fr);
         column-gap: 10px;
         row-gap: 0;
         align-items: center;
+        justify-content: start;
         align-self: start;
         height: 150px;
         min-height: 150px;
         padding: 0;
+        width: max-content;
+        max-width: 100%;
     }
     #meal_modal .meal-meta label,
     #meal_modal .meal-meta > div {
@@ -138,8 +141,22 @@
         display: flex;
         align-items: center;
         min-height: 0;
+        box-sizing: border-box;
     }
     #meal_modal .meal-meta label { text-align: left; white-space: nowrap; }
+    #meal_modal .meal-meta > div {
+        position: relative;
+        justify-self: stretch;
+        padding-right: 0;
+    }
+    #meal_modal .meal-used-flag {
+        position: absolute;
+        right: -5px;
+        top: 50%;
+        transform: translateY(-50%);
+        color: #dc2626;
+        font-weight: 700;
+    }
     #meal_modal .meal-name { font-weight: 600; flex: 0 0 auto; }
     #meal_modal .meal-card-row { display: flex; gap: 4px; align-items: center; }
     #meal_modal .meal-card-row input { min-width: 0; flex: 1; }
@@ -228,8 +245,8 @@
                             </select>
                         </div>
                         <button type="button" class="mui-button mui-button-new" id="meal_btnChange" data-action="meal_MealChangeManager">Meal management</button>
-                        <button type="button" class="mui-button" id="meal_btnHistory" data-action="meal_MealHistory">Meal history</button>
-                        <button type="button" class="mui-button" id="meal_btnReport" data-action="meal_ReportMeal">Meal report</button>
+                        <button type="button" class="mui-button mui-button-new" id="meal_btnHistory" data-action="meal_MealHistory">Meal history</button>
+                        <button type="button" class="mui-button mui-button-new" id="meal_btnReport" data-action="meal_ReportMeal">Meal report</button>
                     </div>
                     <div class="meal-stage">
                         <div class="meal-shift" id="meal_shift"></div>
@@ -284,7 +301,7 @@
 
         function renderBand(el, g) {
             const title = g.name ? (esc(g.name) + ' (Room: ' + esc(g.roomNo) + ' - ' + esc(g.arrival) + ' --> ' + esc(g.departure) + ')') : 'Guest name';
-            const used = flag => flag ? ' <span>Used</span>' : '';
+            const used = flag => flag ? '<span class="meal-used-flag">Used</span>' : '';
             const slots = [0, 1, 2, 3].map(i => photoQueue[i] || '');
             el.innerHTML =
                 '<div class="meal-name">' + title + '</div>' +
@@ -297,7 +314,7 @@
                 '<label>Card ID</label><div>' + esc(g.cardId || '...') + '</div>' +
                 '<label>Time</label><div>' + esc(g.time || '...') + '</div>' +
                 '<label>Breakfast</label><div>' + esc(g.breakfast || '...') + used(g.usedBreakfast) + '</div>' +
-                '<label>Lunch</label><div>' + esc(g.lunch || '...') + '</div>' +
+                '<label>Lunch</label><div>' + esc(g.lunch || '...') + used(g.usedLunch) + '</div>' +
                 '<label>Dinner</label><div>' + esc(g.dinner || '...') + used(g.usedDinner) + '</div></div>';
         }
 
