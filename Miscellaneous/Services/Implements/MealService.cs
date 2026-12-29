@@ -63,7 +63,7 @@ namespace Miscellaneous.Services.Implements
             }
 
             if (rsv.Id <= 0)
-                return Fail("invalidCard", "Guest already used this meal or the card is invalid");
+                return Fail("invalidCard", "This card is not assigned to a guest.");
 
             var usedAt = LastUsedAt(rsv.Id, shift.Id, card);
             if (usedAt.HasValue)
@@ -84,7 +84,7 @@ namespace Miscellaneous.Services.Implements
 
             var guest = LoadGuest(rsv.Id, card, rsv.RoomType);
             if (guest == null)
-                return Fail("invalidCard", "Guest already used this meal or the card is invalid");
+                return Fail("invalidCard", "Cannot load guest profile.");
 
             var entitled = Entitled(shift.Id, guest);
             if (!entitled)
@@ -93,7 +93,7 @@ namespace Miscellaneous.Services.Implements
                 {
                     Success = true,
                     Status = "invalid",
-                    Message = "[INVALID]",
+                    Message = "This card has no meal for the current shift.",
                     ShiftName = shift.Label,
                     Time = now.ToString("HH:mm"),
                     Guest = guest
@@ -107,8 +107,8 @@ namespace Miscellaneous.Services.Implements
             InsertUsing(rsv.Id, card, shift.Id, mealConfigId);
             MarkUsed(guest, shift.Id);
             var message = guest.CheckedOut
-                ? "[VALID] - GUEST HAS CHECKED OUT. PLEASE COLLECT THE CARD"
-                : "[VALID]";
+                ? "SUCCESS - GUEST HAS CHECKED OUT. PLEASE COLLECT THE CARD"
+                : "SUCCESS";
             return new MealSwipeResult
             {
                 Success = true,
