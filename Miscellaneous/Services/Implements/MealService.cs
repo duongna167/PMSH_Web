@@ -2,9 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Linq;
+using BaseBusiness.Auth;
 using BaseBusiness.BO;
 using BaseBusiness.Model;
 using BaseBusiness.util;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Data.SqlClient;
 using Miscellaneous.Services.Interfaces;
 
@@ -12,6 +14,13 @@ namespace Miscellaneous.Services.Implements
 {
     public class MealService : IMealService
     {
+        private readonly IHttpContextAccessor _http;
+
+        public MealService(IHttpContextAccessor http)
+        {
+            _http = http;
+        }
+
         public IReadOnlyList<(int Id, string Name)> Properties() =>
             PropertyUtils.ConvertToList<PropertyModel>(PropertyBO.Instance.FindAll())
                 .Where(p => p != null && !p.Inactive)
@@ -91,7 +100,11 @@ namespace Miscellaneous.Services.Implements
                 };
             }
 
-            InsertUsing(rsv.Id, card, shift.Id);
+            var mealConfigId = _http.HttpContext?.Session.GetInt32(MealRights.SessionKey) ?? 0;
+            if (mealConfigId <= 0)
+                return Fail("noRestaurant", "Please select a restaurant.");
+
+            InsertUsing(rsv.Id, card, shift.Id, mealConfigId);
             MarkUsed(guest, shift.Id);
             var message = guest.CheckedOut
                 ? "[VALID] - GUEST HAS CHECKED OUT. PLEASE COLLECT THE CARD"
@@ -141,11 +154,14 @@ WHERE CONVERT(time, @Now) BETWEEN CONVERT(time, CONVERT(varchar(8), FromDate, 8)
                 new[] { new SqlParameter("@Now", now) });
             if (table.Rows.Count == 0) return (0, "");
             var row = table.Rows[0];
-            var name = Convert.ToString(row["NAME"]) ?? "";
+            var id = ToInt(row, "ID");
             var from = Convert.ToString(row["FromTime"]) ?? "";
             var to = Convert.ToString(row["ToTime"]) ?? "";
-            return (ToInt(row, "ID"), $"{name} ({from} - {to}) - {now:dd/MM/yyyy}");
+            return (id, $"{ShiftEnglishName(id)} ({from} - {to}) - {now:dd/MM/yyyy}");
         }
+
+        private static string ShiftEnglishName(int shiftId) =>
+            shiftId == 1 ? "Breakfast" : shiftId == 2 ? "Lunch" : shiftId == 3 ? "Dinner" : "Meal";
 
         private static MealSwipeGuest LoadGuest(int reservationId, string card, string roomType)
         {
@@ -237,7 +253,36 @@ ORDER BY UsingDate DESC",
             if (shiftId == 3) guest.UsedDinner = true;
         }
 
-        private static void InsertUsing(int reservationId, string card, int shiftId)
+        public IReadOnlyList<(int Id, string Name)> MealConfigs()
+        {
+            var table = DataTableHelper.ExecuteQuery(@"
+SELECT ID, RestaurantName
+FROM dbo.MealConfig WITH (NOLOCK)
+ORDER BY RestaurantName, ID");
+            return table.AsEnumerable().Select(row =>
+            {
+                var id = ToInt(row, "ID");
+                var name = Col(row, "RestaurantName").Trim();
+                if (string.IsNullOrEmpty(name))
+                    name = "MealConfig #" + id;
+                return (id, name);
+            }).ToList();
+        }
+
+        public bool TrySetMealConfig(int id)
+        {
+            if (id <= 0) return false;
+            var table = DataTableHelper.ExecuteQuery(
+                "SELECT TOP 1 ID FROM dbo.MealConfig WITH (NOLOCK) WHERE ID = @ID",
+                new[] { new SqlParameter("@ID", id) });
+            if (table.Rows.Count == 0) return false;
+            var session = _http.HttpContext?.Session;
+            if (session == null) return false;
+            session.SetInt32(MealRights.SessionKey, id);
+            return true;
+        }
+
+        private static void InsertUsing(int reservationId, string card, int shiftId, int mealConfigId)
         {
             var amount = 0;
             var amountTable = DataTableHelper.ExecuteQuery(
@@ -248,10 +293,11 @@ ORDER BY UsingDate DESC",
             using var connection = new SqlConnection(DBUtils.GetDBConnectionString());
             using var command = new SqlCommand(@"
 INSERT INTO dbo.MealDailyUsing (ReservationID, CardID, MealShiftID, UsingDate, Inactive, MealConfigID, AmountMeal)
-VALUES (@RID, @Card, @Shift, GETDATE(), 0, 0, @Amount)", connection);
+VALUES (@RID, @Card, @Shift, GETDATE(), 0, @MealConfigID, @Amount)", connection);
             command.Parameters.AddWithValue("@RID", reservationId);
             command.Parameters.AddWithValue("@Card", card);
             command.Parameters.AddWithValue("@Shift", shiftId);
+            command.Parameters.AddWithValue("@MealConfigID", mealConfigId);
             command.Parameters.AddWithValue("@Amount", amount);
             connection.Open();
             command.ExecuteNonQuery();

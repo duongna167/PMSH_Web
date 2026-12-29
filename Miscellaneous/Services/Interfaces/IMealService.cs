@@ -36,5 +36,7 @@ namespace Miscellaneous.Services.Interfaces
         MealSwipeResult UseMeal(string cardId);
         DataTable ReportCustom(System.DateTime fromDate, System.DateTime toDate);
         IReadOnlyList<(int Id, string Name)> Properties();
+        IReadOnlyList<(int Id, string Name)> MealConfigs();
+        bool TrySetMealConfig(int id);
     }
 }

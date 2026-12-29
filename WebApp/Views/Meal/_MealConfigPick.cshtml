@@ -1,0 +1,109 @@
+<style>
+    .meal-cfg-modal .modal-dialog { max-width: 420px; }
+    .meal-cfg-modal .meal-cfg-item { display: flex; flex-direction: column; align-items: stretch; gap: 4px; }
+    .meal-cfg-modal .meal-cfg-item > label { margin: 0; padding: 0; }
+    .meal-cfg-modal .meal-cfg-actions { margin-top: 12px; display: flex; justify-content: flex-end; gap: 8px; }
+    .meal-cfg-modal .meal-cfg-msg { margin: 8px 0 0; font-size: 13px; color: #b91c1c; min-height: 1.2em; }
+</style>
+<div class="modal fade meal-cfg-modal" id="mealCfg_modal" tabindex="-1" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Select restaurant</h5>
+            </div>
+            <div class="modal-body">
+                @Html.AntiForgeryToken()
+                <div class="meal-cfg-item">
+                    <label for="mealCfg_select">Restaurant</label>
+                    <select id="mealCfg_select" class="form-select form-select-sm">
+                        <option value="">Loading...</option>
+                    </select>
+                </div>
+                <div class="meal-cfg-msg" id="mealCfg_msg"></div>
+                <div class="meal-cfg-actions">
+                    <button type="button" class="mui-button mui-button-save" id="mealCfg_ok">OK</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<script>
+    (function () {
+        const modalEl = document.getElementById('mealCfg_modal');
+        if (!modalEl) return;
+        const $sel = $('#mealCfg_select');
+        const $msg = $('#mealCfg_msg');
+        const $ok = $('#mealCfg_ok');
+        const token = () => $('#mealCfg_modal input[name="__RequestVerificationToken"]').val();
+
+        function showModal() {
+            if (window.bootstrap && bootstrap.Modal) {
+                bootstrap.Modal.getOrCreateInstance(modalEl, { backdrop: 'static', keyboard: false }).show();
+            } else {
+                $(modalEl).modal({ backdrop: 'static', keyboard: false, show: true });
+            }
+        }
+
+        function hideModal() {
+            if (window.bootstrap && bootstrap.Modal) {
+                const inst = bootstrap.Modal.getInstance(modalEl);
+                if (inst) inst.hide();
+            } else {
+                $(modalEl).modal('hide');
+            }
+        }
+
+        function load() {
+            $msg.text('');
+            $ok.prop('disabled', true);
+            $.getJSON('/Meal/MealConfigs')
+                .done(function (data) {
+                    const items = data && data.items ? data.items : [];
+                    $sel.empty();
+                    if (!items.length) {
+                        $sel.append($('<option/>').val('').text('No restaurant configured'));
+                        $msg.text('MealConfig has no restaurants. Please add MealConfig rows.');
+                        return;
+                    }
+                    $sel.append($('<option/>').val('').text('-- Select --'));
+                    items.forEach(function (x) {
+                        $sel.append($('<option/>').val(x.id).text(x.name));
+                    });
+                    $ok.prop('disabled', false);
+                })
+                .fail(function () {
+                    $sel.empty().append($('<option/>').val('').text('-- Select --'));
+                    $msg.text('Cannot load restaurants.');
+                });
+        }
+
+        $ok.on('click', function () {
+            const id = parseInt($sel.val(), 10);
+            if (!id) {
+                $msg.text('Please select a restaurant.');
+                return;
+            }
+            $ok.prop('disabled', true);
+            $.ajax({
+                url: '/Meal/SaveMealConfig',
+                type: 'POST',
+                data: { id: id, __RequestVerificationToken: token() }
+            })
+                .done(function (data) {
+                    if (data && data.success) hideModal();
+                    else $msg.text((data && data.message) || 'Please select a restaurant.');
+                })
+                .fail(function (xhr) {
+                    $msg.text(xhr.responseJSON && xhr.responseJSON.message
+                        ? xhr.responseJSON.message
+                        : 'Please select a restaurant.');
+                })
+                .always(function () { $ok.prop('disabled', false); });
+        });
+
+        $(function () {
+            showModal();
+            load();
+        });
+    })();
+</script>

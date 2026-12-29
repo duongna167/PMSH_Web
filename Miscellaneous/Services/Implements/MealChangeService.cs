@@ -147,8 +147,11 @@ namespace Miscellaneous.Services.Implements
             return $"BF: {used[0]}/{total[0]} -- LN: {used[1]}/{total[1]} -- DN: {used[2]}/{total[2]}";
         }
 
-        public MealChangeResult ProcessMealChange(MealChangeRequest request, string userName)
+        public MealChangeResult ProcessMealChange(MealChangeRequest request, string userName, int mealConfigId)
         {
+            if (request.Type == 3 && mealConfigId <= 0)
+                throw new InvalidOperationException("Please select a restaurant.");
+
             var from = request.FromDate.Date;
             var to = request.ToDate.Date;
             var description = request.Description ?? "";
@@ -259,11 +262,12 @@ namespace Miscellaneous.Services.Implements
                     case 3: // Lock meal. MealShiftID 1/2/3 = sáng/trưa/tối như bản WinForms
                         using (var insert = Command(@"
                             INSERT INTO dbo.MealDailyUsing (ReservationID, CardID, MealShiftID, UsingDate, Inactive, MealConfigID, [Type], Description, AmountMeal)
-                            VALUES (@ID, @CardID, @Shift, @UsingDate, 0, 0, 1, @Description, 0)", guest.Id))
+                            VALUES (@ID, @CardID, @Shift, @UsingDate, 0, @MealConfigID, 1, @Description, 0)", guest.Id))
                         {
                             insert.Parameters.AddWithValue("@CardID", guest.CardId);
                             insert.Parameters.AddWithValue("@Shift", request.FromMeal + 1);
                             insert.Parameters.AddWithValue("@UsingDate", from.AddHours(systemDate.Hour).AddMinutes(systemDate.Minute));
+                            insert.Parameters.AddWithValue("@MealConfigID", mealConfigId);
                             insert.Parameters.AddWithValue("@Description", description);
                             insert.ExecuteNonQuery();
                         }

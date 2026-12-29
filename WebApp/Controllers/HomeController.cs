@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using BaseBusiness.Auth;
 using BaseBusiness.BO;
 using Microsoft.AspNetCore.Mvc;
 using WebApp.Models;
@@ -17,6 +18,7 @@ namespace WebApp.Controllers
         public IActionResult Index()
         {
             ViewBag.CompanyName = ConfigSystemBO.GetCompanyName();
+            ViewBag.NeedMealConfig = MealRights.NeedsPick(HttpContext.Session);
             return View();
         }
 
