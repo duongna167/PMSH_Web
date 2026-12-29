@@ -806,16 +806,12 @@
     if (typeof profileIndividualID === 'undefined') var profileIndividualID = 0;
     // Màn này được nạp lại (AJAX) vào popup mỗi lần mở booking. Popup con (Search Room, Rate Code, Agent...) đã từng mở
     // bị chuyển ra <body> và còn nằm lại → trùng id với bản mới → chọn không được / lọc sai / đóng nhầm popup.
-    // Bỏ các bản cũ đó (trừ popup đang mở), chỉ giữ bản mới trong form này.
+    // Dispose cả Bootstrap/grid cũ: chỉ remove DOM sẽ để lại focus trap và callback cũ.
     (function () {
         const pc = document.getElementById('partial-content');
         const root = pc ? pc.closest('.modal-body') : null;
         if (!root) return;
-        root.querySelectorAll('.modal[id]').forEach(function (fresh) {
-            document.querySelectorAll('[id="' + fresh.id + '"]').forEach(function (el) {
-                if (el !== fresh && el.parentElement === document.body && !el.classList.contains('show')) el.remove();
-            });
-        });
+        if (window.ReservationFormContext) window.ReservationFormContext.retireDuplicateModals(root);
     })();
     if (typeof idReservation === 'undefined') var idReservation = 0;
     if (typeof status === 'undefined') var status = '';
@@ -2449,7 +2445,7 @@
 
    function OkReservation(type, closeAfterSave) {
         if (reservationSaving) return;
-        if (packageDraftBusy) {
+        if (packageDraftBusy || packagePickBusy) {
             showToast('Warning', 'Please wait for the package selection to finish.', false);
             return;
         }

@@ -3,8 +3,11 @@ Run the client checks from the repository root:
 ```powershell
 node tests/ReservationPackageDraftSmoke/client.cjs
 node tests/ReservationPackageDraftSmoke/form-context.cjs
+node tests/ReservationPackageDraftSmoke/package-dialog-browser.cjs
 dotnet run --project tests/ReservationPackageDraftSmoke
 ```
+
+`package-dialog-browser.cjs` uses a separate headless Chrome profile and the actual local Bootstrap, DevExtreme and shared ModalManager scripts. Set `CHROME_PATH` if Chrome is installed elsewhere. All API responses are deterministic fixtures; this check never contacts the PMS database. It covers list/editor/search navigation, Escape/backdrops/focus, repeated form replacement with duplicate-dialog disposal, pending/cancelled selections, stale responses, combined draft submission and saved-reservation package updates. Failed runs print the local fixture/result path.
 
 Optional integration checks require access to the configured `oneSPMS_new` test database. Build the smoke project, then run from `WebApp` so the normal configuration is used:
 

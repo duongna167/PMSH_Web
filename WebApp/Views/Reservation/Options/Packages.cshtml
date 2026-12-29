@@ -34,7 +34,7 @@
         display: none !important;
     }
 </style>
-<div class="modal fade modal-xl" id="modalPackage" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1"
+<div class="modal modal-xl" id="modalPackage" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1"
     aria-labelledby="staticBackdropLabel" aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-centered modal-package-fill">
         <div class="modal-content">
@@ -45,13 +45,13 @@
             </div>
             <div class="modal-body modal-package-body">
                 <div class="py-2 flex-shrink-0">
-                    <button class="mui-button mui-button-search" id="btnNewPackage" onclick="openModalNewPackage();">New</button>
-                    <button class="mui-button mui-button-search" onclick="openModalEditPackage();"
+                    <button type="button" class="mui-button mui-button-search" id="btnNewPackage" onclick="openModalNewPackage();">New</button>
+                    <button type="button" class="mui-button mui-button-search" onclick="openModalEditPackage();"
                         id="btnEditPackage">Edit</button>
-                    <button class="mui-button mui-button-search" onclick="openModalDeletePackage();"
+                    <button type="button" class="mui-button mui-button-search" onclick="openModalDeletePackage();"
                         id="btnDeletePackage">Delete</button>
-                    <button class="mui-button mui-button-search" onclick="closeModalPackage()">OK</button>
-                    <button class="mui-button mui-button-search" onclick="closeModalPackage()">Close</button>
+                    <button type="button" class="mui-button mui-button-search" onclick="closeModalPackage()">OK</button>
+                    <button type="button" class="mui-button mui-button-search" onclick="closeModalPackage()">Close</button>
                 </div>
                 <div class="mui-divider flex-shrink-0"></div>
                 <div id="packageSharingNote" class="small text-muted d-none">Packages are shared with the main guest. Manage packages from the main guest's reservation.</div>
@@ -65,18 +65,16 @@
 </div>
 <style>
     /* Add/Edit Package Screen (WinForm frmReservationPackageScreen) */
-    #modalNewPackage { z-index: 1700; }
     #modalNewPackage .modal-dialog { max-width: 420px; }
     #modalNewPackage .pkg-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
     #modalNewPackage .pkg-row > label { flex: 0 0 110px; text-align: right; margin: 0; font-size: 13px; }
     #modalNewPackage .pkg-row > .pkg-ctl { flex: 1 1 auto; min-width: 0; }
     #modalNewPackage .pkg-row input.form-control { height: 28px; font-size: 13px; }
-    #modalPackageetUp { z-index: 1710; }
     #modalPackageetUp .modal-dialog { max-width: 640px; }
     #modalPackageetUp .modal-dialog.modal-dialog-centered,
     #modalNewPackage .modal-dialog.modal-dialog-centered { margin: 1.75rem auto; min-height: calc(100% - 3.5rem); }
 </style>
-<div class="modal fade" id="modalNewPackage" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1"
+<div class="modal" id="modalNewPackage" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1"
     aria-labelledby="pkgScreenTitle" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content" style="border:1px solid #bcbcbc">
@@ -85,8 +83,8 @@
             </div>
             <div class="modal-body">
                 <div class="mb-2">
-                    <button class="mui-button mui-button-search" id="btnPkgScreenOK" onclick="SavePackage();">OK</button>
-                    <button class="mui-button mui-button-search" onclick="closeModalNewPackage();">Close</button>
+                    <button type="button" class="mui-button mui-button-search" id="btnPkgScreenOK" onclick="SavePackage();">OK</button>
+                    <button type="button" class="mui-button mui-button-search" onclick="closeModalNewPackage();">Close</button>
                 </div>
                 <div class="pkg-row">
                     <label>Package</label>
@@ -126,7 +124,7 @@
     </div>
 </div>
 
-<div class="modal fade" id="modalPackageetUp" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1"
+<div class="modal" id="modalPackageetUp" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1"
     aria-labelledby="pkgSearchTitle" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content" style="border:1px solid #bcbcbc">
@@ -135,8 +133,8 @@
             </div>
             <div class="modal-body">
                 <div>
-                    <button class="mui-button mui-button-new" onclick="choosePackageSetUp();">OK</button>
-                    <button class="mui-button mui-button-new" onclick="closeModalPackageetUp();">Close</button>
+                    <button type="button" id="btnChoosePackage" class="mui-button mui-button-new" onclick="choosePackageSetUp();">OK</button>
+                    <button type="button" class="mui-button mui-button-new" onclick="closeModalPackageetUp();">Close</button>
                 </div>
                 <div class="mui-card mt-2">
                     <div id="gridContainerPackageSetUp" style="height:380px"></div>
@@ -147,10 +145,54 @@
 </div>
 <script>
     var reservationPackageDrafts = [];
-    var reservationPackageDraftVersion = 0;
+    // Keep epochs monotonic even when this partial is evaluated again after Save/reopen.
+    function nextPackageVersion() {
+        window.__reservationPackageVersion = (window.__reservationPackageVersion || 0) + 1;
+        return window.__reservationPackageVersion;
+    }
+    var reservationPackageDraftVersion = nextPackageVersion();
     var nextPackageDraftKey = 1;
     var packageDraftBusy = false;
     var packageReadOnly = false;
+    var packagePickBusy = false;
+    var packagePickRequest = 0;
+    var packageDialogSwitching = false;
+    var selectedPackageSearch = null;
+
+    // Bootstrap's focus trap and the global modal manager both assume a single active
+    // child. Switch synchronously between list -> editor -> search, retaining their data.
+    function showPackageDialog(id) {
+        packageDialogSwitching = true;
+        try {
+            ['modalPackageetUp', 'modalNewPackage', 'modalPackage'].forEach(function (other) {
+                if (other !== id && $('#' + other).hasClass('show')) $('#' + other).modal('hide');
+            });
+            if (id && !$('#' + id).hasClass('show')) $('#' + id).modal('show');
+        } finally { packageDialogSwitching = false; }
+    }
+    function packageScreenContext() {
+        return { version: reservationPackageDraftVersion, screen: pkgScreen, reservationID: Number(idReservation) || 0 };
+    }
+    function isPackageScreenCurrent(context) {
+        return context.version === reservationPackageDraftVersion && context.screen === pkgScreen
+            && context.reservationID === (Number(idReservation) || 0);
+    }
+    function updatePackageBusy() {
+        $('#btnPkgScreenOK').prop('disabled', packageDraftBusy || packagePickBusy);
+        $('#btnChoosePackage').prop('disabled', packagePickBusy);
+    }
+    function cancelPackagePick() {
+        packagePickRequest++;
+        packagePickBusy = false;
+        updatePackageBusy();
+    }
+    $(document).off('hidden.bs.modal.packageNavigation', '#modalPackage, #modalNewPackage, #modalPackageetUp')
+        .on('hidden.bs.modal.packageNavigation', '#modalPackage, #modalNewPackage, #modalPackageetUp', function (event) {
+            if (event.target !== this || packageDialogSwitching || this.hasAttribute('data-reservation-retiring')) return;
+            if (this.id === 'modalPackageetUp') closeModalPackageetUp();
+            else if (this.id === 'modalNewPackage') closeModalNewPackage();
+            else closeModalPackage();
+        });
 
     function isDraftPackageReservation() {
         return (typeof idReservation === 'undefined' || Number(idReservation) <= 0) && $('#txtPackageDisplay').length > 0;
@@ -158,8 +200,11 @@
 
     function resetReservationPackageDrafts() {
         reservationPackageDrafts = [];
-        reservationPackageDraftVersion++;
+        reservationPackageDraftVersion = nextPackageVersion();
         packageDraftBusy = false;
+        pkgScreen = {};
+        cancelPackagePick();
+        showPackageDialog(null);
         selecteReservationPackage = null;
     }
 
@@ -181,7 +226,7 @@
         initializeDataGridPackage(reservationPackageDrafts.slice());
         setHideButtonPackage();
         syncReservationPackageField([...new Set(reservationPackageDrafts.map(function (row) { return row.package; }))].join(','));
-        $('#modalPackage').modal('show');
+        showPackageDialog('modalPackage');
         $('#modalPackage').off('shown.bs.modal.rsvPkg').one('shown.bs.modal.rsvPkg', modalPackageResizeGrids);
     }
 
@@ -216,8 +261,11 @@
     }
 
     function closeModalPackage() {
-        $('#modalPackage').modal('hide');
-
+        reservationPackageDraftVersion = nextPackageVersion();
+        pkgScreen = {};
+        packageDraftBusy = false;
+        cancelPackagePick();
+        showPackageDialog(null);
     }
     function setHideButtonPackage() {
         $('#btnEditPackage, #btnDeletePackage').prop('disabled', true);
@@ -236,6 +284,7 @@
     function GetPackageByReservationID() {
         if (isDraftPackageReservation()) { showDraftReservationPackages(); return; }
         var requestedReservationID = Number(idReservation);
+        var version = reservationPackageDraftVersion;
         $.ajax({
             url: '/Reservation/GetPackageByReservationID',
             type: 'get',
@@ -247,7 +296,7 @@
             crossDomain: false,
             headers: { "X-CSRF-TOKEN-HEADERNAME": jQuery("input[name='__RequestVerificationToken']").val() },
             success: function (result) {
-                if (Number(idReservation) !== requestedReservationID) return;
+                if (version !== reservationPackageDraftVersion || Number(idReservation) !== requestedReservationID) return;
                 var ok = result.success !== false && result.Success !== false;
                 var msg = result.message || result.Message || "";
                 var summary = asPackageArray(result.summary || result.Summary);
@@ -270,7 +319,7 @@
                     initializeDataGridPackage(details);
                 }
                 setHideButtonPackage();
-                $('#modalPackage').modal('show');
+                showPackageDialog('modalPackage');
                 $('#modalPackage').off('shown.bs.modal.rsvPkg').one('shown.bs.modal.rsvPkg', modalPackageResizeGrids);
             },
             error: function (xhr, statusText, err) {
@@ -283,6 +332,7 @@
 
     function GetPackageByReservationDetail(dataDetail) {
         if (isDraftPackageReservation()) { openModalEditPackage(); return; }
+        var version = reservationPackageDraftVersion, requestedReservationID = Number(idReservation);
         $.ajax({
             url: '/Reservation/GetPackageByReservationID',
             type: 'get',
@@ -296,6 +346,7 @@
             crossDomain: false,
             headers: { "X-CSRF-TOKEN-HEADERNAME": jQuery("input[name='__RequestVerificationToken']").val() },
             success: function (result) {
+                if (version !== reservationPackageDraftVersion || Number(idReservation) !== requestedReservationID) return;
                 var ok = result.success !== false && result.Success !== false;
                 var msg = result.message || result.Message || "";
                 var detailsPackage = asPackageArray(result.detailsPackage || result.DetailsPackage);
@@ -309,7 +360,7 @@
                 }
                 initializeDataGridPackageDetail(detailsPackage);
                 setHideButtonPackage();
-                $('#modalPackage').modal('show');
+                showPackageDialog('modalPackage');
                 $('#modalPackage').off('shown.bs.modal.rsvPkg').one('shown.bs.modal.rsvPkg', modalPackageResizeGrids);
             },
             error: function (xhr, statusText, err) {
@@ -478,6 +529,8 @@
     }
     function clearPackage() {
         pkgScreen = { isEdit: false, packageID: 0, rateCodeID: 0, oldBegin: '', oldEnd: '' };
+        packageDraftBusy = false;
+        cancelPackagePick();
         $('#codePackageNew').val('');
         $('#quantityPackage').val('1');
         $('#postingRhythmPackage').val('');
@@ -495,17 +548,19 @@
             clearPackage();
             pkgSetDate('beginDatePackage', $('#arrival').val());
             pkgSetDate('endDatePackage', $('#departure').val());
-            $('#modalNewPackage').modal('show');
+            showPackageDialog('modalNewPackage');
             return;
         }
         if (!idReservation || idReservation <= 0) { showToast("Warning", "Please choose booking", false); return; }
         clearPackage();
+        var context = packageScreenContext();
         $.get('/Reservation/GetReservationPackageScreen', { reservationID: idReservation }, function (res) {
+            if (!isPackageScreenCurrent(context)) return;
             if (!res || res.code != 0) { showToast('Error', (res && res.msg) || 'Error', false); return; }
             pkgSetDate('beginDatePackage', res.arrival);
             pkgSetDate('endDatePackage', res.departure);
             if (Number(res.status) === 2) { pkgSetEnabled(false, false); $('#btnSearchPackage').prop('disabled', true); }
-            $('#modalNewPackage').modal('show');
+            showPackageDialog('modalNewPackage');
         });
     }
 
@@ -524,19 +579,22 @@
             $('#btnSearchPackage').prop('disabled', true);
             pkgSetDate('beginDatePackage', begin);
             pkgSetDate('endDatePackage', end);
-            $('#modalNewPackage').modal('show');
+            showPackageDialog('modalNewPackage');
             return;
         }
+        clearPackage();
+        var context = packageScreenContext();
         $.get('/Reservation/GetReservationPackageScreen', {
             reservationID: idReservation, packageID: row.packageID, rateCodeID: row.rateCodeID || 0, beginDate: begin, endDate: end
         }, async function (res) {
+            if (!isPackageScreenCurrent(context)) return;
             if (!res || res.code != 0) { showToast('Error', (res && res.msg) || 'Error', false); return; }
             if (res.createdByRateCode) {
                 var ask = await Swal.fire({
                     text: 'This Package created by Rate Code. Are you sure you want to modify this Package?',
                     icon: 'question', showCancelButton: true, confirmButtonText: 'Yes', cancelButtonText: 'No', allowOutsideClick: false
                 });
-                if (!ask.isConfirmed) return;
+                if (!ask.isConfirmed || !isPackageScreenCurrent(context)) return;
             }
             clearPackage();
             pkgScreen = { isEdit: true, packageID: row.packageID, rateCodeID: row.rateCodeID || 0, oldBegin: begin, oldEnd: end };
@@ -550,12 +608,15 @@
             var started = begin < res.businessDate;
             pkgSetEnabled(Number(res.status) !== 2, !started);
             if (started) $('#quantityPackage').prop('disabled', true);
-            $('#modalNewPackage').modal('show');
+            showPackageDialog('modalNewPackage');
         });
     }
 
     function closeModalNewPackage() {
-        $('#modalNewPackage').modal('hide');
+        pkgScreen = {};
+        packageDraftBusy = false;
+        cancelPackagePick();
+        showPackageDialog('modalPackage');
     }
 
     // WinForm: "Do you want to change deposit request?" → mở Deposit Information
@@ -570,7 +631,12 @@
 
     function SavePackage() {
         if (packageReadOnly) return;
+        if (packageDraftBusy || packagePickBusy) return;
         if (isDraftPackageReservation()) { saveDraftReservationPackage(); return; }
+        if (!pkgScreen.packageID) { showToast('Warning', 'Please select a package.', false); return; }
+        var context = packageScreenContext();
+        packageDraftBusy = true;
+        updatePackageBusy();
         var u = pkgUser();
         var fd = new FormData();
         fd.append('reservationID', idReservation);
@@ -587,6 +653,7 @@
         $.ajax({
             url: '/Reservation/SaveReservationPackage', type: 'POST', processData: false, contentType: false, data: fd,
             success: function (data) {
+                if (!isPackageScreenCurrent(context)) return;
                 if (data.code == 0) {
                     closeModalNewPackage();
                     showToast('Success', data.msg, true);
@@ -597,12 +664,20 @@
                     showToast('Warning', (data.msg || '').replace(/\n/g, '<br>'), false);
                 }
             },
-            error: function (xhr) { if (xhr.status == 401) sessionTimeout(); else showToast('Error', 'Save package failed', false); }
+            error: function (xhr) {
+                if (!isPackageScreenCurrent(context)) return;
+                if (xhr.status == 401) sessionTimeout(); else showToast('Error', 'Save package failed', false);
+            },
+            complete: function () {
+                if (!isPackageScreenCurrent(context)) return;
+                packageDraftBusy = false;
+                updatePackageBusy();
+            }
         });
     }
 
     function saveDraftReservationPackage() {
-        if (packageDraftBusy) return;
+        if (packageDraftBusy || packagePickBusy) return;
         var quantity = Number($('#quantityPackage').val());
         var begin = $('#beginDatePackage').val() || '', end = $('#endDatePackage').val() || '';
         if (!pkgScreen.packageID || !Number.isInteger(quantity) || quantity <= 0) {
@@ -613,7 +688,7 @@
         }
         var version = reservationPackageDraftVersion, screen = pkgScreen;
         packageDraftBusy = true;
-        $('#btnPkgScreenOK').prop('disabled', true);
+        updatePackageBusy();
         $.get('/Reservation/PreviewReservationPackage', draftPackagePreviewData(screen.packageID, begin, end), function (res) {
             if (version !== reservationPackageDraftVersion || !isDraftPackageReservation() || screen !== pkgScreen) return;
             if (!res || res.code != 0) { showToast('Warning', (res && res.msg) || 'Cannot validate package.', false); return; }
@@ -628,25 +703,33 @@
             else reservationPackageDrafts.push(row);
             closeModalNewPackage();
             showDraftReservationPackages();
-        }).fail(function () { showToast('Error', 'Cannot validate package.', false); })
+        }).fail(function () {
+            if (version === reservationPackageDraftVersion && screen === pkgScreen) showToast('Error', 'Cannot validate package.', false);
+        })
             .always(function () {
-                if (version === reservationPackageDraftVersion) {
+                if (version === reservationPackageDraftVersion && screen === pkgScreen) {
                     packageDraftBusy = false;
-                    $('#btnPkgScreenOK').prop('disabled', false);
+                    updatePackageBusy();
                 }
             });
     }
 
     // ===== Chọn package (WinForm frmGenSearch "Package", Active = 1) =====
     function openModalPackageetUp() {
+        if (packageDraftBusy || packagePickBusy) return;
+        selectedPackageSearch = null;
+        initializeDataGridPackageSetUp([]);
         GetPackageetUp();
-        $('#modalPackageetUp').modal('show');
+        showPackageDialog('modalPackageetUp');
     }
     function closeModalPackageetUp() {
-        $('#modalPackageetUp').modal('hide');
+        cancelPackagePick();
+        showPackageDialog('modalNewPackage');
     }
     function GetPackageetUp() {
+        var context = packageScreenContext(), request = packagePickRequest;
         $.get('/Reservation/SearchActivePackage', function (result) {
+            if (!isPackageScreenCurrent(context) || request !== packagePickRequest) return;
             initializeDataGridPackageSetUp(Array.isArray(result) ? result : []);
         });
     }
@@ -663,38 +746,38 @@
             pager: { visible: true, allowedPageSizes: [15, 20, 'all'], showPageSizeSelector: true, showInfo: true, showNavigationButtons: true },
             filterRow: { visible: true, applyFilter: "auto" },
             selection: { mode: "single" },
+            onSelectionChanged: function (event) { selectedPackageSearch = event.selectedRowsData[0] || null; },
             onRowDblClick: function (e) { pickPackage(e.data); }
         });
     }
     function choosePackageSetUp() {
         var g = $("#gridContainerPackageSetUp").dxDataGrid("instance");
-        var row = g ? g.getSelectedRowsData()[0] : null;
+        var row = g ? g.getSelectedRowsData()[0] : selectedPackageSearch;
         if (!row) { showToast('Warning', 'Please select a package', false); return; }
         pickPackage(row);
     }
     // Kiểm tra package còn hạn trong khoảng Begin-End và cùng loại tiền (WinForm btnPackage_Click)
     function pickPackage(row) {
-        if (isDraftPackageReservation()) {
-            var version = reservationPackageDraftVersion, screen = pkgScreen;
-            $.get('/Reservation/PreviewReservationPackage', draftPackagePreviewData(row.id, $('#beginDatePackage').val(), $('#endDatePackage').val()), function (res) {
-                if (version !== reservationPackageDraftVersion || !isDraftPackageReservation() || screen !== pkgScreen) return;
-                if (!res || res.code != 0) { showToast('Warning', (res && res.msg) || 'Cannot validate package.', false); return; }
-                pkgScreen.packageID = res.packageID;
-                $('#codePackageNew').val(res.packageCode);
-                $('#postingRhythmPackage').val(res.postingRhythm);
-                closeModalPackageetUp();
-            }).fail(function () { showToast('Error', 'Cannot validate package.', false); });
-            return;
-        }
-        $.get('/Reservation/PickReservationPackage', {
-            reservationID: idReservation, packageID: row.id,
-            beginDate: $('#beginDatePackage').val(), endDate: $('#endDatePackage').val()
-        }, function (res) {
+        if (!row || packageDraftBusy || packagePickBusy) return;
+        var context = packageScreenContext(), request = ++packagePickRequest;
+        var draft = isDraftPackageReservation();
+        var data = draftPackagePreviewData(row.id, $('#beginDatePackage').val(), $('#endDatePackage').val());
+        if (!draft) data.reservationID = idReservation;
+        packagePickBusy = true;
+        updatePackageBusy();
+        $.get(draft ? '/Reservation/PreviewReservationPackage' : '/Reservation/PickReservationPackage', data, function (res) {
+            if (!isPackageScreenCurrent(context) || request !== packagePickRequest) return;
             if (!res || res.code != 0) { showToast('Warning', (res && res.msg) || 'Error', false); return; }
             pkgScreen.packageID = res.packageID;
             $('#codePackageNew').val(res.packageCode);
             $('#postingRhythmPackage').val(res.postingRhythm);
             closeModalPackageetUp();
+        }).fail(function () {
+            if (isPackageScreenCurrent(context) && request === packagePickRequest) showToast('Error', 'Cannot validate package.', false);
+        }).always(function () {
+            if (!isPackageScreenCurrent(context) || request !== packagePickRequest) return;
+            packagePickBusy = false;
+            updatePackageBusy();
         });
     }
 

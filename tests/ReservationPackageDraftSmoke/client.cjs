@@ -8,6 +8,7 @@ const script = source.match(/<script>([\s\S]*?)<\/script>/)[1];
 const values = new Map([['#arrival', '2026-12-27'], ['#departure', '2026-12-29'], ['#txtRateCurrency', 'VND']]);
 const gets = [], posts = [], warnings = [];
 const modalActions = [];
+const shownModals = new Set();
 let rows = [];
 function $(selector) {
     return {
@@ -16,7 +17,8 @@ function $(selector) {
         text() { return ''; }, find() { return this; }, closest() { return $('#newReservationModal'); }, is() { return false; }, prop() { return this; }, off() { return this; }, on() { return this; },
         one() { return this; }, addClass() { return this; }, toggleClass() { return this; },
         removeClass() { return this; }, attr() { return this; },
-        modal(action) { modalActions.push([selector, action]); return this; }
+        hasClass(name) { return name === 'show' && shownModals.has(selector); },
+        modal(action) { modalActions.push([selector, action]); if (action === 'show') shownModals.add(selector); else shownModals.delete(selector); return this; }
     };
 }
 $.get = (url, data, success) => {
@@ -123,7 +125,7 @@ function answer(packageID = 3, code = 'BF') {
     context.resetForm = () => { throw Error('page-specific reset must not block Close'); };
     context.isFormLoaded = true;
     context.closeForm();
-    assert.deepEqual(modalActions.at(-1), ['#newReservationModal', 'hide']);
+    assert.ok(modalActions.some(([selector, action]) => selector === '#newReservationModal' && action === 'hide'));
     assert.equal(context.isFormLoaded, false, 'reopening loads a fresh reservation on any page');
     assert.equal(context.reservationPackageDrafts.length, 0);
     console.log('PASS: draft packages, combined save/retry, inherited-package protection, and Close independent of page-specific reset.');
