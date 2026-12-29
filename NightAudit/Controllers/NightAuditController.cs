@@ -12,6 +12,7 @@ using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using NightAudit.Services.Interfaces;
+using NightAudit.Services.Implements;
 using System;
 using System.Collections;
 using System.Collections.Concurrent;
@@ -296,11 +297,10 @@ namespace NightAudit.Controllers
                         DataTable? dtR = null;
                         bool ok = true;
 
-                        int linesBefore = CountChargeLines(reservationID, night);
                         _PostRoomCharge(ref ok, ref dtR, userId, userName);
                         if (!ok) return AdvanceBillFailed(posted, night, "Posting room charge failed: " + _Error);
-                        // PostingPackage lỗi không báo ra ngoài, nên kiểm tra dòng tiền phòng đã thật sự lên folio
-                        if (netByNight[night] > 0 && CountChargeLines(reservationID, night) <= linesBefore)
+                        // An idempotent retry can reuse an existing room invoice without adding rows.
+                        if (netByNight[night] > 0 && CountChargeLines(reservationID, night) == 0)
                             return AdvanceBillFailed(posted, night, "The room charge was not posted.");
 
                         string extraError = "";
@@ -343,6 +343,7 @@ namespace NightAudit.Controllers
             DataTable t = TextUtils.Select(
                 "SELECT COUNT(*) FROM FolioDetail WITH (NOLOCK) " +
                 $"WHERE OriginReservationID = {reservationID} AND RowState = 1 AND Status = 0 AND Amount <> 0 " +
+                "AND PostType=3 AND (CheckNo='NAR' OR (UserName='$$' AND Description LIKE N'Tiền phòng/Room Charge%')) " +
                 $"AND DATEDIFF(day, TransactionDate, '{night:yyyy-MM-dd}') = 0");
             return Convert.ToInt32(t.Rows[0][0]);
         }
@@ -1335,13 +1336,18 @@ namespace NightAudit.Controllers
             Decimal Result = Convert.ToDecimal(Amount.ToString("###,###,###.00"));
             return Result;
         }
-        public bool UpdateBalance(int _ReservationID, int _FolioID, ref string _Message)
+        public bool UpdateBalance(int _ReservationID, int _FolioID, ref string _Message, ProcessTransactions? transaction = null)
         {
+            void Execute(string sql)
+            {
+                if (transaction == null) TextUtils.ExcuteSQL(sql);
+                else transaction.UpdateCommand(sql);
+            }
             try
             {
-                TextUtils.ExcuteSQL("Update Folio set BalanceVND=dbo.getBalanceOfFolio(" + _FolioID + ",'" + _CURRENCY_1 + "')," +
+                Execute("Update Folio set BalanceVND=dbo.getBalanceOfFolio(" + _FolioID + ",'" + _CURRENCY_1 + "')," +
                                 "BalanceUSD=dbo.getBalanceOfFolio(" + _FolioID + ",'" + _CURRENCY_2 + "') Where ID=" + _FolioID);
-                TextUtils.ExcuteSQL("Update Reservation set BalanceVND=dbo.getBalanceOfGih(" + _ReservationID + ",'" + _CURRENCY_1 + "')," +
+                Execute("Update Reservation set BalanceVND=dbo.getBalanceOfGih(" + _ReservationID + ",'" + _CURRENCY_1 + "')," +
                                 "BalanceUSD=dbo.getBalanceOfGih(" + _ReservationID + ",'" + _CURRENCY_2 + "') Where ID=" + _ReservationID);
                 return true;
             }
@@ -1389,7 +1395,7 @@ namespace NightAudit.Controllers
         }
         public void InsertHistory(DateTime _SysDate, DateTime _BusinessDate, int _Action_FolioID, int _AfterAction_FolioID, string _InvoiceNo,
                                                  HistoryType _ActionType, string _ActionText, string _ActionByUser, string _Code, string _Desc,
-                                                 decimal _Amount, string _Supplement, string _ReasonCode, string _ReasonText, string _Terminal)
+                                                 decimal _Amount, string _Supplement, string _ReasonCode, string _ReasonText, string _Terminal, ProcessTransactions? transaction = null)
         {
             try
             {
@@ -1419,10 +1425,12 @@ namespace NightAudit.Controllers
                 else
                     mPH.Property = "NIGHT";
 
-                PostingHistoryBO.Instance.Insert(mPH);
+                if (transaction == null) PostingHistoryBO.Instance.Insert(mPH);
+                else transaction.Insert(mPH);
             }
             catch (Exception ex)
             {
+                if (transaction != null) throw;
                 return;
             }
         }
@@ -1465,14 +1473,26 @@ namespace NightAudit.Controllers
         public bool PostingPackage(bool AutoPosting, DateTime _SysDate, DateTime _BusinessDate, int _ProID, string _ProCode, string _ConfirmNo, int _RsvID, int _RoomID, int _OriginRsvID, int _OriginFolioID,
                                         int _ProfileID, string _AccountName, int _Win, int _PkgID, string _PkgCode, string[] _TransCode, string[] _ArCode,
                                         decimal[] _Amount, bool[] _TaxInclude, int[] _Quan, string[] _CurrencyID, string _CurrencyLocal,
-                                        string[] _Ref, string[] _Supp, ref decimal _AmountLocalReturn, ref string _Message, string Description, int RoomTypeID, string RoomType, int userID, string userName)
+                                        string[] _Ref, string[] _Supp, ref decimal _AmountLocalReturn, ref string _Message, string Description, int RoomTypeID, string RoomType, int userID, string userName, string? postingKey = null)
         {
+            _AmountLocalReturn = 0;
+            // A zero-priced package has no monetary charge to complete. Do not leave an
+            // empty completed header that would suppress a later valid posting.
+            if (!_TransCode.Where((code, index) => !string.IsNullOrEmpty(code) && _Amount[index] > 0).Any())
+                return true;
             ProcessTransactions pt = new ProcessTransactions();
 
             try
             {
                 pt.OpenConnection();
                 pt.BeginTransaction();
+                if (AutoPosting && postingKey != null && NightAuditPostingGuard.AlreadyPosted(
+                    pt.Connection, pt.Transaction, _OriginRsvID, _BusinessDate, postingKey,
+                    _PkgCode, Description, _PkgID, _TransCode))
+                {
+                    pt.CommitTransaction();
+                    return true;
+                }
 
                 #region Gán giá trị cho ngày hệ thống
                 //_BusinessDate  = TextUtils.GetBusinessDateTime();
@@ -1662,6 +1682,7 @@ namespace NightAudit.Controllers
                     mFD_Group.Description = Description;
 
                     mFD_Group.Reference = _Ref[0];
+                    mFD_Group.CheckNo = postingKey ?? "";
 
                     mFD_Group.RoomID = _RoomID;
 
@@ -1678,7 +1699,7 @@ namespace NightAudit.Controllers
 
                     mFD_Group.RoomTypeID = RoomTypeID;
                     mFD_Group.RoomType = RoomType;
-                    mFD_Group.ID = (int)FolioDetailBO.Instance.Insert(mFD_Group);
+                    mFD_Group.ID = (int)pt.Insert(mFD_Group);
                     mFD_Group.InvoiceNo = mFD_Group.ID.ToString();
                     mFD_Group.TransactionNo = mFD_Group.InvoiceNo;
 
@@ -1764,9 +1785,9 @@ namespace NightAudit.Controllers
                                 mFD_Detail.RoomType = RoomType;
                                 mFD_Detail.RoomTypeID = RoomTypeID;
 
-                                mFD_Detail.ID = (int)FolioDetailBO.Instance.Insert(mFD_Detail);
+                                mFD_Detail.ID = (int)pt.Insert(mFD_Detail);
                                 mFD_Detail.TransactionNo = mFD_Detail.ID.ToString();
-                                FolioDetailBO.Instance.Update(mFD_Detail);
+                                pt.Update(mFD_Detail);
 
                                 //Cập nhập thông tin Invoice
                                 //Làm tròn VND
@@ -1839,7 +1860,7 @@ namespace NightAudit.Controllers
 
                                 mFD_Subgroup.RoomType = RoomType;
                                 mFD_Subgroup.RoomTypeID = RoomTypeID;
-                                mFD_Subgroup.ID = (int)FolioDetailBO.Instance.Insert(mFD_Subgroup); //Dong tong cap 2
+                                mFD_Subgroup.ID = (int)pt.Insert(mFD_Subgroup); //Dong tong cap 2
 
                                 mFD_Subgroup.InvoiceNo = mFD_Group.InvoiceNo;
                                 mFD_Subgroup.TransactionNo = mFD_Subgroup.ID.ToString();
@@ -1985,7 +2006,7 @@ namespace NightAudit.Controllers
                                     mFD_Detail.RoomType = RoomType;
                                     mFD_Detail.InvoiceNo = mFD_Subgroup.InvoiceNo;
                                     mFD_Detail.TransactionNo = mFD_Subgroup.TransactionNo;
-                                    mFD_Detail.ID = (int)FolioDetailBO.Instance.Insert(mFD_Detail);
+                                    mFD_Detail.ID = (int)pt.Insert(mFD_Detail);
                                     if (_CurrencyID[i] == "VND")
                                     {
                                         mFD_Subgroup.AmountMaster = Math.Round(mFD_Subgroup.AmountMaster + mFD_Detail.AmountMaster, 0);
@@ -2023,7 +2044,7 @@ namespace NightAudit.Controllers
 
                                 }
                                 // Update thông tin của subgroup
-                                FolioDetailBO.Instance.Update(mFD_Subgroup);
+                                pt.Update(mFD_Subgroup);
 
                                 //Làm tròn VND
                                 // Cập nhật thông tin group
@@ -2059,14 +2080,15 @@ namespace NightAudit.Controllers
                     #region Commit va Return
 
                     mFD_Group.Price = mFD_Group.Amount;
-                    FolioDetailBO.Instance.Update(mFD_Group);
-                    UpdateBalance(_RsvID, FolioID, ref _Message);
+                    pt.Update(mFD_Group);
+                    if (!UpdateBalance(_RsvID, FolioID, ref _Message, pt))
+                        throw new InvalidOperationException(_Message);
                     InsertHistory(_SysDate, _BusinessDate, mFD_Group.FolioID, mFD_Group.FolioID, mFD_Group.InvoiceNo, HistoryType.Night_Post,
                         GetActionText(HistoryType.Night_Post, mFD_Group.TransactionCode, mFD_Group.Description),
-                        "$$", mFD_Group.TransactionCode, mFD_Group.Description, mFD_Group.Amount, mFD_Group.Supplement, "", "", "");
+                        "$$", mFD_Group.TransactionCode, mFD_Group.Description, mFD_Group.Amount, mFD_Group.Supplement, "", "", "", pt);
 
-                    //pt.CommitTransaction();
-                    //pt.CloseConnection();
+                    pt.CommitTransaction();
+                    _AmountLocalReturn = mFD_Group.AmountMaster;
                     return true;
 
                     #endregion
@@ -2078,7 +2100,7 @@ namespace NightAudit.Controllers
             }
             catch (Exception ex)
             {
-                //pt.RollBack();
+                try { pt.Transaction?.Rollback(); } catch { /* A failed Insert may already have rolled it back. */ }
                 _Message = ex.Message;
                 return false;
             }
@@ -2456,10 +2478,10 @@ namespace NightAudit.Controllers
                                     if (!PostingPackage(true, _SysDate, _BusDate, 0, "", _ConfirmNo, _ToRsvID, _RoomID, _RsvID, _OriginFolioID,
                                                             _ProfileID, _GuestName, _WindownNo, 0, _RC_P, _TransactionCode, _ArticleCode,
                                                             _Amount, _TaxInclude, _Quantity, _CurrencyID, MasterCurrencyID, _Reffrence, _Supplement,
-                                                            ref AmountMasterReturn, ref _err, _Desc, _RoomTypeID, _RoomType, userID, userName))
+                                                            ref AmountMasterReturn, ref _err, _Desc, _RoomTypeID, _RoomType, userID, userName, NightAuditPostingGuard.RoomKey))
                                         throw new InvalidOperationException($"Room charge posting failed for reservation {_RsvID}: {_err}");
 
-                                    IF_XO(_RoomNo, TextUtils.GetBusinessDateTime().ToString(), TextUtils.GetBusinessDateTime().ToString(), "0", _Amount[0].ToString(), MasterCurrencyID.ToString(), _Reffrence[0], _Supplement[0], _RsvID.ToString(), _ProfileID.ToString());
+                                    if (AmountMasterReturn != 0) IF_XO(_RoomNo, TextUtils.GetBusinessDateTime().ToString(), TextUtils.GetBusinessDateTime().ToString(), "0", _Amount[0].ToString(), MasterCurrencyID.ToString(), _Reffrence[0], _Supplement[0], _RsvID.ToString(), _ProfileID.ToString());
 
                                     #endregion
                                 }
@@ -3098,8 +3120,8 @@ namespace NightAudit.Controllers
             {
                 case "1"://Every Night
                     {
-                        if (TextUtils.CompareDate(Convert.ToDateTime(_dtPck.Rows[_Row]["BeginDate"].ToString()), _BusDate) <= 0
-                            && TextUtils.CompareDate(Convert.ToDateTime(_dtPck.Rows[_Row]["EndDate"].ToString()), _BusDate) > 0)
+                        if (TextUtils.CompareDate(_dtPck.Rows[_Row].Field<DateTime>("BeginDate"), _BusDate) <= 0
+                            && TextUtils.CompareDate(_dtPck.Rows[_Row].Field<DateTime>("EndDate"), _BusDate) > 0)
                         {
                             _IsPost = true;
                         }
@@ -3107,7 +3129,7 @@ namespace NightAudit.Controllers
                     }
                 case "2"://Date
                     {
-                        if (TextUtils.CompareDate(Convert.ToDateTime(_dtPck.Rows[_Row]["PostingDate"].ToString()), _BusDate) == 0)
+                        if (TextUtils.CompareDate(_dtPck.Rows[_Row].Field<DateTime>("PostingDate"), _BusDate) == 0)
                             _IsPost = true;
                         break;
                     }
@@ -3119,7 +3141,7 @@ namespace NightAudit.Controllers
                         for (int i = 0; i < arr.Length; i++)
                         {
                             int _day = int.Parse(arr[i].ToString()) - 1;
-                            if (TextUtils.CompareDate(Convert.ToDateTime(_dtPck.Rows[_Row]["BeginDate"].ToString()).AddDays(_day), _BusDate) == 0)
+                            if (TextUtils.CompareDate(_dtPck.Rows[_Row].Field<DateTime>("BeginDate").AddDays(_day), _BusDate) == 0)
                             {
                                 _IsPost = true;
                                 break;
@@ -3165,18 +3187,21 @@ namespace NightAudit.Controllers
                     for (int i = 0; i < _dtRF.Rows.Count; i++)
                     {
                         #region 3.Process
-                        //Kiểm tra nếu đã post AdvanceBill thì ko xử lý
-                        if (_CheckAdvanceBill(TextUtils.ToInt(_dtRF.Rows[i]["ID"].ToString()), _BusDate) == false)
+                        // Advance Bill may have saved the room date before an extra package failed.
+                        // Let each package invoice guard decide whether this day is already paid.
                         {
                             //Lấy thông tin bảng ReservationPackage
-                            DataTable _tbRPck = TextUtils.Select("SELECT a.PackageID, a.TransactionCode, a.Description, a.Price, a.PriceAfterTax, a.CurrencyID, " +
+                            DataTable packageRows = TextUtils.Select("SELECT a.PackageID, a.TransactionCode, a.Description, a.Price, a.PriceAfterTax, a.CurrencyID, " +
                                                                  "a.PostingRhythmID, a.PostingDate, a.PostingDay, BeginDate, EndDate, " +
                                                                  "a.IsTaxInclude, a.CalculationRuleID, a.Quantity, b.TransCodeAlt, b.Description AS [Pck_Description] " +
                                                                  "FROM ReservationPackage a WITH (NOLOCK), Package b WITH (NOLOCK) " +
                                                                  "WHERE a.PackageID = b.ID AND b.IncludedInRate = 0 " +
                                                                  "AND a.ReservationID = " + _dtRF.Rows[i]["ID"].ToString() + " ORDER BY  a.TransactionCode");
-                            if (_tbRPck.Rows.Count > 0)
+                            foreach (var packageGroup in packageRows.AsEnumerable().GroupBy(row => row.Field<int>("PackageID")))
                             {
+                                DataTable _tbRPck = packageGroup.CopyToDataTable();
+                                int packageId = packageGroup.Key;
+
                                 #region 3.1.Khai báo biến
                                 //Rsv                                    
                                 int _WindownNo = 0;
@@ -3221,7 +3246,8 @@ namespace NightAudit.Controllers
                                 //Xác định tiền Package
                                 for (int j = 0; j < _tbRPck.Rows.Count; j++)
                                 {
-                                    if (_CheckPostingRhythm(_tbRPck.Rows[j]["PostingRhythmID"].ToString(), _tbRPck, j, _BusDate, TextUtils.ToDate(_dtRF.Rows[i]["ArrivalDate"].ToString()), TextUtils.ToDate(_dtRF.Rows[i]["DepartureDate"].ToString())) == true)
+                                    // SQL date columns are already DateTime; string round-trips depend on server culture.
+                                    if (_CheckPostingRhythm(_tbRPck.Rows[j]["PostingRhythmID"].ToString(), _tbRPck, j, _BusDate, _dtRF.Rows[i].Field<DateTime>("ArrivalDate"), _dtRF.Rows[i].Field<DateTime>("DepartureDate")) == true)
                                     {
                                         //Xác định TransactionCode Của gói Pck
                                         _Desc = _tbRPck.Rows[j]["Pck_Description"].ToString();
@@ -3365,12 +3391,12 @@ namespace NightAudit.Controllers
 
                                     #region 3.4.Posting to folio
                                     if (!PostingPackage(true, _SysDate, _BusDate, 0, "", _ConfirmNo, _ToRsvID, _RoomID, _RsvID, _OriginFolioID,
-                                                            _ProfileID, _GuestName, _WindownNo, 0, _PckTransCode, _TransactionCode, _ArticleCode,
+                                                            _ProfileID, _GuestName, _WindownNo, packageId, _PckTransCode, _TransactionCode, _ArticleCode,
                                                             _Amount, _TaxInclude, _Quantity, _CurrencyID, MasterCurrencyID, _Reffrence, _Supplement,
-                                                            ref AmountMasterReturn, ref _err, _Desc, _RoomTypeID, _RoomType, userID, userName))
+                                                            ref AmountMasterReturn, ref _err, _Desc, _RoomTypeID, _RoomType, userID, userName, NightAuditPostingGuard.PackageKey))
                                         throw new InvalidOperationException($"Package posting failed for reservation {_RsvID}: {_err}");
 
-                                    IF_XO(_RoomNo, TextUtils.GetBusinessDateTime().ToString(), TextUtils.GetBusinessDateTime().ToString(), "0", _Amount.ToString(), MasterCurrencyID.ToString(), _Reffrence[0], _Supplement[0], _RsvID.ToString(), _ProfileID.ToString());
+                                    if (AmountMasterReturn != 0) IF_XO(_RoomNo, TextUtils.GetBusinessDateTime().ToString(), TextUtils.GetBusinessDateTime().ToString(), "0", _Amount.ToString(), MasterCurrencyID.ToString(), _Reffrence[0], _Supplement[0], _RsvID.ToString(), _ProfileID.ToString());
 
                                     #endregion
                                 }
