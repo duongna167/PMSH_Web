@@ -90,8 +90,13 @@ namespace Miscellaneous.Controllers
             if (message != null) return BadRequest(new { success = false, message });
             try
             {
-                var result = _service.ProcessMealChange(request, HttpContext.Session.GetString("LoginName") ?? "");
+                var result = _service.ProcessMealChange(request, HttpContext.Session.GetString("LoginName") ?? "",
+                    HttpContext.Session.GetInt32(MealRights.SessionKey) ?? 0);
                 return Json(new { success = true, processed = result.Processed, skipped = result.Skipped });
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(new { success = false, message = ex.Message });
             }
             catch (Exception ex)
             {

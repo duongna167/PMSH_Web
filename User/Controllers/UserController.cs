@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Data;
 using System.Linq;
+using BaseBusiness.Auth;
 using BaseBusiness.BO;
 using BaseBusiness.Model;
 using BaseBusiness.util;
@@ -144,7 +145,8 @@ namespace User.Controllers
                         namelogin = payload.LoginName,
                         userID = payload.UserId,
                         businessDate = payload.BusinessDate,
-                        companyName = payload.CompanyName
+                        companyName = payload.CompanyName,
+                        needMealConfig = NeedMealConfigFlag()
                     });
                 }
 
@@ -158,7 +160,8 @@ namespace User.Controllers
                     namelogin = payload.LoginName,
                     userID = payload.UserId,
                     businessDate = payload.BusinessDate,
-                    companyName = payload.CompanyName
+                    companyName = payload.CompanyName,
+                    needMealConfig = NeedMealConfigFlag()
                 });
             }
             catch (Exception ex)
@@ -224,7 +227,8 @@ namespace User.Controllers
                     namelogin = payload.LoginName,
                     userID = payload.UserId,
                     businessDate = payload.BusinessDate,
-                    companyName = payload.CompanyName
+                    companyName = payload.CompanyName,
+                    needMealConfig = NeedMealConfigFlag()
                 });
             }
             catch (Exception ex)
@@ -244,6 +248,7 @@ namespace User.Controllers
             HttpContext.Session.Remove("CashierNo");
             HttpContext.Session.Remove("UserGroupID");
             HttpContext.Session.Remove("PermissionCodes");
+            HttpContext.Session.Remove(MealRights.SessionKey);
             return Json(new { code = 0 });
         }
 
@@ -252,6 +257,7 @@ namespace User.Controllers
         public async Task<IActionResult> Logout()
         {
             ReleaseLogin();
+            HttpContext.Session.Remove(MealRights.SessionKey);
             await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
             return Json(new { code = 0 });
         }
@@ -371,6 +377,8 @@ namespace User.Controllers
             HttpContext.Session.Remove(PendingModeKey);
             HttpContext.Session.Remove(PendingLoginNameKey);
         }
+
+        private bool NeedMealConfigFlag() => MealRights.NeedsPick(HttpContext.Session);
 
         private void SignIn(UsersModel user, string loginName, IEnumerable<string> codes)
         {

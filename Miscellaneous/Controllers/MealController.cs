@@ -38,6 +38,21 @@ namespace Miscellaneous.Controllers
             return PartialView("~/Views/Meal/Index.cshtml");
         }
 
+        [HttpGet, RequireFunction("meal_Main", "meal_MealChangeManager", "meal_MealHistory", "meal_ReportMeal")]
+        public IActionResult MealConfigs()
+        {
+            var items = _meal.MealConfigs().Select(x => new { id = x.Id, name = x.Name });
+            return Json(new { success = true, items });
+        }
+
+        [HttpPost, ValidateAntiForgeryToken, RequireFunction("meal_Main", "meal_MealChangeManager", "meal_MealHistory", "meal_ReportMeal")]
+        public IActionResult SaveMealConfig(int id)
+        {
+            if (!_meal.TrySetMealConfig(id))
+                return BadRequest(new { success = false, message = "Please select a restaurant." });
+            return Json(new { success = true });
+        }
+
         [HttpPost, ValidateAntiForgeryToken, RequireFunction("meal_Main")]
         public IActionResult UseMeal(string cardId)
         {
@@ -144,8 +159,13 @@ namespace Miscellaneous.Controllers
             if (message != null) return BadRequest(new { success = false, message });
             try
             {
-                var result = _misc.ProcessMealChange(request, HttpContext.Session.GetString("LoginName") ?? "");
+                var result = _misc.ProcessMealChange(request, HttpContext.Session.GetString("LoginName") ?? "",
+                    HttpContext.Session.GetInt32(MealRights.SessionKey) ?? 0);
                 return Json(new { success = true, processed = result.Processed, skipped = result.Skipped });
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(new { success = false, message = ex.Message });
             }
             catch (Exception ex)
             {
