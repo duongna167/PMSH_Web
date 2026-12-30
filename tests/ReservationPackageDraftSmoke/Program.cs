@@ -47,6 +47,11 @@ using var connection = new SqlConnection(config.GetConnectionString("DefaultConn
 connection.Open();
 object Scalar(string sql) { using var command = new SqlCommand(sql, connection); return command.ExecuteScalar()!; }
 Check((string)Scalar("SELECT DB_NAME()") == "oneSPMS_new", "integration checks target the test database");
+if (args.Contains("--card-id"))
+{
+    ReservationCardIdChecks.Run(config, connection);
+    return;
+}
 if (args.Contains("--form-context"))
 {
     var formController = new ReservationController(null!, null!, config, new ReservationService(), null!, null!, null!, null!, null!, null!, null!, null!, null!, null!);

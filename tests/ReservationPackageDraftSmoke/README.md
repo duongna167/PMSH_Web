@@ -19,6 +19,8 @@ dotnet ../tests/ReservationPackageDraftSmoke/bin/Debug/net9.0/ReservationPackage
 
 Integration checks use the actual preview, persistence, recalculation, and reservation-save methods. They roll back the successful fixture and deliberately fail the second draft in a full save, checking that no reservation, package, folio, amount, activity, or profile changes remain. SQL identity sequences can advance during these rollback checks.
 
+To exercise CardID preservation through the actual update endpoints, run the compiled DLL from `WebApp` with `--database --card-id`. This mode creates its own profile and reservation, checks SaveReservation for reserved/in-house/due-out guests plus both legacy Edit endpoints, and verifies an unassigned card stays empty. The fixture and its logs are removed in `finally`. It never issues/revokes physical cards or edits an existing guest; Business Date remains unchanged.
+
 The checks also cover package inheritance for room sharers without duplicated chargeable rows, confirmation isolation, zero-priced included package information in Billing, and closing New Reservation independently of page-specific reset functions.
 
 To check independent-page AJAX initialization, including server lookups, without writing reservation data:

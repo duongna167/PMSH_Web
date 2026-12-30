@@ -2247,7 +2247,7 @@ namespace Reservation.Controllers
                     }
                     reservationModel.PersonInChargeId = int.Parse(F(req.PerrsonInCharge));
                     reservationModel.RoomNight = int.Parse(F(req.RoomNight));
-                    reservationModel.CardId = "";
+                    // Keep the loaded CardId; issuing/revoking a card owns this field, not reservation edits.
                     reservationModel.Breakfast = false;
                     reservationModel.Dinner = false;
                     reservationModel.Lunch = false;
@@ -2768,7 +2768,7 @@ namespace Reservation.Controllers
                 reservationModel.PinCode = (ReservationBO.GetTopID() + 1).ToString();
                 reservationModel.PersonInChargeId = int.Parse(Request.Form["perrsonInCharge"].ToString());
                 reservationModel.RoomNight = int.Parse(Request.Form["roomNight"].ToString());
-                reservationModel.CardId = "";
+                // Keep the loaded CardId; issuing/revoking a card owns this field, not reservation edits.
                 reservationModel.Breakfast = false;
                 reservationModel.Dinner = false;
                 reservationModel.Lunch = false;
@@ -2970,7 +2970,7 @@ namespace Reservation.Controllers
                 reservationModel.PinCode = (ReservationBO.GetTopID() + 1).ToString();
                 reservationModel.PersonInChargeId = int.Parse(Request.Form["perrsonInCharge"].ToString());
                 reservationModel.RoomNight = int.Parse(Request.Form["roomNight"].ToString());
-                reservationModel.CardId = "";
+                // Keep the loaded CardId; issuing/revoking a card owns this field, not reservation edits.
                 reservationModel.Breakfast = false;
                 reservationModel.Dinner = false;
                 reservationModel.Lunch = false;
