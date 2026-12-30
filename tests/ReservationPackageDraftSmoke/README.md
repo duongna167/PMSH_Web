@@ -21,6 +21,8 @@ Integration checks use the actual preview, persistence, recalculation, and reser
 
 To exercise CardID preservation through the actual update endpoints, run the compiled DLL from `WebApp` with `--database --card-id`. This mode creates its own profile and reservation, checks SaveReservation for reserved/in-house/due-out guests plus both legacy Edit endpoints, and verifies an unassigned card stays empty. The fixture and its logs are removed in `finally`. It never issues/revokes physical cards or edits an existing guest; Business Date remains unchanged.
 
+`--database --departure-meals` extends the isolated fixture with a full-board package and two nightly meal rows. It verifies breakfast-only departure defaults, transfers arrival dinner to departure lunch through the actual Meal management service, rejects a repeated transfer, and checks both ends survive package recalculation and all three reservation-edit endpoints. Fixture package rows and meal-change history are removed with the reservation.
+
 The checks also cover package inheritance for room sharers without duplicated chargeable rows, confirmation isolation, zero-priced included package information in Billing, and closing New Reservation independently of page-specific reset functions.
 
 To check independent-page AJAX initialization, including server lookups, without writing reservation data:

@@ -47,9 +47,9 @@ using var connection = new SqlConnection(config.GetConnectionString("DefaultConn
 connection.Open();
 object Scalar(string sql) { using var command = new SqlCommand(sql, connection); return command.ExecuteScalar()!; }
 Check((string)Scalar("SELECT DB_NAME()") == "oneSPMS_new", "integration checks target the test database");
-if (args.Contains("--card-id"))
+if (args.Contains("--card-id") || args.Contains("--departure-meals"))
 {
-    ReservationCardIdChecks.Run(config, connection);
+    ReservationCardIdChecks.Run(config, connection, args.Contains("--departure-meals"));
     return;
 }
 if (args.Contains("--form-context"))

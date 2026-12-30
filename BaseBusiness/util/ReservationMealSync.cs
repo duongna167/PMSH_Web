@@ -36,10 +36,11 @@ OUTER APPLY(SELECT MAX(CONVERT(int,p.Breakfast)) Breakfast,MAX(CONVERT(int,p.Lun
  AND CONVERT(date,rate.RateDate)<CONVERT(date,rp.EndDate)) meals
 WHERE ISNULL(rate.FixedMeal,0)=0 AND rate.RateDate>='{day}';
 
--- Departure-day meals live on Reservation; arrival-day dinner lives on ReservationRate.
-UPDATE r SET Breakfast=ISNULL(meals.Breakfast,0),Lunch=ISNULL(meals.Lunch,0),Dinner=0
+-- Departure defaults to breakfast only. Meal management can explicitly transfer an
+-- unused arrival dinner to departure lunch; FixedMeal protects that manual override.
+UPDATE r SET Breakfast=ISNULL(meals.Breakfast,0),Lunch=0,Dinner=0
 FROM dbo.Reservation r JOIN @mealGuests guest ON guest.ID=r.ID
-OUTER APPLY(SELECT MAX(CONVERT(int,p.Breakfast)) Breakfast,MAX(CONVERT(int,p.Lunch)) Lunch
+OUTER APPLY(SELECT MAX(CONVERT(int,p.Breakfast)) Breakfast
  FROM dbo.ReservationPackage rp JOIN dbo.Package p ON p.ID=rp.PackageID
  WHERE rp.ReservationID=guest.OwnerID AND guest.DepartureDate>CONVERT(date,rp.BeginDate)
  AND guest.DepartureDate<=CONVERT(date,rp.EndDate)) meals

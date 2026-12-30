@@ -2248,10 +2248,7 @@ namespace Reservation.Controllers
                     reservationModel.PersonInChargeId = int.Parse(F(req.PerrsonInCharge));
                     reservationModel.RoomNight = int.Parse(F(req.RoomNight));
                     // Keep the loaded CardId; issuing/revoking a card owns this field, not reservation edits.
-                    reservationModel.Breakfast = false;
-                    reservationModel.Dinner = false;
-                    reservationModel.Lunch = false;
-                    reservationModel.FixedMeal = false;
+                    // Retain FixedMeal and meal flags; package synchronization preserves manual meal transfers.
                     reservationModel.VoucherId = "";
                     reservationModel.UserInsertId = oldReservationData.UserInsertId;
                     reservationModel.CreateDate = oldReservationData.CreateDate;
@@ -2769,10 +2766,7 @@ namespace Reservation.Controllers
                 reservationModel.PersonInChargeId = int.Parse(Request.Form["perrsonInCharge"].ToString());
                 reservationModel.RoomNight = int.Parse(Request.Form["roomNight"].ToString());
                 // Keep the loaded CardId; issuing/revoking a card owns this field, not reservation edits.
-                reservationModel.Breakfast = false;
-                reservationModel.Dinner = false;
-                reservationModel.Lunch = false;
-                reservationModel.FixedMeal = false;
+                // Retain FixedMeal and meal flags; package synchronization preserves manual meal transfers.
                 reservationModel.VoucherId = "";
                 ReservationBO.Instance.Update(reservationModel);
                 #endregion
@@ -2971,10 +2965,7 @@ namespace Reservation.Controllers
                 reservationModel.PersonInChargeId = int.Parse(Request.Form["perrsonInCharge"].ToString());
                 reservationModel.RoomNight = int.Parse(Request.Form["roomNight"].ToString());
                 // Keep the loaded CardId; issuing/revoking a card owns this field, not reservation edits.
-                reservationModel.Breakfast = false;
-                reservationModel.Dinner = false;
-                reservationModel.Lunch = false;
-                reservationModel.FixedMeal = false;
+                // Retain FixedMeal and meal flags; package synchronization preserves manual meal transfers.
                 reservationModel.VoucherId = "";
                 ReservationBO.Instance.Update(reservationModel);
                 #endregion

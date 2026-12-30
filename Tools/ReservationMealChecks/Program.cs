@@ -1,7 +1,7 @@
 using BaseBusiness.util;
 using Microsoft.Data.SqlClient;
 using System;
-using var connection=new SqlConnection("Data Source=.;Initial Catalog=master;Integrated Security=True;Encrypt=False;TrustServerCertificate=True");
+using var connection=new SqlConnection(Environment.GetEnvironmentVariable("PMSH_MEAL_CHECK_CONNECTION") ?? "Data Source=.;Initial Catalog=master;Integrated Security=True;Encrypt=False;TrustServerCertificate=True");
 connection.Open();
 void Exec(string sql){using var cmd=new SqlCommand(sql,connection);cmd.ExecuteNonQuery();}
 int Scalar(string sql){using var cmd=new SqlCommand(sql,connection);return Convert.ToInt32(cmd.ExecuteScalar());}
@@ -27,7 +27,11 @@ Exec("INSERT #RP VALUES(1,2,'20261228','20261231'),(1,3,'20261228','20261231');"
 Check(Scalar("SELECT COUNT(*) FROM #Rates WHERE ReservationID=1 AND RateDate='20261229' AND Breakfast=1 AND Lunch=1 AND Dinner=1")==1,"separate breakfast lunch dinner packages combine");
 Exec("DELETE #RP;INSERT #RP VALUES(1,4,'20261228','20261231');"+Sync());
 Check(Scalar("SELECT COUNT(*) FROM #Rates WHERE ReservationID=1 AND RateDate='20261229' AND Breakfast=1 AND Lunch=1 AND Dinner=1")==1,"single full-board package stays 1/1/1");
-Check(Scalar("SELECT COUNT(*) FROM #Guests WHERE ID=1 AND Breakfast=1 AND Lunch=1 AND Dinner=0")==1,"departure breakfast/lunch only");
+Check(Scalar("SELECT COUNT(*) FROM #Guests WHERE ID IN(1,2) AND Breakfast=1 AND Lunch=0 AND Dinner=0")==2,"departure breakfast only for main guest and sharer");
+Exec("UPDATE #Guests SET FixedMeal=1,Lunch=1 WHERE ID=1;UPDATE #Rates SET FixedMeal=1,Dinner=0 WHERE ReservationID=1 AND RateDate='20261228';"+Sync());
+Check(Scalar("SELECT COUNT(*) FROM #Guests WHERE ID=1 AND FixedMeal=1 AND Breakfast=1 AND Lunch=1 AND Dinner=0")==1,"manually transferred departure lunch survives package synchronization");
+Check(Scalar("SELECT COUNT(*) FROM #Rates WHERE ReservationID=1 AND RateDate='20261228' AND FixedMeal=1 AND Dinner=0")==1,"the transferred arrival dinner is not granted again");
+Exec("UPDATE #Guests SET FixedMeal=0 WHERE ID=1;");
 Exec("INSERT #RP VALUES(2,1,'20261228','20261231');"+Sync());
 Check(Scalar("SELECT COUNT(*) FROM #Rates WHERE ReservationID=2 AND Breakfast=0 AND Lunch=1 AND Dinner=0")==1,"independent sharer package not overwritten");
 Exec("DELETE #RP;"+Sync());
@@ -35,6 +39,6 @@ Check(Scalar("SELECT COUNT(*) FROM #Rates WHERE ReservationID IN(1,2) AND RateDa
 Exec("UPDATE #Guests SET ArrivalDate='20261229' WHERE ID IN(1,2);INSERT #RP VALUES(1,4,'20261229','20261231');"+Sync());
 Check(Scalar("SELECT COUNT(*) FROM #Rates WHERE ReservationID=1 AND RateDate='20261229' AND Breakfast=0 AND Lunch=0 AND Dinner=1")==1,"arrival dinner only as WinForm");
 Exec("DELETE #RP;BEGIN TRANSACTION;INSERT #RP VALUES(1,1,'20261228','20261231');"+Sync());
-Check(Scalar("SELECT COUNT(*) FROM #Guests WHERE ID=1 AND Breakfast=0 AND Lunch=1 AND Dinner=0")==1,"transaction sees newly inserted package");
+Check(Scalar("SELECT COUNT(*) FROM #Guests WHERE ID=1 AND Breakfast=0 AND Lunch=0 AND Dinner=0")==1,"a lunch-only package does not grant departure meals");
 Exec("ROLLBACK TRANSACTION;");
 Console.WriteLine("Only local temporary fixture tables used. No customer data changed.");

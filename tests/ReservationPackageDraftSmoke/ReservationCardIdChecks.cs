@@ -4,6 +4,7 @@ using System.Reflection;
 using System.Text.Json;
 using BaseBusiness.BO;
 using BaseBusiness.Model;
+using BaseBusiness.util;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
@@ -11,10 +12,12 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Primitives;
 using Reservation.Controllers;
 using Reservation.Dto;
+using Miscellaneous.Services.Implements;
+using Miscellaneous.Services.Interfaces;
 
 internal static class ReservationCardIdChecks
 {
-    public static void Run(IConfiguration config, SqlConnection connection)
+    public static void Run(IConfiguration config, SqlConnection connection, bool includeMealTransfer = false)
     {
         object Scalar(string sql)
         {
@@ -76,6 +79,41 @@ internal static class ReservationCardIdChecks
             model.CardId = "TEST-CARD-001";
             reservationId = Convert.ToInt32(ReservationBO.Instance.Insert(model));
             Execute($"UPDATE dbo.Reservation SET ShareRoom={reservationId} WHERE ID={reservationId}");
+            if (includeMealTransfer)
+            {
+                int packageId = Convert.ToInt32(Scalar("SELECT ISNULL(MIN(ID),0) FROM dbo.Package WHERE Active=1 AND Breakfast=1 AND Lunch=1 AND Dinner=1"));
+                Check(packageId > 0, "a full-board package is available for the isolated meal fixture");
+                Execute($"UPDATE dbo.Reservation SET DepartureDate='{businessDate.AddDays(2):yyyyMMdd}' WHERE ID={reservationId}");
+                ReservationPackageBO.Instance.Insert(new ReservationPackageModel
+                {
+                    ReservationID = reservationId, PackageID = packageId, BeginDate = businessDate,
+                    EndDate = businessDate.AddDays(2), Quantity = 1, CurrencyID = "VND"
+                });
+                foreach (var date in new[] { businessDate, businessDate.AddDays(1) })
+                    ReservationRateBO.Instance.Insert(new ReservationRateModel
+                    { ReservationID = reservationId, RateDate = date, CurrencyID = "VND" });
+                Execute(ReservationMealSync.BuildSql(reservationId, businessDate));
+                Check(Convert.ToInt32(Scalar($"SELECT COUNT(*) FROM dbo.Reservation WHERE ID={reservationId} AND Breakfast=1 AND Lunch=0 AND Dinner=0 AND FixedMeal=0")) == 1,
+                    "full-board defaults to breakfast only on departure");
+                Check(Convert.ToInt32(Scalar($"SELECT COUNT(*) FROM dbo.ReservationRate WHERE ReservationID={reservationId} AND RateDate='{businessDate:yyyyMMdd}' AND Dinner=1 AND Lunch=0 AND Breakfast=0")) == 1,
+                    "arrival dinner remains available to transfer");
+                int TotalMeals() => Convert.ToInt32(Scalar($"SELECT SUM(n) FROM (SELECT CONVERT(int,Breakfast)+CONVERT(int,Lunch)+CONVERT(int,Dinner) n FROM dbo.Reservation WHERE ID={reservationId} UNION ALL SELECT CONVERT(int,Breakfast)+CONVERT(int,Lunch)+CONVERT(int,Dinner) FROM dbo.ReservationRate WHERE ReservationID={reservationId}) meals"));
+                int beforeTransfer = TotalMeals();
+                var transfer = new MealChangeRequest
+                {
+                    Type = 0, FromDate = businessDate, FromMeal = 2, ToDate = businessDate.AddDays(2), ToMeal = 1,
+                    ReservationIds = new() { reservationId }, Description = "Codex departure meal fixture"
+                };
+                var service = new MiscellaneousService();
+                var moved = service.ProcessMealChange(transfer, "CodexMealCheck", 0);
+                Check(moved.Processed == 1 && TotalMeals() == beforeTransfer, "Meal management transfers dinner to departure lunch without adding an extra meal");
+                Check(service.ProcessMealChange(transfer, "CodexMealCheck", 0).Processed == 0,
+                    "the same dinner cannot be transferred twice");
+                Execute(ReservationMealSync.BuildSql(reservationId, businessDate));
+                Check(Convert.ToInt32(Scalar($"SELECT COUNT(*) FROM dbo.Reservation WHERE ID={reservationId} AND FixedMeal=1 AND Breakfast=1 AND Lunch=1 AND Dinner=0")) == 1
+                    && Convert.ToInt32(Scalar($"SELECT COUNT(*) FROM dbo.ReservationRate WHERE ReservationID={reservationId} AND RateDate='{businessDate:yyyyMMdd}' AND FixedMeal=1 AND Dinner=0")) == 1,
+                    "package recalculation preserves both ends of the manual transfer");
+            }
 
             SaveReservationRequest Request()
             {
@@ -108,6 +146,9 @@ internal static class ReservationCardIdChecks
                 var json = JsonSerializer.SerializeToElement(((JsonResult)result).Value);
                 Check(json.GetProperty("code").GetInt32() == 0, name + ": " + json.GetProperty("msg").GetString());
                 Check((string)Scalar($"SELECT CardID FROM dbo.Reservation WHERE ID={reservationId}") == "TEST-CARD-001", name + " keeps the existing CardID");
+                if (includeMealTransfer)
+                    Check(Convert.ToInt32(Scalar($"SELECT COUNT(*) FROM dbo.Reservation WHERE ID={reservationId} AND FixedMeal=1 AND Breakfast=1 AND Lunch=1 AND Dinner=0")) == 1,
+                        name + " preserves the manually transferred departure lunch");
             }
             foreach (int status in new[] { 0, 1, 6 })
             {
@@ -137,6 +178,7 @@ internal static class ReservationCardIdChecks
             CultureInfo.CurrentCulture = oldCulture;
             if (reservationId > 0)
             {
+                Execute($"DELETE FROM dbo.MealChangeHistory WHERE ReservationID={reservationId}; DELETE FROM dbo.ReservationPackage WHERE ReservationID={reservationId};");
                 Execute($"DELETE FROM dbo.ReservationPromotion WHERE ReservationID={reservationId}; DELETE FROM dbo.ReservationItemInventory WHERE ReservationID={reservationId}; DELETE FROM dbo.ReservationRate WHERE ReservationID={reservationId}; DELETE FROM dbo.ReservationOptions WHERE ReservationID={reservationId}; DELETE FROM dbo.ReservationGroupAmountByCurrency WHERE ReservationGroupID IN(SELECT ID FROM dbo.ReservationGroup WHERE ConfirmationNo IN(SELECT ConfirmationNo FROM Reservation WHERE ID={reservationId}) OR ConfirmationNo={model.ConfirmationNo}); DELETE FROM dbo.ReservationGroup WHERE ConfirmationNo IN(SELECT ConfirmationNo FROM Reservation WHERE ID={reservationId}) OR ConfirmationNo={model.ConfirmationNo}; DELETE FROM dbo.ReservationAmountByCurrency WHERE ReservationID={reservationId}; DELETE FROM dbo.ActivityLog WHERE TableName='Reservation' AND ObjectID={reservationId}; DELETE FROM dbo.Reservation WHERE ID={reservationId};");
             }
             if (profileId > 0)
