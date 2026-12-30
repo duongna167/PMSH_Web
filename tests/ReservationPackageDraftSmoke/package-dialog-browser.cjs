@@ -42,7 +42,8 @@ const spec = async function () {
         else { request.callback(data); request.deferred.resolve(data); }
         return request;
     }
-    const catalog = [{ id: 3, code: 'BF', description: 'Breakfast' }, { id: 4, code: 'SPA', description: 'Spa' }];
+    const catalog = [{ id: 3, code: 'BF', description: 'Breakfast' }, { id: 4, code: 'SPA', description: 'Spa' },
+        { id: 6, code: 'Combo', description: 'Combo BV + DN + LN' }];
     const preview = (id = 3, code = 'BF') => ({ code: 0, packageID: id, packageCode: code, description: code, postingRhythm: 'Every Night', currencyID: 'VND', totalPrice: 100, totalPriceAfterTax: 110 });
     function active(id) {
         const shown = ['modalPackage', 'modalNewPackage', 'modalPackageetUp'].filter(name => $('#' + name).hasClass('show'));
@@ -66,6 +67,24 @@ const spec = async function () {
             openModalNewPackage(); active('modalNewPackage');
             openModalPackageetUp(); active('modalPackageetUp');
             answer('/Reservation/SearchActivePackage', catalog);
+            if (cycle === 0) {
+                const grid = $('#gridContainerPackageSetUp').dxDataGrid('instance');
+                check($('#modalPackageetUp .search-filter #packageSearchCode').length === 1
+                    && $('#packageSearchDescription').length === 1 && grid.option('showBorders'), 'search uses the shared filter toolbar and bordered grid');
+                $('#packageSearchCode').val('Combo'); filterPackageSearch();
+                await grid.getDataSource().load();
+                check(grid.getDataSource().items().length === 1 && grid.getDataSource().items()[0].id === 6, 'code filter finds the Combo package');
+                clearPackageSearch(); await grid.getDataSource().load();
+                check(grid.getDataSource().items().length === 3 && grid.getSelectedRowsData().length === 0, 'Clear restores the catalog and removes stale selection');
+                $('#packageSearchDescription').val('BV + DN'); filterPackageSearch();
+                await grid.getDataSource().load();
+                check(grid.getDataSource().items().length === 1 && grid.getDataSource().items()[0].code === 'Combo', 'description filter finds the meal composition');
+                GetPackageetUp(); answer('/Reservation/SearchActivePackage', catalog);
+                const refreshed = $('#gridContainerPackageSetUp').dxDataGrid('instance');
+                await refreshed.getDataSource().load();
+                check(refreshed.getDataSource().items().length === 1, 'Search refresh retains current filters');
+                clearPackageSearch(); await refreshed.getDataSource().load();
+            }
             await $('#gridContainerPackageSetUp').dxDataGrid('instance').selectRows([3]);
             choosePackageSetUp();
             const before = requests.length;

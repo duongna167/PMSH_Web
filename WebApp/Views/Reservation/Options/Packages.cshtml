@@ -70,7 +70,10 @@
     #modalNewPackage .pkg-row > label { flex: 0 0 110px; text-align: right; margin: 0; font-size: 13px; }
     #modalNewPackage .pkg-row > .pkg-ctl { flex: 1 1 auto; min-width: 0; }
     #modalNewPackage .pkg-row input.form-control { height: 28px; font-size: 13px; }
-    #modalPackageetUp .modal-dialog { max-width: 640px; }
+    #modalPackageetUp .modal-dialog { max-width: 860px; width: calc(100% - 32px); }
+    #modalPackageetUp .modal-body { padding: 10px 14px 14px; }
+    #modalPackageetUp .pkg-search-grid { height: clamp(240px, 55vh, 440px); min-height: 0; overflow: hidden; }
+    #modalPackageetUp .pkg-search-grid > .gridContainer { height: 100%; margin: 0 !important; }
     #modalPackageetUp .modal-dialog.modal-dialog-centered,
     #modalNewPackage .modal-dialog.modal-dialog-centered { margin: 1.75rem auto; min-height: calc(100% - 3.5rem); }
 </style>
@@ -127,17 +130,36 @@
 <div class="modal" id="modalPackageetUp" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1"
     aria-labelledby="pkgSearchTitle" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content" style="border:1px solid #bcbcbc">
+        <div class="modal-content">
             <div class="modal-header">
                 <h5 class="modal-title" id="pkgSearchTitle">Search Package</h5>
             </div>
             <div class="modal-body">
-                <div>
-                    <button type="button" id="btnChoosePackage" class="mui-button mui-button-new" onclick="choosePackageSetUp();">OK</button>
-                    <button type="button" class="mui-button mui-button-new" onclick="closeModalPackageetUp();">Close</button>
+                <div class="search-filter">
+                    <div class="d-flex flex-wrap gap-1">
+                        <button type="button" id="btnPackageSearch" class="mui-button mui-button-new" onclick="GetPackageetUp();">Search</button>
+                        <button type="button" class="mui-button mui-button-new" onclick="clearPackageSearch();">Clear</button>
+                        <button type="button" id="btnChoosePackage" class="mui-button mui-button-new" onclick="choosePackageSetUp();">OK</button>
+                        <button type="button" class="mui-button mui-button-new" onclick="closeModalPackageetUp();">Close</button>
+                    </div>
+                    <div class="row g-2 mt-1">
+                        <div class="col-12 col-sm-5">
+                            <div class="row g-2 align-items-center">
+                                <label for="packageSearchCode" class="col-4 col-form-label text-sm-end">Code</label>
+                                <div class="col-8"><input id="packageSearchCode" class="form-control" autocomplete="off" oninput="filterPackageSearch();" /></div>
+                            </div>
+                        </div>
+                        <div class="col-12 col-sm-7">
+                            <div class="row g-2 align-items-center">
+                                <label for="packageSearchDescription" class="col-4 col-form-label text-sm-end">Description</label>
+                                <div class="col-8"><input id="packageSearchDescription" class="form-control" autocomplete="off" oninput="filterPackageSearch();" /></div>
+                            </div>
+                        </div>
+                    </div>
                 </div>
-                <div class="mui-card mt-2">
-                    <div id="gridContainerPackageSetUp" style="height:380px"></div>
+                <div class="mui-divider my-2"></div>
+                <div class="mui-card border pkg-search-grid">
+                    <div id="gridContainerPackageSetUp" class="gridContainer"></div>
                 </div>
             </div>
         </div>
@@ -158,6 +180,7 @@
     var packagePickRequest = 0;
     var packageDialogSwitching = false;
     var selectedPackageSearch = null;
+    var packageSearchRequest = 0;
 
     // Bootstrap's focus trap and the global modal manager both assume a single active
     // child. Switch synchronously between list -> editor -> search, retaining their data.
@@ -179,7 +202,7 @@
     }
     function updatePackageBusy() {
         $('#btnPkgScreenOK').prop('disabled', packageDraftBusy || packagePickBusy);
-        $('#btnChoosePackage').prop('disabled', packagePickBusy);
+        $('#btnChoosePackage, #btnPackageSearch').prop('disabled', packagePickBusy);
     }
     function cancelPackagePick() {
         packagePickRequest++;
@@ -372,7 +395,30 @@
     }
 
     var selecteReservationPackage = null; // Lưu trữ dữ liệu dòng đang chọn
+    // One package header per editable date/rate/currency group; detail rows remain unchanged.
+    function summarizeReservationPackageRows(details) {
+        var groups = new Map();
+        (details || []).forEach(function (row) {
+            var key = JSON.stringify([row.reservationID || 0, row.packageID, row.rateCodeID || 0,
+                row.rateCode || '', row.beginDate, row.endDate, row.currencyID || '', row.excl || '']);
+            var summary = groups.get(key);
+            if (!summary) {
+                summary = Object.assign({}, row);
+                summary.totalPrice = Number(row.totalPrice) || 0;
+                summary.totalPriceAfterTax = Number(row.totalPriceAfterTax) || 0;
+                groups.set(key, summary);
+            } else {
+                summary.totalPrice += Number(row.totalPrice) || 0;
+                summary.totalPriceAfterTax += Number(row.totalPriceAfterTax) || 0;
+                summary.qty = Math.max(Number(summary.qty) || 0, Number(row.qty) || 0);
+                if (summary.postingRhythm !== row.postingRhythm) summary.postingRhythm = '';
+            }
+        });
+        return Array.from(groups.values());
+    }
+
     function initializeDataGridPackage(details) {
+        if (!isDraftPackageReservation()) details = summarizeReservationPackageRows(details);
         var $p = $("#gridContainerPackage");
         var $pd = $("#gridContainerPackageDeitail");
         if ($pd.data("dxDataGrid")) {
@@ -718,26 +764,53 @@
     function openModalPackageetUp() {
         if (packageDraftBusy || packagePickBusy) return;
         selectedPackageSearch = null;
+        $('#packageSearchCode, #packageSearchDescription').val('');
         initializeDataGridPackageSetUp([]);
         GetPackageetUp();
         showPackageDialog('modalPackageetUp');
+        $('#packageSearchCode').trigger('focus');
     }
     function closeModalPackageetUp() {
         cancelPackagePick();
         showPackageDialog('modalNewPackage');
     }
     function GetPackageetUp() {
-        var context = packageScreenContext(), request = packagePickRequest;
+        if (packagePickBusy) return;
+        var context = packageScreenContext(), request = packagePickRequest, search = ++packageSearchRequest;
         $.get('/Reservation/SearchActivePackage', function (result) {
-            if (!isPackageScreenCurrent(context) || request !== packagePickRequest) return;
+            if (!isPackageScreenCurrent(context) || request !== packagePickRequest || search !== packageSearchRequest) return;
+            selectedPackageSearch = null;
             initializeDataGridPackageSetUp(Array.isArray(result) ? result : []);
+            filterPackageSearch();
         });
     }
+    function filterPackageSearch() {
+        var grid = $('#gridContainerPackageSetUp').dxDataGrid('instance');
+        if (!grid) return;
+        var code = ($('#packageSearchCode').val() || '').trim();
+        var description = ($('#packageSearchDescription').val() || '').trim();
+        var filters = [];
+        if (code) filters.push(['code', 'contains', code]);
+        if (description) { if (filters.length) filters.push('and'); filters.push(['description', 'contains', description]); }
+        grid.clearSelection();
+        selectedPackageSearch = null;
+        if (filters.length) grid.filter(filters); else grid.clearFilter();
+    }
+    function clearPackageSearch() {
+        $('#packageSearchCode, #packageSearchDescription').val('');
+        filterPackageSearch();
+        $('#packageSearchCode').trigger('focus');
+    }
+    $(document).off('keydown.packageSearch', '#packageSearchCode, #packageSearchDescription')
+        .on('keydown.packageSearch', '#packageSearchCode, #packageSearchDescription', function (event) {
+            if (event.key === 'Enter') { event.preventDefault(); GetPackageetUp(); }
+        });
     function initializeDataGridPackageSetUp(data) {
         var $g = $("#gridContainerPackageSetUp");
         if ($g.data("dxDataGrid")) $g.dxDataGrid("dispose");
         $g.dxDataGrid({
-            dataSource: data, keyExpr: 'id', allowColumnResizing: true, height: 380,
+            dataSource: data, keyExpr: 'id', allowColumnResizing: true, height: '100%',
+            showBorders: true, rowAlternationEnabled: true, hoverStateEnabled: true, columnAutoWidth: true,
             columns: [
                 { dataField: "code", caption: "Code", width: 140 },
                 { dataField: "description", caption: "Description" }

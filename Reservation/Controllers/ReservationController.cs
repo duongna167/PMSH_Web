@@ -1324,6 +1324,10 @@ namespace Reservation.Controllers
                     else ReservationRateBO.Instance.Insert(r);
                 }
             }
+            // Newly created/extended nights must inherit the current package meals too.
+            string mealSql = ReservationMealSync.BuildSql(reservationID, TextUtils.GetBussinessDateTime().Date);
+            if (transaction != null) transaction.UpdateCommand(mealSql);
+            else TextUtils.UpdateDataBase(mealSql);
         }
 
         /// <summary>WinForm frmReservation: xoá rồi ghi lại ReservationPromotion theo Promotion đang chọn (rỗng thì chỉ xoá)</summary>
